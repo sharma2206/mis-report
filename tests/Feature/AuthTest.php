@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Repositories\UserRepository;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
@@ -36,6 +37,18 @@ class AuthTest extends TestCase
             ->assertJsonStructure(['success', 'user' => ['id', 'name', 'email', 'role']])
             ->assertJsonPath('success', true)
             ->assertJsonPath('user.email', $user->email);
+    }
+
+    public function test_password_history_is_saved_to_the_existing_table(): void
+    {
+        $user = User::factory()->create();
+
+        app(UserRepository::class)->addPasswordHistory($user->id, 'hashed-password');
+
+        $this->assertDatabaseHas('password_history', [
+            'user_id' => $user->id,
+            'password_hash' => 'hashed-password',
+        ]);
     }
 
     public function test_login_fails_with_wrong_password(): void

@@ -16,7 +16,7 @@ class AdminUserSeeder extends Seeder
                 'password' => 'Admin@123',   // hashed by $casts
                 'role'     => 'admin',
                 'branch'   => null,
-                'is_active'=> true,
+                'is_active' => true,
             ]
         );
 

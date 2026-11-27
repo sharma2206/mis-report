@@ -155,38 +155,12 @@ class User extends Authenticatable
      */
     public function isAdmin(): bool
     {
-        // If the user has any active RBAC role, the legacy string check is bypassed.
-        $hasRbacRole = $this->roles()
-            ->where('is_active', true)
-            ->where(function ($q) {
-                $q->whereNull('user_roles.expires_at')
-                    ->orWhereDate('user_roles.expires_at', '>=', now());
-            })
-            ->exists();
-
-        if ($hasRbacRole) {
-            // Let the RBAC layer handle everything — no legacy override.
-            return false;
-        }
-
-        // Pure legacy fallback: user has no RBAC role, check the role string.
-        $legacyAdminRoles = [
-            'admin',
-            'administrator',
-            'super-admin',
-            'super_admin',
-            'system_administrator',
-            'hospital_administrator',
-            'branch_administrator',
-            'it_administrator',
-        ];
-
-        return in_array(strtolower((string) ($this->role ?? '')), $legacyAdminRoles, true);
+        return $this->isSystemAdmin();
     }
 
     public function isManager(): bool
     {
-        return in_array($this->role, ['admin', 'manager']);
+        return $this->hasAnyPermission('users.view', 'operational.view');
     }
 
     public function isLocked(): bool
@@ -200,25 +174,11 @@ class User extends Authenticatable
      */
     public function hasGlobalBranchAccess(): bool
     {
-        $perms = $this->getAllPermissions();
-
-        // System admins and wildcard-permission users should bypass branch scoping
-        // just like other admin-only APIs do.
-        if ($this->isSystemAdmin() || in_array('*', $perms, true)) {
+        if ($this->isSystemAdmin()) {
             return true;
         }
 
-        // Must be explicitly granted 'branch.global_access' (not matched via wildcard)
-        if (in_array('branch.global_access', $perms, true)) {
-            return true;
-        }
-
-        // For backward-compatible legacy admin with no branch restrictions assigned:
-        if ($this->branch === null && $this->userBranches()->count() === 0 && $this->isAdmin()) {
-            return true;
-        }
-
-        return false;
+        return $this->hasPermission('branch.global_access');
     }
 
     /**

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\LoginLog;
 use App\Models\PasswordHistory;
+use App\Models\Role;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -14,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
 use Laravel\Sanctum\PersonalAccessToken;
@@ -210,9 +212,13 @@ class AuthController extends Controller
 
         $request->validate([
             'name' => 'required|string|max:100',
-            'email' => 'required|email|unique:users',
+            'email' => [
+                'required',
+                'email',
+                Rule::unique('users', 'email')->where('tenant_id', $request->user()->tenant_id),
+            ],
             'password' => 'required|string|min:8|confirmed',
-            'role' => 'sometimes|in:viewer,staff,manager',
+            'role_id' => 'required|integer|exists:roles,id',
         ]);
 
         // Tenant id comes exclusively from the authenticated user — never from input.
@@ -222,15 +228,30 @@ class AuthController extends Controller
             return response()->json(['success' => false, 'message' => 'Actor has no tenant assignment.'], 422);
         }
 
-        $user = User::create([
-            'tenant_id' => $tenantId,
-            'name' => $request->name,
-            'email' => $request->email,
-            'password' => $request->password,
-            'role' => $request->role ?? 'viewer',
-        ]);
+        $role = Role::query()
+            ->whereKey($request->integer('role_id'))
+            ->where('is_active', true)
+            ->where(fn ($query) => $query->whereNull('tenant_id')->orWhere('tenant_id', $tenantId))
+            ->firstOrFail();
 
-        AuditLog::record('user_created', ['target_id' => $user->id, 'role' => $user->role], null, null, $request);
+        $user = DB::transaction(function () use ($request, $tenantId, $role): User {
+            $user = User::create([
+                'tenant_id' => $tenantId,
+                'name' => $request->name,
+                'email' => $request->email,
+                'password' => $request->password,
+                'role' => 'rbac',
+                'password_changed_at' => now(),
+            ]);
+            $user->roles()->attach($role->id, [
+                'assigned_by' => $request->user()->id,
+                'assigned_at' => now(),
+            ]);
+
+            return $user;
+        });
+
+        AuditLog::record('user_created', ['target_id' => $user->id, 'role_id' => $role->id], null, null, $request);
 
         return response()->json(['success' => true, 'data' => $user], 201);
     }

@@ -15,6 +15,12 @@ class AdminUserSeeder extends Seeder
         $email = env('INITIAL_ADMIN_EMAIL');
         $password = env('INITIAL_ADMIN_PASSWORD');
 
+        if (! is_string($email) || $email === '' || ! is_string($password) || $password === '') {
+            $this->command?->warn('Administrator not created; explicit initial credentials were not supplied.');
+
+            return;
+        }
+
         if (! is_string($email) || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
             throw new RuntimeException('INITIAL_ADMIN_EMAIL must contain a valid email address before seeding.');
         }
@@ -28,7 +34,7 @@ class AdminUserSeeder extends Seeder
             [
                 'name' => env('INITIAL_ADMIN_NAME', 'System Administrator'),
                 'password' => Hash::make($password),
-                'role' => 'admin',
+                'role' => 'rbac',
                 'branch' => null,
                 'is_active' => true,
                 'password_changed_at' => now(),

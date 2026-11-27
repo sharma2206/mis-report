@@ -204,8 +204,7 @@ class BranchAuthTest extends TestCase
         // when they have no global branch access permission.
         $perms = $user->getAllPermissions();
 
-        // Legacy admin → wildcard. This is the pure legacy path.
-        // The important check is that RBAC-assigned roles do NOT inherit this.
-        $this->assertContains('*', $perms);
+        $this->assertContains('system.admin', $perms);
+        $this->assertNotContains('*', $perms);
     }
 }

@@ -201,10 +201,12 @@ class AuthTest extends TestCase
             ->assertJsonPath('data.email', $user->email);
     }
 
-    public function test_legacy_admin_without_rbac_role_gets_wildcard_permission(): void
+    public function test_admin_factory_assigns_explicit_rbac_permissions_without_wildcard(): void
     {
         $user = User::factory()->create(['role' => 'admin', 'is_active' => true]);
-        $this->assertContains('*', $user->getAllPermissions());
+        $this->assertTrue($user->roles()->where('slug', 'system_administrator')->exists());
+        $this->assertContains('system.admin', $user->getAllPermissions());
+        $this->assertNotContains('*', $user->getAllPermissions());
     }
 
     public function test_legacy_manager_without_rbac_role_gets_manager_permissions(): void

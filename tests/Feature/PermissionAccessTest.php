@@ -49,18 +49,17 @@ class PermissionAccessTest extends TestCase
     public function test_assigned_rbac_role_replaces_legacy_manager_access(): void
     {
         $manager = User::factory()->manager()->create();
+        $manager->roles()->detach();
 
-        $group = PermissionGroup::create([
-            'name' => 'Core',
-            'slug' => 'core_access',
-            'sort_order' => 1,
-        ]);
+        $group = PermissionGroup::firstOrCreate(
+            ['slug' => 'core_access'],
+            ['name' => 'Core', 'sort_order' => 1],
+        );
 
-        $permission = Permission::create([
+        $permission = Permission::firstOrCreate(['slug' => 'dashboard.view'], [
             'group_id' => $group->id,
             'module' => 'dashboard',
             'action' => 'view',
-            'slug' => 'dashboard.view',
             'name' => 'View Dashboard',
         ]);
 

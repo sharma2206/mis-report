@@ -6,12 +6,19 @@ use App\Models\BillItem;
 use App\Models\KpiDefinition;
 use App\Models\Tenant;
 use App\Models\User;
+use Database\Seeders\KpiDefinitionSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
 class KpiEngineTest extends TestCase
 {
     use RefreshDatabase;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->seed(KpiDefinitionSeeder::class);
+    }
 
     public function test_catalog_lists_the_seeded_revenue_kpi(): void
     {

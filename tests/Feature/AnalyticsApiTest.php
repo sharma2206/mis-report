@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\IpAdmission;
 use App\Models\User;
+use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -16,15 +17,15 @@ class AnalyticsApiTest extends TestCase
         $user = User::factory()->create(['role' => 'admin', 'branch' => 'chromepet']);
 
         IpAdmission::create([
-            'tenant_id'           => 1,
-            'branch'              => 'chromepet',
-            'admission_no'        => 'ADM001',
-            'uhid'                => 'UHID001',
-            'patient_name'        => 'John Doe',
-            'admission_date'      => '2026-11-01',
+            'tenant_id' => TenantContext::id(),
+            'branch' => 'chromepet',
+            'admission_no' => 'ADM001',
+            'uhid' => 'UHID001',
+            'patient_name' => 'John Doe',
+            'admission_date' => '2026-11-01',
             'treating_department' => 'Cardiology',
-            'gender'              => 'Male',
-            'age'                 => 45,
+            'gender' => 'Male',
+            'age' => 45,
         ]);
 
         $response = $this->actingAs($user)->getJson('/api/v1/analytics/admissions?branch=chromepet&from=2026-10-31&to=2026-11-06');
@@ -41,15 +42,15 @@ class AnalyticsApiTest extends TestCase
         $user = User::factory()->create(['role' => 'admin', 'branch' => 'chromepet']);
 
         IpAdmission::create([
-            'tenant_id'           => 1,
-            'branch'              => 'chromepet',
-            'admission_no'        => 'ADM002',
-            'uhid'                => 'UHID002',
-            'patient_name'        => 'Jane Doe',
-            'admission_date'      => '2026-11-02',
+            'tenant_id' => TenantContext::id(),
+            'branch' => 'chromepet',
+            'admission_no' => 'ADM002',
+            'uhid' => 'UHID002',
+            'patient_name' => 'Jane Doe',
+            'admission_date' => '2026-11-02',
             'treating_department' => 'Orthopaedics',
-            'gender'              => 'Female',
-            'age'                 => 25,
+            'gender' => 'Female',
+            'age' => 25,
         ]);
 
         $response = $this->actingAs($user)->getJson('/api/v1/analytics/ip-demographics?branch=chromepet&from=2026-10-31&to=2026-11-06');
@@ -59,4 +60,3 @@ class AnalyticsApiTest extends TestCase
             ->assertJsonPath('data.total', 1);
     }
 }
-

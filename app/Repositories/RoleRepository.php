@@ -39,6 +39,7 @@ class RoleRepository
     public function update(Role $role, array $data): Role
     {
         $role->update($data);
+
         return $role->fresh(['branches']);
     }
 
@@ -97,10 +98,10 @@ class RoleRepository
 
     public function getStats(): array
     {
-        $totalRoles   = Role::count();
-        $activeRoles  = Role::where('is_active', true)->count();
-        $customRoles  = Role::where('type', 'custom')->count();
-        $totalPerms   = Permission::count();
+        $totalRoles = Role::count();
+        $activeRoles = Role::where('is_active', true)->count();
+        $customRoles = Role::where('type', 'custom')->count();
+        $totalPerms = Permission::count();
         $usersWithRole = DB::table('user_roles')->distinct('user_id')->count('user_id');
 
         return compact('totalRoles', 'activeRoles', 'customRoles', 'totalPerms', 'usersWithRole');
@@ -132,14 +133,15 @@ class RoleRepository
     public function audit(string $action, int $actorId, string $targetType, int $targetId, string $targetName, array $meta = [], ?string $ip = null): void
     {
         DB::table('rbac_audit_logs')->insert([
-            'actor_id'    => $actorId,
-            'action'      => $action,
+            'tenant_id' => User::query()->findOrFail($actorId)->tenant_id,
+            'actor_id' => $actorId,
+            'action' => $action,
             'target_type' => $targetType,
-            'target_id'   => $targetId,
+            'target_id' => $targetId,
             'target_name' => $targetName,
-            'meta'        => $meta ? json_encode($meta) : null,
-            'ip_address'  => $ip,
-            'created_at'  => now(),
+            'meta' => $meta ? json_encode($meta) : null,
+            'ip_address' => $ip,
+            'created_at' => now(),
         ]);
     }
 }

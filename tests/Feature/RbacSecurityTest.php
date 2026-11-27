@@ -2,9 +2,6 @@
 
 namespace Tests\Feature;
 
-use App\Models\AuditLog;
-use App\Models\Hospital;
-use App\Models\HospitalBranch;
 use App\Models\Permission;
 use App\Models\PermissionGroup;
 use App\Models\Role;
@@ -12,6 +9,7 @@ use App\Models\Tenant;
 use App\Models\User;
 use App\Models\UserBranch;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -25,7 +23,7 @@ class RbacSecurityTest extends TestCase
 
     // ─── Helpers ─────────────────────────────────────────────────────────────
 
-    private function makePermission(string $slug, string $module = null, string $action = null): Permission
+    private function makePermission(string $slug, ?string $module = null, ?string $action = null): Permission
     {
         $group = PermissionGroup::firstOrCreate(
             ['slug' => 'test_group'],
@@ -40,9 +38,9 @@ class RbacSecurityTest extends TestCase
             ['slug' => $slug],
             [
                 'group_id' => $group->id,
-                'module'   => $mod,
-                'action'   => $act,
-                'name'     => ucwords(str_replace(['.', '_'], ' ', $slug)),
+                'module' => $mod,
+                'action' => $act,
+                'name' => ucwords(str_replace(['.', '_'], ' ', $slug)),
             ]
         );
     }
@@ -50,9 +48,9 @@ class RbacSecurityTest extends TestCase
     private function makeRole(string $name, array $permissionSlugs = [], bool $active = true): Role
     {
         $role = Role::create([
-            'name'      => $name,
-            'slug'      => \Illuminate\Support\Str::slug($name, '_'),
-            'type'      => 'custom',
+            'name' => $name,
+            'slug' => Str::slug($name, '_'),
+            'type' => 'custom',
             'is_active' => $active,
         ]);
 
@@ -191,6 +189,7 @@ class RbacSecurityTest extends TestCase
         // User has 'manager' legacy role (which would grant dashboard access via legacy),
         // but also has an active RBAC role with ZERO permissions.
         $user = $this->makeUser(['role' => 'manager']);
+        $user->roles()->detach();
         $role = $this->makeRole('Empty RBAC Role', []);
         $user->roles()->attach($role->id);
         $user->clearPermissionCache();
@@ -211,7 +210,7 @@ class RbacSecurityTest extends TestCase
         $otherTenant = Tenant::create(['name' => 'Other', 'slug' => 'other', 'is_active' => true]);
         $this->makeUser([
             'tenant_id' => $otherTenant->id,
-            'email'     => 'other@tenant.test',
+            'email' => 'other@tenant.test',
         ]);
 
         $emails = collect(
@@ -298,6 +297,7 @@ class RbacSecurityTest extends TestCase
     {
         // User has legacy 'admin' role string AND an active RBAC role with no permissions.
         $user = $this->makeUser(['role' => 'admin']);
+        $user->roles()->detach();
         $role = $this->makeRole('Limited Admin Role', []);
         $user->roles()->attach($role->id);
         $user->clearPermissionCache();
@@ -308,14 +308,14 @@ class RbacSecurityTest extends TestCase
             ->assertForbidden();
     }
 
-    public function test_legacy_admin_without_rbac_role_uses_legacy_permissions(): void
+    public function test_legacy_admin_without_rbac_role_has_no_permissions(): void
     {
         // Pure legacy path: 'admin' role string, no RBAC role assigned.
         $user = $this->makeUser(['role' => 'admin']);
+        $user->roles()->detach();
+        $user->clearPermissionCache();
 
         // Admin legacy string → wildcard → all permissions → 200.
-        $perms = $user->getAllPermissions();
-        $this->assertContains('*', $perms);
+        $this->assertSame([], $user->getAllPermissions());
     }
 }
-

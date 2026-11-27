@@ -2,13 +2,13 @@
 
 namespace App\Repositories;
 
-use App\Support\TenantContext;
 use App\Models\LoginLog;
 use App\Models\PasswordHistory;
 use App\Models\User;
 use App\Models\UserBranch;
 use App\Models\UserDepartment;
 use App\Models\UserProfile;
+use App\Support\TenantContext;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
@@ -23,15 +23,15 @@ class UserRepository
             ->when($filters['search'] ?? null, function ($q, $s) {
                 $q->where(function ($q2) use ($s) {
                     $q2->where('name', 'like', "%{$s}%")
-                       ->orWhere('email', 'like', "%{$s}%")
-                       ->orWhere('employee_id', 'like', "%{$s}%")
-                       ->orWhere('mobile', 'like', "%{$s}%");
+                        ->orWhere('email', 'like', "%{$s}%")
+                        ->orWhere('employee_id', 'like', "%{$s}%")
+                        ->orWhere('mobile', 'like', "%{$s}%");
                 });
             })
             ->when($filters['branch'] ?? null, function ($q, $b) {
                 $q->where(function ($q2) use ($b) {
                     $q2->where('branch', $b)
-                       ->orWhereHas('userBranches', fn ($q3) => $q3->where('branch', $b));
+                        ->orWhereHas('userBranches', fn ($q3) => $q3->where('branch', $b));
                 });
             })
             ->when($filters['role'] ?? null, fn ($q, $r) => $q->where('role', $r))
@@ -39,10 +39,10 @@ class UserRepository
             ->when($filters['employment_status'] ?? null, fn ($q, $es) => $q->where('employment_status', $es))
             ->when(isset($filters['status']), function ($q) use ($filters) {
                 match ($filters['status']) {
-                    'active'   => $q->where('is_active', true)->whereNull('locked_at'),
+                    'active' => $q->where('is_active', true)->whereNull('locked_at'),
                     'inactive' => $q->where('is_active', false),
-                    'locked'   => $q->whereNotNull('locked_at'),
-                    default    => null,
+                    'locked' => $q->whereNotNull('locked_at'),
+                    default => null,
                 };
             })
             ->orderBy($filters['sort_by'] ?? 'created_at', $filters['sort_dir'] ?? 'desc')
@@ -64,13 +64,13 @@ class UserRepository
         return User::query()
             ->forCurrentTenant()
             ->with([
-            'profile',
-            'userBranches',
-            'userDepartments',
-            'roles:id,name,slug,color,description',
-            'reportingManager:id,name,email',
-            'loginLogs' => fn ($q) => $q->latest('created_at')->limit(20),
-        ])->findOrFail($id);
+                'profile',
+                'userBranches',
+                'userDepartments',
+                'roles:id,name,slug,color,description',
+                'reportingManager:id,name,email',
+                'loginLogs' => fn ($q) => $q->latest('created_at')->limit(20),
+            ])->findOrFail($id);
     }
 
     public function create(array $data): User
@@ -85,6 +85,7 @@ class UserRepository
     public function update(User $user, array $data): User
     {
         $user->update($data);
+
         return $user->fresh();
     }
 
@@ -133,21 +134,21 @@ class UserRepository
     public function getStats(): array
     {
         $base = fn () => User::query()->forCurrentTenant();
-        $total    = $base()->count();
-        $active   = $base()->where('is_active', true)->whereNull('locked_at')->count();
+        $total = $base()->count();
+        $active = $base()->where('is_active', true)->whereNull('locked_at')->count();
         $inactive = $base()->where('is_active', false)->count();
-        $locked   = $base()->whereNotNull('locked_at')->count();
-        $admins   = $base()->where('role', 'admin')->count();
-        $doctors  = $base()->where(function ($q) {
+        $locked = $base()->whereNotNull('locked_at')->count();
+        $admins = $base()->where('role', 'admin')->count();
+        $doctors = $base()->where(function ($q) {
             $q->whereHas('roles', fn ($role) => $role->where('slug', 'doctor'))
-              ->orWhere('designation', 'like', 'Dr.%');
+                ->orWhere('designation', 'like', 'Dr.%');
         })->count();
         $newThisMonth = $base()->whereMonth('created_at', now()->month)
-                            ->whereYear('created_at', now()->year)
-                            ->count();
+            ->whereYear('created_at', now()->year)
+            ->count();
         $recentLogins = $base()->whereNotNull('last_login_at')
-                            ->where('last_login_at', '>=', now()->subDay())
-                            ->count();
+            ->where('last_login_at', '>=', now()->subDay())
+            ->count();
 
         return compact('total', 'active', 'inactive', 'locked', 'admins', 'doctors', 'newThisMonth', 'recentLogins');
     }
@@ -168,9 +169,13 @@ class UserRepository
     public function addPasswordHistory(int $userId, string $hash): void
     {
         PasswordHistory::create(['user_id' => $userId, 'password_hash' => $hash]);
-        // Keep only last 5
-        PasswordHistory::where('user_id', $userId)
+        $keepIds = PasswordHistory::where('user_id', $userId)
             ->orderByDesc('created_at')
-            ->skip(5)->take(100)->delete();
+            ->orderByDesc('id')
+            ->limit(5)
+            ->pluck('id');
+        PasswordHistory::where('user_id', $userId)
+            ->whereNotIn('id', $keepIds)
+            ->delete();
     }
 }

@@ -13,6 +13,7 @@ class Role extends Model
     use SoftDeletes;
 
     protected $fillable = [
+        'tenant_id',
         'name',
         'slug',
         'guard_name',
@@ -55,6 +56,11 @@ class Role extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
     }
 
     public function getBranchListAttribute(): array

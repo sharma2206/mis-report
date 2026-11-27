@@ -13,7 +13,7 @@ class Department extends Model
 
     protected $fillable = [
         'tenant_id',
-        'hospital_id',
+        'branch_id',
         'name',
         'code',
         'is_active',
@@ -31,9 +31,9 @@ class Department extends Model
         return $this->belongsTo(Tenant::class);
     }
 
-    public function hospital(): BelongsTo
+    public function branch(): BelongsTo
     {
-        return $this->belongsTo(Hospital::class);
+        return $this->belongsTo(HospitalBranch::class);
     }
 
     public function doctors(): HasMany

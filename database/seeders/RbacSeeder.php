@@ -6,7 +6,6 @@ use App\Models\Permission;
 use App\Models\PermissionGroup;
 use App\Models\Role;
 use Illuminate\Database\Seeder;
-use Illuminate\Support\Str;
 
 class RbacSeeder extends Seeder
 {
@@ -28,9 +27,9 @@ class RbacSeeder extends Seeder
             'icon' => 'file-bar-chart',
             'sort' => 2,
             'modules' => [
-                'mis_report'  => ['view', 'create', 'edit', 'delete', 'approve', 'export', 'print', 'email', 'import', 'schedule'],
-                'brm_report'  => ['view', 'export', 'print', 'email'],
-                'financial'   => ['view', 'export', 'print'],
+                'mis_report' => ['view', 'create', 'edit', 'delete', 'approve', 'export', 'print', 'email', 'import', 'schedule'],
+                'brm_report' => ['view', 'export', 'print', 'email'],
+                'financial' => ['view', 'export', 'print'],
                 'operational' => ['view', 'export', 'print'],
             ],
         ],
@@ -40,10 +39,10 @@ class RbacSeeder extends Seeder
             'icon' => 'trending-up',
             'sort' => 3,
             'modules' => [
-                'doctors'     => ['view', 'export', 'print'],
+                'doctors' => ['view', 'export', 'print'],
                 'departments' => ['view', 'export', 'print'],
-                'surgery'     => ['view', 'export', 'print'],
-                'pharmacy'    => ['view', 'export', 'print'],
+                'surgery' => ['view', 'export', 'print'],
+                'pharmacy' => ['view', 'export', 'print'],
             ],
         ],
         [
@@ -62,10 +61,12 @@ class RbacSeeder extends Seeder
             'icon' => 'settings',
             'sort' => 5,
             'modules' => [
-                'scheduler'     => ['view', 'create', 'edit', 'delete'],
+                'scheduler' => ['view', 'create', 'edit', 'delete'],
                 'notifications' => ['view'],
-                'audit_logs'    => ['view', 'export'],
-                'settings'      => ['view', 'edit'],
+                'audit_logs' => ['view', 'export'],
+                'settings' => ['view', 'edit'],
+                'branch' => ['global_access'],
+                'system' => ['admin'],
             ],
         ],
         [
@@ -116,7 +117,7 @@ class RbacSeeder extends Seeder
                 'audit_logs.*',
                 'settings.view',
                 'users.*',
-                'roles.view'
+                'roles.view',
             ],
         ],
         [
@@ -148,7 +149,7 @@ class RbacSeeder extends Seeder
                 'notifications.view',
                 'audit_logs.view',
                 'users.view',
-                'users.edit'
+                'users.edit',
             ],
         ],
         [
@@ -180,7 +181,7 @@ class RbacSeeder extends Seeder
                 'scheduler.create',
                 'scheduler.edit',
                 'audit_logs.view',
-                'audit_logs.export'
+                'audit_logs.export',
             ],
         ],
         [
@@ -205,7 +206,7 @@ class RbacSeeder extends Seeder
                 'report_center.view',
                 'scheduler.view',
                 'notifications.view',
-                'audit_logs.view'
+                'audit_logs.view',
             ],
         ],
         [
@@ -224,7 +225,7 @@ class RbacSeeder extends Seeder
                 'mis_report.view',
                 'mis_report.export',
                 'report_center.view',
-                'audit_logs.view'
+                'audit_logs.view',
             ],
         ],
         [
@@ -250,7 +251,7 @@ class RbacSeeder extends Seeder
                 'doctors.view',
                 'operational.view',
                 'surgery.view',
-                'report_center.view'
+                'report_center.view',
             ],
         ],
         [
@@ -285,7 +286,7 @@ class RbacSeeder extends Seeder
                 'financial.print',
                 'mis_report.view',
                 'brm_report.view',
-                'report_center.view'
+                'report_center.view',
             ],
         ],
         [
@@ -350,7 +351,7 @@ class RbacSeeder extends Seeder
                 'users.*',
                 'roles.*',
                 'mis_report.view',
-                'report_center.view'
+                'report_center.view',
             ],
         ],
         [
@@ -377,7 +378,7 @@ class RbacSeeder extends Seeder
                 'pharmacy.view',
                 'report_center.view',
                 'audit_logs.view',
-                'audit_logs.export'
+                'audit_logs.export',
             ],
         ],
         [
@@ -393,7 +394,7 @@ class RbacSeeder extends Seeder
                 'brm_report.view',
                 'financial.view',
                 'operational.view',
-                'report_center.view'
+                'report_center.view',
             ],
         ],
         [
@@ -427,10 +428,10 @@ class RbacSeeder extends Seeder
                     $perm = Permission::firstOrCreate(
                         ['slug' => $slug],
                         [
-                            'group_id'   => $group->id,
-                            'module'     => $module,
-                            'action'     => $action,
-                            'name'       => $this->toLabel($module) . ' — ' . $this->toLabel($action),
+                            'group_id' => $group->id,
+                            'module' => $module,
+                            'action' => $action,
+                            'name' => $this->toLabel($module).' — '.$this->toLabel($action),
                             'sort_order' => $permSort++,
                         ],
                     );
@@ -446,13 +447,13 @@ class RbacSeeder extends Seeder
             $role = Role::withTrashed()->firstOrCreate(
                 ['slug' => $roleDef['slug']],
                 [
-                    'name'        => $roleDef['name'],
+                    'name' => $roleDef['name'],
                     'description' => $roleDef['desc'],
-                    'type'        => $roleDef['type'],
-                    'is_system'   => $roleDef['is_system'],
-                    'is_active'   => true,
-                    'color'       => $roleDef['color'],
-                    'deleted_at'  => null,
+                    'type' => $roleDef['type'],
+                    'is_system' => $roleDef['is_system'],
+                    'is_active' => true,
+                    'color' => $roleDef['color'],
+                    'deleted_at' => null,
                 ],
             );
 
@@ -462,8 +463,8 @@ class RbacSeeder extends Seeder
 
             $resolved = $this->resolvePermissions($roleDef['perms'], $allSlugs);
             $ids = collect($resolved)
-                ->filter(fn($s) => isset($permMap[$s]))
-                ->map(fn($s) => $permMap[$s]->id)
+                ->filter(fn ($s) => isset($permMap[$s]))
+                ->map(fn ($s) => $permMap[$s]->id)
                 ->toArray();
 
             $role->permissions()->sync($ids);
@@ -481,7 +482,7 @@ class RbacSeeder extends Seeder
             if (str_ends_with($pattern, '.*')) {
                 $module = substr($pattern, 0, -2);
                 foreach ($allSlugs as $slug) {
-                    if (str_starts_with($slug, $module . '.')) {
+                    if (str_starts_with($slug, $module.'.')) {
                         $result[] = $slug;
                     }
                 }

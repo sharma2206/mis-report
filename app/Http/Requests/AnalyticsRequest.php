@@ -34,16 +34,16 @@ class AnalyticsRequest extends FormRequest
 
     public function rules(): array
     {
-        $maxYear  = now()->year + 1;
+        $maxYear = now()->year + 1;
 
         return [
             'branch' => ['nullable'],
-            'date'   => 'nullable|date_format:Y-m-d|before_or_equal:today',
-            'from'   => 'nullable|date_format:Y-m-d|before_or_equal:today',
-            'to'     => 'nullable|date_format:Y-m-d|after_or_equal:from|before_or_equal:today',
-            'year'   => "nullable|integer|between:2000,{$maxYear}",
-            'limit'  => 'nullable|integer|min:1|max:200',
-            'page'   => 'nullable|integer|min:1',
+            'date' => 'nullable|date_format:Y-m-d|before_or_equal:today',
+            'from' => 'nullable|date_format:Y-m-d|before_or_equal:today',
+            'to' => 'nullable|date_format:Y-m-d|after_or_equal:from|before_or_equal:today',
+            'year' => "nullable|integer|between:2000,{$maxYear}",
+            'limit' => 'nullable|integer|min:1|max:200',
+            'page' => 'nullable|integer|min:1',
             'date_type' => 'nullable|in:billing,collection,admission,discharge,surgery,as_of',
             'admission_from' => 'nullable|date_format:Y-m-d|before_or_equal:today',
             'admission_to' => 'nullable|date_format:Y-m-d|after_or_equal:admission_from|before_or_equal:today',
@@ -126,11 +126,11 @@ class AnalyticsRequest extends FormRequest
             ->filter(fn ($value) => is_array($value) && $value !== [])
             ->all();
 
-        $allowedDepartments = $this->user()?->department_list ?? [];
-        if ($allowedDepartments !== []) {
+        $allowedDepartments = $this->attributes->get('allowed_departments', $this->user()?->department_list ?? []);
+        if (! $this->user()?->hasGlobalBranchAccess()) {
             $filters['departments'] = isset($filters['departments'])
                 ? array_values(array_intersect($filters['departments'], $allowedDepartments))
-                : $allowedDepartments;
+                : ($allowedDepartments === [] ? ['__no_department_access__'] : $allowedDepartments);
         }
 
         return $filters;
@@ -141,7 +141,7 @@ class AnalyticsRequest extends FormRequest
         return [
 
             'from.before_or_equal' => 'The from date cannot be in the future.',
-            'to.after_or_equal'    => 'The to date must be on or after the from date.',
+            'to.after_or_equal' => 'The to date must be on or after the from date.',
         ];
     }
 }

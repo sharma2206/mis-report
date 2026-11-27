@@ -2,10 +2,10 @@
 
 use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\AnalyticsDrilldownController;
-use App\Http\Controllers\Api\KpiController;
-use App\Http\Controllers\Api\IntelligenceFoundationController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\IntelligenceFoundationController;
+use App\Http\Controllers\Api\KpiController;
 use App\Http\Controllers\Api\MISController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OperationalController;
@@ -16,18 +16,20 @@ use App\Http\Controllers\Api\UserController;
 use App\Models\HospitalBranch;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 // ─── Health check (no auth, no version prefix) ───────────────────────────────
 Route::get('/health', function () {
     return response()->json([
-        'status'    => 'ok',
+        'status' => 'ok',
         'timestamp' => now()->toISOString(),
-        'db'        => (function () {
+        'db' => (function () {
             try {
-                \Illuminate\Support\Facades\DB::connection()->getPdo();
+                DB::connection()->getPdo();
+
                 return 'ok';
-            } catch (\Exception $e) {
+            } catch (Exception $e) {
                 return 'error';
             }
         })(),
@@ -42,16 +44,16 @@ Route::prefix('v1')->group(function () use ($date) {
     // ─── Auth: Public routes (login only) ────────────────────────────────────
     Route::prefix('auth')->middleware('throttle:10,1')->group(function () {
         Route::post('login', [AuthController::class, 'login']);
+        Route::post('forgot-password', [AuthController::class, 'forgotPassword']);
+        Route::post('reset-password', [AuthController::class, 'resetPassword']);
     });
 
     // ─── Auth: Protected routes (require authentication) ─────────────────────
     Route::prefix('auth')
         ->middleware(['auth:sanctum', 'throttle:60,1'])
         ->group(function () {
-            Route::post('logout',   [AuthController::class, 'logout']);
-            Route::get('me',        [AuthController::class, 'me']);
-            // Note: public self-registration is disabled.
-            // User creation goes through /api/v1/users (requires users.create permission).
+            Route::post('logout', [AuthController::class, 'logout']);
+            Route::get('me', [AuthController::class, 'me']);
         });
 
     // ─── Protected: authenticated + tenant + account-active + throttle ───────
@@ -59,7 +61,7 @@ Route::prefix('v1')->group(function () use ($date) {
     // Middleware execution order:
     //   auth:sanctum → tenant → user.active → (permission | branch.access | department.access)
     //
-    Route::middleware(['auth:sanctum', 'tenant', 'user.active', 'throttle:120,1'])->group(function () use ($date) {
+    Route::middleware(['auth:sanctum', 'tenant', 'user.active', 'password.current', 'throttle:120,1'])->group(function () use ($date) {
 
         // ── Branches (tenant-scoped, filtered by user access) ─────────────
         Route::get('/branches', function (Request $request) {
@@ -70,8 +72,8 @@ Route::prefix('v1')->group(function () use ($date) {
                 ->where('is_active', true)
                 ->orderBy('name')
                 ->get(['key', 'name', 'bed_count'])
-                ->map(fn($b) => [
-                    'key'  => $b->key,
+                ->map(fn ($b) => [
+                    'key' => $b->key,
                     'name' => $b->name,
                     'beds' => (int) $b->bed_count,
                 ])
@@ -86,7 +88,7 @@ Route::prefix('v1')->group(function () use ($date) {
             } else {
                 $userBranches = $user->branch_list;
                 $data = array_values(
-                    array_filter($all, fn($b) => in_array($b['key'], $userBranches, true))
+                    array_filter($all, fn ($b) => in_array($b['key'], $userBranches, true))
                 );
             }
 
@@ -102,7 +104,7 @@ Route::prefix('v1')->group(function () use ($date) {
             ->middleware('permission:dashboard.view|settings.view');
 
         // ── Branch-scoped analytics & data-quality ─────────────────────────
-        Route::middleware('branch.access')->group(function () use ($date) {
+        Route::middleware(['branch.access', 'department.access'])->group(function () use ($date) {
             Route::get('/analytics/filter-options', [AnalyticsController::class, 'filterOptions'])
                 ->middleware('permission:dashboard.view|financial.view|operational.view|mis_report.view');
             Route::get('/analytics/drilldown/{type}', [AnalyticsDrilldownController::class, 'index'])
@@ -162,16 +164,16 @@ Route::prefix('v1')->group(function () use ($date) {
 
             // ── Surgery Analytics ──────────────────────────────────────────
             Route::prefix('analytics/surgery')->middleware('permission:surgery.view')->group(function () {
-                Route::get('/kpis',                [SurgeryAnalyticsController::class, 'kpis']);
-                Route::get('/trend',               [SurgeryAnalyticsController::class, 'trend']);
-                Route::get('/distribution',        [SurgeryAnalyticsController::class, 'distribution']);
+                Route::get('/kpis', [SurgeryAnalyticsController::class, 'kpis']);
+                Route::get('/trend', [SurgeryAnalyticsController::class, 'trend']);
+                Route::get('/distribution', [SurgeryAnalyticsController::class, 'distribution']);
                 Route::get('/surgeon-performance', [SurgeryAnalyticsController::class, 'surgeonPerformance']);
-                Route::get('/ot-dashboard',        [SurgeryAnalyticsController::class, 'otDashboard']);
-                Route::get('/anaesthesia',         [SurgeryAnalyticsController::class, 'anaesthesia']);
-                Route::get('/patient-profile',     [SurgeryAnalyticsController::class, 'patientProfile']);
-                Route::get('/quality',             [SurgeryAnalyticsController::class, 'qualityMetrics']);
-                Route::get('/payer',               [SurgeryAnalyticsController::class, 'payerAnalytics']);
-                Route::get('/insights',            [SurgeryAnalyticsController::class, 'insights']);
+                Route::get('/ot-dashboard', [SurgeryAnalyticsController::class, 'otDashboard']);
+                Route::get('/anaesthesia', [SurgeryAnalyticsController::class, 'anaesthesia']);
+                Route::get('/patient-profile', [SurgeryAnalyticsController::class, 'patientProfile']);
+                Route::get('/quality', [SurgeryAnalyticsController::class, 'qualityMetrics']);
+                Route::get('/payer', [SurgeryAnalyticsController::class, 'payerAnalytics']);
+                Route::get('/insights', [SurgeryAnalyticsController::class, 'insights']);
             });
         });
 
@@ -197,7 +199,7 @@ Route::prefix('v1')->group(function () use ($date) {
                 ->middleware('permission:import_center.view');
 
             Route::middleware('permission:import_center.import|mis_report.import')->group(function () {
-                Route::post('/{branch}/upload',        [MISController::class, 'upload']);
+                Route::post('/{branch}/upload', [MISController::class, 'upload']);
                 Route::post('/{branch}/upload-single', [MISController::class, 'uploadSingle']);
             });
 
@@ -208,55 +210,55 @@ Route::prefix('v1')->group(function () use ($date) {
 
         // ─── Users ───────────────────────────────────────────────────────────
         Route::prefix('users')->middleware('permission:users.view')->group(function () {
-            Route::get('/',              [UserController::class, 'index']);
-            Route::get('/stats',         [UserController::class, 'stats']);
-            Route::get('/select',        [UserController::class, 'select']);
-            Route::get('/export',        [UserController::class, 'export']);
-            Route::post('/',             [UserController::class, 'store'])->middleware('permission:users.create');
-            Route::post('/bulk',         [UserController::class, 'bulk'])->middleware('permission:users.edit');
-            Route::get('/{id}',          [UserController::class, 'show']);
-            Route::put('/{id}',          [UserController::class, 'update'])->middleware('permission:users.edit');
-            Route::delete('/{id}',       [UserController::class, 'destroy'])->middleware('permission:users.delete');
-            Route::post('/{id}/activate',       [UserController::class, 'activate'])->middleware('permission:users.edit');
-            Route::post('/{id}/deactivate',     [UserController::class, 'deactivate'])->middleware('permission:users.edit');
-            Route::post('/{id}/lock',           [UserController::class, 'lock'])->middleware('permission:users.edit');
-            Route::post('/{id}/unlock',         [UserController::class, 'unlock'])->middleware('permission:users.edit');
+            Route::get('/', [UserController::class, 'index']);
+            Route::get('/stats', [UserController::class, 'stats']);
+            Route::get('/select', [UserController::class, 'select']);
+            Route::get('/export', [UserController::class, 'export']);
+            Route::post('/', [UserController::class, 'store'])->middleware('permission:users.create');
+            Route::post('/bulk', [UserController::class, 'bulk'])->middleware('permission:users.edit');
+            Route::get('/{id}', [UserController::class, 'show']);
+            Route::put('/{id}', [UserController::class, 'update'])->middleware('permission:users.edit');
+            Route::delete('/{id}', [UserController::class, 'destroy'])->middleware('permission:users.delete');
+            Route::post('/{id}/activate', [UserController::class, 'activate'])->middleware('permission:users.edit');
+            Route::post('/{id}/deactivate', [UserController::class, 'deactivate'])->middleware('permission:users.edit');
+            Route::post('/{id}/lock', [UserController::class, 'lock'])->middleware('permission:users.edit');
+            Route::post('/{id}/unlock', [UserController::class, 'unlock'])->middleware('permission:users.edit');
             Route::post('/{id}/reset-password', [UserController::class, 'resetPassword'])->middleware('permission:users.edit');
-            Route::post('/{id}/clone',          [UserController::class, 'clone'])->middleware('permission:users.create');
-            Route::put('/{id}/roles',           [UserController::class, 'syncRoles'])->middleware('permission:users.edit');
-            Route::put('/{id}/branches',        [UserController::class, 'syncBranches'])->middleware('permission:users.edit');
-            Route::put('/{id}/departments',     [UserController::class, 'syncDepartments'])->middleware('permission:users.edit');
-            Route::get('/{id}/login-logs',      [UserController::class, 'loginLogs']);
+            Route::post('/{id}/clone', [UserController::class, 'clone'])->middleware('permission:users.create');
+            Route::put('/{id}/roles', [UserController::class, 'syncRoles'])->middleware('permission:users.edit');
+            Route::put('/{id}/branches', [UserController::class, 'syncBranches'])->middleware('permission:users.edit');
+            Route::put('/{id}/departments', [UserController::class, 'syncDepartments'])->middleware('permission:users.edit');
+            Route::get('/{id}/login-logs', [UserController::class, 'loginLogs']);
         });
 
         // ─── RBAC ────────────────────────────────────────────────────────────
         Route::prefix('rbac')->middleware('permission:roles.view')->group(function () {
-            Route::get('/roles',                    [RbacController::class, 'indexRoles']);
-            Route::post('/roles',                   [RbacController::class, 'storeRole'])->middleware('permission:roles.create');
-            Route::get('/roles/{id}',               [RbacController::class, 'showRole']);
-            Route::put('/roles/{id}',               [RbacController::class, 'updateRole'])->middleware('permission:roles.edit');
-            Route::delete('/roles/{id}',            [RbacController::class, 'destroyRole'])->middleware('permission:roles.delete');
-            Route::post('/roles/{id}/clone',        [RbacController::class, 'cloneRole'])->middleware('permission:roles.create');
-            Route::patch('/roles/{id}/toggle',      [RbacController::class, 'toggleRole'])->middleware('permission:roles.edit');
-            Route::put('/roles/{id}/permissions',   [RbacController::class, 'updateRolePermissions'])->middleware('permission:roles.edit');
-            Route::put('/roles/{id}/branches',      [RbacController::class, 'updateRoleBranches'])->middleware('permission:roles.edit');
-            Route::get('/roles/{id}/users',         [RbacController::class, 'getRoleUsers']);
-            Route::get('/permissions',              [RbacController::class, 'indexPermissions']);
-            Route::post('/assign',                  [RbacController::class, 'assignRoles'])->middleware('permission:users.edit');
+            Route::get('/roles', [RbacController::class, 'indexRoles']);
+            Route::post('/roles', [RbacController::class, 'storeRole'])->middleware('permission:roles.create');
+            Route::get('/roles/{id}', [RbacController::class, 'showRole']);
+            Route::put('/roles/{id}', [RbacController::class, 'updateRole'])->middleware('permission:roles.edit');
+            Route::delete('/roles/{id}', [RbacController::class, 'destroyRole'])->middleware('permission:roles.delete');
+            Route::post('/roles/{id}/clone', [RbacController::class, 'cloneRole'])->middleware('permission:roles.create');
+            Route::patch('/roles/{id}/toggle', [RbacController::class, 'toggleRole'])->middleware('permission:roles.edit');
+            Route::put('/roles/{id}/permissions', [RbacController::class, 'updateRolePermissions'])->middleware('permission:roles.edit');
+            Route::put('/roles/{id}/branches', [RbacController::class, 'updateRoleBranches'])->middleware('permission:roles.edit');
+            Route::get('/roles/{id}/users', [RbacController::class, 'getRoleUsers']);
+            Route::get('/permissions', [RbacController::class, 'indexPermissions']);
+            Route::post('/assign', [RbacController::class, 'assignRoles'])->middleware('permission:users.edit');
             Route::delete('/roles/{roleId}/users/{userId}', [RbacController::class, 'removeRoleFromUser'])->middleware('permission:users.edit');
-            Route::get('/stats',                    [RbacController::class, 'stats']);
-            Route::get('/audit',                    [RbacController::class, 'audit']);
+            Route::get('/stats', [RbacController::class, 'stats']);
+            Route::get('/audit', [RbacController::class, 'audit']);
         });
 
         // ─── Audit Logs ──────────────────────────────────────────────────────
         Route::prefix('audit-logs')->middleware('permission:audit_logs.view')->group(function () {
-            Route::get('/',       [AuditLogController::class, 'index']);
+            Route::get('/', [AuditLogController::class, 'index']);
             Route::get('/events', [AuditLogController::class, 'events']);
         });
 
         // ─── Notifications ───────────────────────────────────────────────────
         Route::prefix('notifications')->middleware('permission:notifications.view')->group(function () {
-            Route::get('/',       [NotificationController::class, 'index']);
+            Route::get('/', [NotificationController::class, 'index']);
             Route::get('/unread', [NotificationController::class, 'unread']);
         });
 
@@ -266,17 +268,17 @@ Route::prefix('v1')->group(function () use ($date) {
 
         // ─── Operational Centre ───────────────────────────────────────────────
         Route::prefix('operational')
-            ->middleware(['branch.access', 'permission:operational.view'])
+            ->middleware(['branch.access', 'department.access', 'permission:operational.view'])
             ->group(function () {
-                Route::get('/kpis',          [OperationalController::class, 'kpis']);
+                Route::get('/kpis', [OperationalController::class, 'kpis']);
                 Route::get('/bed-occupancy', [OperationalController::class, 'bedOccupancy']);
-                Route::get('/admissions',    [OperationalController::class, 'admissions']);
-                Route::get('/census',        [OperationalController::class, 'census']);
-                Route::get('/surgery',       [OperationalController::class, 'surgery']);
-                Route::get('/departments',   [OperationalController::class, 'departments']);
-                Route::get('/doctors',       [OperationalController::class, 'doctors']);
-                Route::get('/alerts',        [OperationalController::class, 'alerts']);
-                Route::get('/analytics',     [OperationalController::class, 'analytics']);
+                Route::get('/admissions', [OperationalController::class, 'admissions']);
+                Route::get('/census', [OperationalController::class, 'census']);
+                Route::get('/surgery', [OperationalController::class, 'surgery']);
+                Route::get('/departments', [OperationalController::class, 'departments']);
+                Route::get('/doctors', [OperationalController::class, 'doctors']);
+                Route::get('/alerts', [OperationalController::class, 'alerts']);
+                Route::get('/analytics', [OperationalController::class, 'analytics']);
             });
     });
 });

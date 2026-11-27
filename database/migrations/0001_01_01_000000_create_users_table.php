@@ -19,14 +19,11 @@ return new class extends Migration
             $table->string('name');
             $table->string('email')->unique();
             $table->string('mobile', 20)->nullable();
-
-            // Organization
-            $table->string('role', 50)->default('viewer');
-            $table->string('branch', 100)->nullable();
-            $table->string('designation', 100)->nullable();
-            $table->string('department', 100)->nullable();
-            $table->string('speciality', 100)->nullable();
-
+            // Transitional application access fields. RBAC assignments are
+            // authoritative when present; these keep existing installations
+            // and emergency bootstrap accounts compatible.
+            $table->string('role', 50)->default('viewer')->index();
+            $table->string('branch', 100)->nullable()->index();
             // Reporting
             $table->foreignId('reporting_manager_id')
                 ->nullable()
@@ -34,14 +31,13 @@ return new class extends Migration
                 ->nullOnDelete();
 
             $table->date('date_of_joining')->nullable();
-
             // Employment
             $table->enum('employment_status', [
                 'active',
                 'on_leave',
                 'resigned',
                 'terminated',
-                'probation'
+                'probation',
             ])->default('active');
 
             $table->date('date_of_exit')->nullable();
@@ -86,9 +82,6 @@ return new class extends Migration
             $table->softDeletes();
 
             // Indexes
-            $table->index('department');
-            $table->index('branch');
-            $table->index('role');
             $table->index('employment_status');
             $table->index('locked_at');
             $table->index('last_activity_at');

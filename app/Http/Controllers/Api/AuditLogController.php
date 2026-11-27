@@ -16,7 +16,7 @@ class AuditLogController extends Controller
         $this->scopeToAccessibleBranches($request, $q);
 
         if ($request->filled('event')) {
-            $q->where('event', 'like', '%' . $request->event . '%');
+            $q->where('event', 'like', '%'.$request->event.'%');
         }
         if ($request->filled('branch')) {
             if (! $request->user()->canAccessBranch($request->branch)) {
@@ -35,16 +35,16 @@ class AuditLogController extends Controller
         }
 
         $perPage = min((int) ($request->per_page ?? 50), 200);
-        $logs    = $q->paginate($perPage);
+        $logs = $q->paginate($perPage);
 
         return response()->json([
             'success' => true,
-            'data'    => $logs->items(),
-            'meta'    => [
-                'total'        => $logs->total(),
-                'per_page'     => $logs->perPage(),
+            'data' => $logs->items(),
+            'meta' => [
+                'total' => $logs->total(),
+                'per_page' => $logs->perPage(),
                 'current_page' => $logs->currentPage(),
-                'last_page'    => $logs->lastPage(),
+                'last_page' => $logs->lastPage(),
             ],
         ]);
     }
@@ -66,11 +66,14 @@ class AuditLogController extends Controller
     {
         $user = $request->user();
 
-        if (! $user->restrictsBranches()) {
+        $accessible = $user->branch_list;
+
+        // Audit data is deliberately narrower than normal module access:
+        // an account explicitly assigned to branches only sees those branches,
+        // even if its role can operate globally elsewhere in the dashboard.
+        if ($accessible === []) {
             return;
         }
-
-        $accessible = $user->branch_list;
 
         $query->where(function ($sub) use ($accessible) {
             $sub->whereIn('branch', $accessible)->orWhereNull('branch');

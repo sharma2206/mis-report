@@ -51,16 +51,22 @@ class SecurityHeaders
 
         $viteOrigins   = $isDev ? ' http://localhost:5173 http://localhost:5174 http://127.0.0.1:5173 http://127.0.0.1:5174' : '';
         $viteWsOrigins = $isDev ? ' ws://localhost:5173 ws://localhost:5174 ws://127.0.0.1:5173 ws://127.0.0.1:5174' : '';
+        $scriptPolicy = $isDev
+            ? "script-src 'self' 'unsafe-inline' 'unsafe-eval'{$viteOrigins}"
+            : "script-src 'self'";
+        $scriptElementPolicy = $isDev
+            ? "script-src-elem 'self' 'unsafe-inline'{$viteOrigins}"
+            : "script-src-elem 'self'";
 
         $response->headers->set('Content-Security-Policy', implode('; ', [
             "default-src 'self'",
             // script-src controls workers/eval; script-src-elem is set explicitly
             // below to avoid Chrome falling back ambiguously and blocking <script>
             // elements served by the Vite dev server.
-            "script-src 'self' 'unsafe-inline' 'unsafe-eval'{$viteOrigins}",
+            $scriptPolicy,
             // Explicit elem directive — Chrome requires this to be set when the
             // page loads scripts from a cross-origin dev server.
-            "script-src-elem 'self' 'unsafe-inline'{$viteOrigins}",
+            $scriptElementPolicy,
             // Google Fonts delivers a CSS file from fonts.googleapis.com; the
             // actual font binaries are fetched from fonts.gstatic.com.
             // style-src-elem is set explicitly for the same Chrome fallback reason
@@ -73,6 +79,7 @@ class SecurityHeaders
             "frame-ancestors 'none'",
             "base-uri 'self'",
             "form-action 'self'",
+            ...($isDev ? [] : ['upgrade-insecure-requests']),
         ]));
 
         // Strict-Transport-Security — only sent over HTTPS to avoid breaking HTTP dev.

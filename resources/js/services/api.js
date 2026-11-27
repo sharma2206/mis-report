@@ -258,7 +258,8 @@ export const schedulerApi = {
 
 export const operationalApi = {
     kpis: (params) => client.get("/operational/kpis", { params }),
-    bedOccupancy: (params) => client.get("/operational/bed-occupancy", { params }),
+    bedOccupancy: (params) =>
+        client.get("/operational/bed-occupancy", { params }),
     admissions: (params) => client.get("/operational/admissions", { params }),
     census: (params) => client.get("/operational/census", { params }),
     surgery: (params) => client.get("/operational/surgery", { params }),

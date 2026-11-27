@@ -1,77 +1,71 @@
 services:
-  # Laravel backend
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    container_name: laravel_app
+    build: { context: ., dockerfile: Dockerfile }
     restart: unless-stopped
-    working_dir: /var/www
-    volumes:
-      - ./:/var/www
+    env_file: .env
+    environment: &app-env
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME to a non-root application user}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      QUEUE_CONNECTION: database
     depends_on:
-      mysql:
-        condition: service_healthy
-    networks:
-      - laravel_network
+      mysql: { condition: service_healthy }
+    volumes: [app_storage:/var/www/storage]
+    networks: [app]
 
-  # Nginx web server
   nginx:
-    image: nginx:alpine
-    container_name: laravel_nginx
+    build: { context: ., dockerfile: Dockerfile, target: web }
     restart: unless-stopped
-    ports:
-      - "8000:80"
-    volumes:
-      - ./:/var/www
-      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
-    depends_on:
-      - app
-    networks:
-      - laravel_network
+    ports: ["${APP_HTTP_PORT:-8000}:80"]
+    depends_on: [app]
+    networks: [app]
 
-  # MySQL database
+  queue:
+    build: { context: ., dockerfile: Dockerfile }
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    env_file: .env
+    environment: *app-env
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--timeout=900", "--max-time=3600"]
+    depends_on:
+      mysql: { condition: service_healthy }
+    volumes: [app_storage:/var/www/storage]
+    networks: [app]
+
+  scheduler:
+    build: { context: ., dockerfile: Dockerfile }
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    env_file: .env
+    environment: *app-env
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      mysql: { condition: service_healthy }
+    volumes: [app_storage:/var/www/storage]
+    networks: [app]
+
   mysql:
     image: mysql:8.4
-    container_name: laravel_mysql
     restart: unless-stopped
     environment:
-      MYSQL_DATABASE: mis_reports
-      MYSQL_ROOT_PASSWORD:
-      MYSQL_USER: root
-      MYSQL_PASSWORD:
-    ports:
-      - "3307:3306"
-    volumes:
-      - mysql_data:/var/lib/mysql
+      MYSQL_DATABASE: ${DB_DATABASE:-mis_reports}
+      MYSQL_USER: ${DB_USERNAME:?Set DB_USERNAME to a non-root application user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD separately}
     healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot_password"]
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
       interval: 10s
       timeout: 5s
-      retries: 5
-    networks:
-      - laravel_network
+      retries: 10
+      start_period: 30s
+    volumes: [mysql_data:/var/lib/mysql]
+    networks: [app]
 
-  # React / Vite development server
-  vite:
-    image: node:22-alpine
-    container_name: laravel_vite
-    working_dir: /var/www
-    volumes:
-      - ./:/var/www
-      - node_modules:/var/www/node_modules
-    ports:
-      - "5173:5173"
-    command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
-    networks:
-      - laravel_network
-
-# Persistent database storage
 volumes:
+  app_storage:
   mysql_data:
-  node_modules:
-
-# Application network
 networks:
-  laravel_network:
-    driver: bridge
+  app: { driver: bridge }

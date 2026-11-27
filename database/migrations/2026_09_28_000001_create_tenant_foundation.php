@@ -65,47 +65,47 @@ return new class extends Migration
 
         $now = now();
         $tenantId = DB::table('tenants')->insertGetId([
-            'name'        => 'Default Hospital Group',
-            'slug'        => 'default',
-            'timezone'    => 'Asia/Kolkata',
-            'currency'    => 'INR',
+            'name' => 'Default Hospital Group',
+            'slug' => 'default',
+            'timezone' => 'Asia/Kolkata',
+            'currency' => 'INR',
             'date_format' => 'd-m-Y',
-            'is_active'   => true,
-            'created_at'  => $now,
-            'updated_at'  => $now,
+            'is_active' => true,
+            'created_at' => $now,
+            'updated_at' => $now,
         ]);
 
         $hospitalId = DB::table('hospitals')->insertGetId([
-            'tenant_id'  => $tenantId,
-            'name'       => 'Default Hospital',
-            'slug'       => 'default',
-            'timezone'   => 'Asia/Kolkata',
-            'currency'   => 'INR',
-            'is_active'  => true,
+            'tenant_id' => $tenantId,
+            'name' => 'Default Hospital',
+            'slug' => 'default',
+            'timezone' => 'Asia/Kolkata',
+            'currency' => 'INR',
+            'is_active' => true,
             'created_at' => $now,
             'updated_at' => $now,
         ]);
 
         DB::table('branches')->insert([
             [
-                'tenant_id'   => $tenantId,
+                'tenant_id' => $tenantId,
                 'hospital_id' => $hospitalId,
-                'key'         => 'chromepet',
-                'name'        => 'Chromepet',
-                'bed_count'   => 75,
-                'is_active'   => true,
-                'created_at'  => $now,
-                'updated_at'  => $now,
+                'key' => 'chromepet',
+                'name' => 'Chromepet',
+                'bed_count' => 75,
+                'is_active' => true,
+                'created_at' => $now,
+                'updated_at' => $now,
             ],
             [
-                'tenant_id'   => $tenantId,
+                'tenant_id' => $tenantId,
                 'hospital_id' => $hospitalId,
-                'key'         => 'oragadam',
-                'name'        => 'Oragadam',
-                'bed_count'   => 14,
-                'is_active'   => true,
-                'created_at'  => $now,
-                'updated_at'  => $now,
+                'key' => 'oragadam',
+                'name' => 'Oragadam',
+                'bed_count' => 14,
+                'is_active' => true,
+                'created_at' => $now,
+                'updated_at' => $now,
             ],
         ]);
 
@@ -139,6 +139,7 @@ return new class extends Migration
                 if (Schema::getConnection()->getDriverName() !== 'sqlite') {
                     $blueprint->dropForeign(['tenant_id']);
                 }
+                $blueprint->dropIndex(['tenant_id']);
                 $blueprint->dropColumn('tenant_id');
             });
         }

@@ -5,12 +5,18 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\LoginLog;
+use App\Models\PasswordHistory;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Password;
+use Illuminate\Support\Str;
+use Illuminate\Validation\Rules\Password as PasswordRule;
 use Illuminate\Validation\ValidationException;
+use Laravel\Sanctum\PersonalAccessToken;
 
 class AuthController extends Controller
 {
@@ -26,7 +32,7 @@ class AuthController extends Controller
     public function login(Request $request): JsonResponse
     {
         $request->validate([
-            'email'    => 'required|email',
+            'email' => 'required|email',
             'password' => 'required|string',
         ]);
 
@@ -38,15 +44,15 @@ class AuthController extends Controller
             throw ValidationException::withMessages(['email' => ['Account is locked. Please contact an administrator.']]);
         }
 
-        if ($user && !$user->is_active) {
+        if ($user && ! $user->is_active) {
             AuditLog::record('login_blocked_inactive', ['email' => $request->email], null, null, $request);
             throw ValidationException::withMessages(['email' => ['Account is disabled.']]);
         }
 
-        if (!Auth::attempt($request->only('email', 'password'))) {
+        if (! Auth::attempt($request->only('email', 'password'))) {
             if ($user) {
                 $attempts = ($user->failed_login_attempts ?? 0) + 1;
-                $updates  = ['failed_login_attempts' => $attempts];
+                $updates = ['failed_login_attempts' => $attempts];
 
                 if ($attempts >= self::MAX_FAILED_ATTEMPTS) {
                     $updates['locked_at'] = now();
@@ -71,7 +77,7 @@ class AuthController extends Controller
 
         // Reset failed attempts and record last login.
         $user->update([
-            'last_login_at'         => now(),
+            'last_login_at' => now(),
             'failed_login_attempts' => 0,
         ]);
 
@@ -80,7 +86,7 @@ class AuthController extends Controller
 
         return response()->json([
             'success' => true,
-            'user'    => $this->userPayload($user),
+            'user' => $this->userPayload($user),
         ]);
     }
 
@@ -97,7 +103,7 @@ class AuthController extends Controller
             LoginLog::record($user->id, 'logout', [], $request->ip(), $request->userAgent());
 
             // Revoke the Sanctum token if using token-based auth.
-            if ($user->currentAccessToken() instanceof \Laravel\Sanctum\PersonalAccessToken) {
+            if ($user->currentAccessToken() instanceof PersonalAccessToken) {
                 $user->currentAccessToken()->delete();
             }
         }
@@ -120,6 +126,74 @@ class AuthController extends Controller
         return response()->json(['success' => true, 'data' => $this->userPayload($request->user())]);
     }
 
+    public function forgotPassword(Request $request): JsonResponse
+    {
+        $request->validate(['email' => ['required', 'email']]);
+
+        Password::sendResetLink($request->only('email'));
+
+        // Always return the same response to prevent account enumeration.
+        return response()->json([
+            'success' => true,
+            'message' => 'If the account exists, a password reset link has been sent.',
+        ]);
+    }
+
+    public function resetPassword(Request $request): JsonResponse
+    {
+        $request->validate([
+            'token' => ['required', 'string'],
+            'email' => ['required', 'email'],
+            'password' => [
+                'required',
+                'confirmed',
+                PasswordRule::min(12)->mixedCase()->numbers()->symbols(),
+                function (string $attribute, mixed $value, \Closure $fail) use ($request): void {
+                    $user = User::where('email', $request->input('email'))->first();
+                    if (! $user) {
+                        return;
+                    }
+
+                    $reused = $user->passwordHistory()
+                        ->limit((int) config('auth.password_history_count', 5))
+                        ->get()
+                        ->contains(fn (PasswordHistory $history) => Hash::check((string) $value, $history->password_hash));
+
+                    if ($reused || Hash::check((string) $value, $user->password)) {
+                        $fail('The password was used recently. Choose a different password.');
+                    }
+                },
+            ],
+        ]);
+
+        $status = Password::reset(
+            $request->only('email', 'password', 'password_confirmation', 'token'),
+            function (User $user, string $password): void {
+                $user->forceFill([
+                    'password' => $password,
+                    'password_changed_at' => now(),
+                    'remember_token' => Str::random(60),
+                    'failed_login_attempts' => 0,
+                    'locked_at' => null,
+                ])->save();
+
+                PasswordHistory::create([
+                    'user_id' => $user->id,
+                    'password_hash' => $user->password,
+                ]);
+
+                DB::table('sessions')->where('user_id', $user->id)->delete();
+                $user->tokens()->delete();
+            }
+        );
+
+        if ($status !== Password::PASSWORD_RESET) {
+            throw ValidationException::withMessages(['email' => [__($status)]]);
+        }
+
+        return response()->json(['success' => true, 'message' => 'Password reset successfully.']);
+    }
+
     /**
      * Register a new user — requires auth:sanctum and 'users.create' permission.
      * Public self-registration is disabled; only authorised administrators may
@@ -130,30 +204,30 @@ class AuthController extends Controller
     public function register(Request $request): JsonResponse
     {
         // Explicit permission check — does not rely on the deprecated isAdmin() helper.
-        if (!$request->user()?->hasPermission('users.create')) {
+        if (! $request->user()?->hasPermission('users.create')) {
             return response()->json(['success' => false, 'message' => 'Forbidden.'], 403);
         }
 
         $request->validate([
-            'name'     => 'required|string|max:100',
-            'email'    => 'required|email|unique:users',
+            'name' => 'required|string|max:100',
+            'email' => 'required|email|unique:users',
             'password' => 'required|string|min:8|confirmed',
-            'role'     => 'sometimes|in:viewer,staff,manager',
+            'role' => 'sometimes|in:viewer,staff,manager',
         ]);
 
         // Tenant id comes exclusively from the authenticated user — never from input.
         $tenantId = $request->user()->tenant_id;
 
-        if (!$tenantId) {
+        if (! $tenantId) {
             return response()->json(['success' => false, 'message' => 'Actor has no tenant assignment.'], 422);
         }
 
         $user = User::create([
             'tenant_id' => $tenantId,
-            'name'      => $request->name,
-            'email'     => $request->email,
-            'password'  => $request->password,
-            'role'      => $request->role ?? 'viewer',
+            'name' => $request->name,
+            'email' => $request->email,
+            'password' => $request->password,
+            'role' => $request->role ?? 'viewer',
         ]);
 
         AuditLog::record('user_created', ['target_id' => $user->id, 'role' => $user->role], null, null, $request);
@@ -166,31 +240,31 @@ class AuthController extends Controller
      */
     private function userPayload(User $user): array
     {
-        $roles       = $user->roles()->select('roles.id', 'roles.name', 'roles.slug', 'roles.color', 'roles.is_active')->get();
+        $roles = $user->roles()->select('roles.id', 'roles.name', 'roles.slug', 'roles.color', 'roles.is_active')->get();
         $permissions = $user->getAllPermissions();
-        $branches    = $user->userBranches()->pluck('branch')->all();
+        $branches = $user->userBranches()->pluck('branch')->all();
         $departments = $user->userDepartments()->pluck('department')->all();
 
         return [
-            'id'                  => $user->id,
-            'name'                => $user->name,
-            'email'               => $user->email,
-            'employee_code'       => $user->employee_code,
-            'phone'               => $user->mobile ?? $user->phone ?? null,
-            'is_active'           => (bool) $user->is_active,
-            'locked_at'           => $user->locked_at ? $user->locked_at->toISOString() : null,
-            'role'                => $user->role,
-            'roles'               => $roles,
-            'permissions'         => array_values(array_unique($permissions)),
-            'assigned_branches'   => $branches,
+            'id' => $user->id,
+            'name' => $user->name,
+            'email' => $user->email,
+            'employee_code' => $user->employee_code,
+            'phone' => $user->mobile ?? $user->phone ?? null,
+            'is_active' => (bool) $user->is_active,
+            'locked_at' => $user->locked_at ? $user->locked_at->toISOString() : null,
+            'role' => $user->role,
+            'roles' => $roles,
+            'permissions' => array_values(array_unique($permissions)),
+            'assigned_branches' => $branches,
             'assigned_departments' => $departments,
-            'default_branch'      => $user->branch,
-            'default_department'  => $user->department,
-            'profile'             => [
+            'default_branch' => $user->branch,
+            'default_department' => $user->department,
+            'profile' => [
                 'employee_code' => $user->employee_code,
-                'phone'         => $user->mobile ?? $user->phone ?? null,
-                'designation'   => $user->designation,
-                'department'    => $user->department,
+                'phone' => $user->mobile ?? $user->phone ?? null,
+                'designation' => $user->designation,
+                'department' => $user->department,
             ],
         ];
     }

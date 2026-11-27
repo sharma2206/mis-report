@@ -45,10 +45,11 @@ class ProcessCsvImportJob implements ShouldQueue
      */
     public function handle(CsvProcessingService $csv, MISService $mis): array
     {
-        $tenantId = $this->tenantId ?: TenantContext::defaultId();
-        if ($tenantId) {
-            TenantContext::set((int) $tenantId);
+        if (! $this->tenantId) {
+            throw new \RuntimeException('Import job cannot run without an explicit tenant identifier.');
         }
+
+        TenantContext::set($this->tenantId);
 
         try {
             $uploads = $this->rehydrate();
@@ -80,14 +81,13 @@ class ProcessCsvImportJob implements ShouldQueue
                 'queued' => true,
             ], $this->branch, $this->date);
 
-            $this->deleteStoredFiles();
-
             return [
                 'imported' => $imported,
                 'report' => $report,
                 'report_type' => $reportType,
             ];
         } finally {
+            $this->deleteStoredFiles();
             TenantContext::forget();
         }
     }

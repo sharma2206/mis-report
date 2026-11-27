@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSelector, useDispatch } from "react-redux";
 import { useLocation, NavLink } from "react-router-dom";
@@ -9,12 +8,6 @@ import {
     toggleSidebar,
     selectDarkMode,
 } from "../../store/reportSlice";
-import {
-    setCredentials,
-    selectIsAuthenticated,
-    selectUser,
-} from "../../store/authSlice";
-import { authApi } from "../../services/api";
 import { Sidebar } from "./Sidebar";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { useUrlFilters } from "../../hooks/useUrlFilters";
@@ -94,30 +87,10 @@ const Breadcrumb = () => {
     );
 };
 
-let sessionRefreshed = false;
-
 export const AppLayout = ({ children, topbar, onPrint }) => {
     const open = useSelector(selectSidebarOpen);
     const darkMode = useSelector(selectDarkMode);
-    const authed = useSelector(selectIsAuthenticated);
-    const user = useSelector(selectUser);
     const dispatch = useDispatch();
-
-    useEffect(() => {
-        if (!authed || sessionRefreshed) return;
-        sessionRefreshed = true;
-
-        authApi
-            .me()
-            .then(({ data }) => {
-                if (data?.data) {
-                    dispatch(setCredentials({ user: data.data }));
-                }
-            })
-            .catch(() => {
-                // leave local state intact for the current session; 401 will trigger redirect elsewhere
-            });
-    }, [authed, dispatch]);
 
     const isMobile = useIsMobile();
     const { pathname } = useLocation();

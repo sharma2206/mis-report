@@ -33,7 +33,7 @@ const PageLoader = () => (
     </div>
 );
 
-const ProtectedRoute = ({ children, permission }) => {
+export const ProtectedRoute = ({ children, permission }) => {
     const token = useSelector(selectToken);
     const user = useSelector((state) => state.auth.user);
 

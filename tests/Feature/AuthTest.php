@@ -2,9 +2,10 @@
 
 namespace Tests\Feature;
 
-use App\Repositories\UserRepository;
 use App\Models\User;
+use App\Repositories\UserRepository;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Password;
 use Tests\TestCase;
 
 /**
@@ -17,11 +18,39 @@ class AuthTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_expired_password_cannot_access_protected_application_routes(): void
+    {
+        $user = User::factory()->create([
+            'role' => 'admin',
+            'password_changed_at' => now()->subDays(91),
+        ]);
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/branches')
+            ->assertForbidden()
+            ->assertJsonPath('code', 'PASSWORD_EXPIRED');
+    }
+
+    public function test_password_reset_token_is_single_use(): void
+    {
+        $user = User::factory()->create(['email' => 'reset@example.test']);
+        $token = Password::broker()->createToken($user);
+        $payload = [
+            'email' => $user->email,
+            'token' => $token,
+            'password' => 'New-Secure-Password-2026!',
+            'password_confirmation' => 'New-Secure-Password-2026!',
+        ];
+
+        $this->postJson('/api/v1/auth/reset-password', $payload)->assertOk();
+        $this->postJson('/api/v1/auth/reset-password', $payload)->assertUnprocessable();
+    }
+
     public function test_login_returns_user_for_valid_credentials(): void
     {
         $user = User::factory()->create([
-            'email'     => 'test@mis.local',
-            'password'  => 'secret123',
+            'email' => 'test@mis.local',
+            'password' => 'secret123',
             'is_active' => true,
         ]);
 
@@ -29,7 +58,7 @@ class AuthTest extends TestCase
         // middleware treats this as a stateful (SPA) request and provides a session.
         $response = $this->withHeaders(['Referer' => config('app.url')])
             ->postJson('/api/v1/auth/login', [
-                'email'    => 'test@mis.local',
+                'email' => 'test@mis.local',
                 'password' => 'secret123',
             ]);
 
@@ -63,8 +92,8 @@ class AuthTest extends TestCase
     public function test_login_fails_for_inactive_user(): void
     {
         User::factory()->create([
-            'email'     => 'inactive@mis.local',
-            'password'  => 'pass123',
+            'email' => 'inactive@mis.local',
+            'password' => 'pass123',
             'is_active' => false,
         ]);
 
@@ -75,10 +104,10 @@ class AuthTest extends TestCase
     public function test_login_locks_account_after_max_failed_attempts(): void
     {
         $user = User::factory()->create([
-            'email'                  => 'brute@mis.local',
-            'password'               => 'correct_pass',
-            'is_active'              => true,
-            'failed_login_attempts'  => 0,
+            'email' => 'brute@mis.local',
+            'password' => 'correct_pass',
+            'is_active' => true,
+            'failed_login_attempts' => 0,
         ]);
 
         // Exhaust the 5-attempt threshold
@@ -94,8 +123,8 @@ class AuthTest extends TestCase
     public function test_locked_account_cannot_login(): void
     {
         User::factory()->create([
-            'email'     => 'locked@mis.local',
-            'password'  => 'secret123',
+            'email' => 'locked@mis.local',
+            'password' => 'secret123',
             'is_active' => true,
             'locked_at' => now(),
         ]);
@@ -107,7 +136,7 @@ class AuthTest extends TestCase
 
     public function test_logout_succeeds_for_authenticated_user(): void
     {
-        $user  = User::factory()->create(['is_active' => true]);
+        $user = User::factory()->create(['is_active' => true]);
         // Use token-based auth for test isolation (no session store needed).
         $token = $user->createToken('test')->plainTextToken;
 
@@ -136,9 +165,9 @@ class AuthTest extends TestCase
     public function test_admin_user_has_dashboard_access(): void
     {
         $user = User::factory()->create([
-            'email'     => 'admin@mis.local',
-            'password'  => 'secret123',
-            'role'      => 'admin',
+            'email' => 'admin@mis.local',
+            'password' => 'secret123',
+            'role' => 'admin',
             'is_active' => true,
         ]);
 
@@ -149,9 +178,9 @@ class AuthTest extends TestCase
     public function test_user_without_permission_is_forbidden(): void
     {
         $user = User::factory()->create([
-            'email'     => 'noperm@mis.local',
-            'password'  => 'secret123',
-            'role'      => 'custom',
+            'email' => 'noperm@mis.local',
+            'password' => 'secret123',
+            'role' => 'custom',
             'is_active' => true,
         ]);
 
@@ -190,15 +219,15 @@ class AuthTest extends TestCase
     public function test_failed_login_resets_on_successful_login(): void
     {
         $user = User::factory()->create([
-            'email'                 => 'reset@mis.local',
-            'password'              => 'correct_pass',
-            'is_active'             => true,
+            'email' => 'reset@mis.local',
+            'password' => 'correct_pass',
+            'is_active' => true,
             'failed_login_attempts' => 3,
         ]);
 
         $this->withHeaders(['Referer' => config('app.url')])
             ->postJson('/api/v1/auth/login', [
-                'email'    => 'reset@mis.local',
+                'email' => 'reset@mis.local',
                 'password' => 'correct_pass',
             ])
             ->assertOk();

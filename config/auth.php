@@ -114,4 +114,7 @@ return [
 
     'password_timeout' => env('AUTH_PASSWORD_TIMEOUT', 10800),
 
+    'password_expiry_days' => (int) env('PASSWORD_EXPIRY_DAYS', 90),
+    'password_history_count' => (int) env('PASSWORD_HISTORY_COUNT', 5),
+
 ];

@@ -25,23 +25,27 @@ class EnsureDepartmentAccess
 
     public function handle(Request $request, Closure $next): Response
     {
-        $user       = $request->user();
-        $department = $request->route('department') ?? $request->input('department');
+        $user = $request->user();
+        $department = $request->route('department')
+            ?? $request->input('department')
+            ?? $request->input('departments');
 
-        if (!$user) {
+        if (! $user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
         // No department requested — pass through (optional context endpoint).
+        $request->attributes->set('allowed_departments', $user->department_list);
+
         if ($department === null || $department === '' || $department === []) {
             return $next($request);
         }
 
-        if (!$this->authorizationService->canAccessDepartment($user, $department)) {
+        if (! $this->authorizationService->canAccessDepartment($user, $department)) {
             return response()->json([
                 'success' => false,
                 'message' => 'Access denied for this department.',
-                'code'    => 'DEPARTMENT_DENIED',
+                'code' => 'DEPARTMENT_DENIED',
             ], 403);
         }
 

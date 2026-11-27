@@ -12,12 +12,11 @@ use App\Imports\SurgeryImport;
 use App\Models\BillItem;
 use App\Models\CashierCollection;
 use App\Models\ErAdmission;
-use App\Models\IpAdmission;
 use App\Models\ImportLog;
+use App\Models\IpAdmission;
 use App\Models\PackageConsumption;
 use App\Models\Surgery;
 use App\Repositories\CachedMisRepository;
-use App\Services\CachedAnalyticsService;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -42,30 +41,30 @@ class CsvProcessingService
      * }
      */
     public function process(
-        Branch        $branch,
-        string        $date,
-        ?UploadedFile $billFile    = null,
+        Branch $branch,
+        string $date,
+        ?UploadedFile $billFile = null,
         ?UploadedFile $cashierFile = null,
         ?UploadedFile $packageFile = null,
-        ?UploadedFile $erFile      = null,
-        ?UploadedFile $ipFile      = null,
+        ?UploadedFile $erFile = null,
+        ?UploadedFile $ipFile = null,
         ?UploadedFile $surgeryFile = null,
-        ?int          $userId      = null,
-        ?string       $uploadedBy  = null,
+        ?int $userId = null,
+        ?string $uploadedBy = null,
     ): array {
         $results = [
-            'bill_items'           => 0,
-            'cashier_collections'  => 0,
+            'bill_items' => 0,
+            'cashier_collections' => 0,
             'package_consumptions' => 0,
-            'er_admissions'        => 0,
-            'ip_admissions'        => 0,
-            'surgeries'            => 0,
+            'er_admissions' => 0,
+            'ip_admissions' => 0,
+            'surgeries' => 0,
             'sources' => [
-                'bill'    => false,
+                'bill' => false,
                 'cashier' => false,
                 'package' => false,
-                'er'      => false,
-                'ip'      => false,
+                'er' => false,
+                'ip' => false,
                 'surgery' => false,
             ],
             'logs' => [],
@@ -75,104 +74,104 @@ class CsvProcessingService
 
         if ($billFile) {
             $r = $this->importFile(
-                key:         'bill',
-                branch:      $branch,
-                date:        $date,
-                file:        $billFile,
-                model:       BillItem::class,
-                dateCol:     'bill_date',
+                key: 'bill',
+                branch: $branch,
+                date: $date,
+                file: $billFile,
+                model: BillItem::class,
+                dateCol: 'bill_date',
                 importClass: BillItemImport::class,
-                userId:      $userId,
-                uploadedBy:  $uploadedBy,
+                userId: $userId,
+                uploadedBy: $uploadedBy,
             );
-            $results['bill_items']      = $r['inserted'];
+            $results['bill_items'] = $r['inserted'];
             $results['sources']['bill'] = $r['success'];
-            $results['logs']['bill']    = $r;
+            $results['logs']['bill'] = $r;
         }
 
         if ($cashierFile) {
             $r = $this->importFile(
-                key:         'cashier',
-                branch:      $branch,
-                date:        $date,
-                file:        $cashierFile,
-                model:       CashierCollection::class,
-                dateCol:     'collection_date',
+                key: 'cashier',
+                branch: $branch,
+                date: $date,
+                file: $cashierFile,
+                model: CashierCollection::class,
+                dateCol: 'collection_date',
                 importClass: CashierCollectionImport::class,
-                userId:      $userId,
-                uploadedBy:  $uploadedBy,
+                userId: $userId,
+                uploadedBy: $uploadedBy,
             );
             $results['cashier_collections'] = $r['inserted'];
-            $results['sources']['cashier']  = $r['success'];
-            $results['logs']['cashier']     = $r;
+            $results['sources']['cashier'] = $r['success'];
+            $results['logs']['cashier'] = $r;
         }
 
         if ($branch === Branch::CHROMEPET && $packageFile) {
             $r = $this->importFile(
-                key:         'package',
-                branch:      $branch,
-                date:        $date,
-                file:        $packageFile,
-                model:       PackageConsumption::class,
-                dateCol:     'consumption_date',
+                key: 'package',
+                branch: $branch,
+                date: $date,
+                file: $packageFile,
+                model: PackageConsumption::class,
+                dateCol: 'consumption_date',
                 importClass: PackageConsumptionImport::class,
-                userId:      $userId,
-                uploadedBy:  $uploadedBy,
+                userId: $userId,
+                uploadedBy: $uploadedBy,
             );
             $results['package_consumptions'] = $r['inserted'];
-            $results['sources']['package']   = $r['success'];
-            $results['logs']['package']      = $r;
+            $results['sources']['package'] = $r['success'];
+            $results['logs']['package'] = $r;
         }
 
         if ($erFile) {
             $r = $this->importFile(
-                key:         'er',
-                branch:      $branch,
-                date:        $date,
-                file:        $erFile,
-                model:       ErAdmission::class,
-                dateCol:     'admission_date',
+                key: 'er',
+                branch: $branch,
+                date: $date,
+                file: $erFile,
+                model: ErAdmission::class,
+                dateCol: 'admission_date',
                 importClass: ErAdmissionImport::class,
-                userId:      $userId,
-                uploadedBy:  $uploadedBy,
+                userId: $userId,
+                uploadedBy: $uploadedBy,
             );
-            $results['er_admissions']  = $r['inserted'];
-            $results['sources']['er']  = $r['success'];
-            $results['logs']['er']     = $r;
+            $results['er_admissions'] = $r['inserted'];
+            $results['sources']['er'] = $r['success'];
+            $results['logs']['er'] = $r;
         }
 
         if ($ipFile) {
             $r = $this->importFile(
-                key:         'ip',
-                branch:      $branch,
-                date:        $date,
-                file:        $ipFile,
-                model:       IpAdmission::class,
-                dateCol:     'admission_date',
+                key: 'ip',
+                branch: $branch,
+                date: $date,
+                file: $ipFile,
+                model: IpAdmission::class,
+                dateCol: 'admission_date',
                 importClass: IpAdmissionImport::class,
-                userId:      $userId,
-                uploadedBy:  $uploadedBy,
+                userId: $userId,
+                uploadedBy: $uploadedBy,
             );
             $results['ip_admissions'] = $r['inserted'];
             $results['sources']['ip'] = $r['success'];
-            $results['logs']['ip']    = $r;
+            $results['logs']['ip'] = $r;
         }
 
         if ($surgeryFile) {
             $r = $this->importFile(
-                key:         'surgery',
-                branch:      $branch,
-                date:        $date,
-                file:        $surgeryFile,
-                model:       Surgery::class,
-                dateCol:     'surgery_date',
+                key: 'surgery',
+                branch: $branch,
+                date: $date,
+                file: $surgeryFile,
+                model: Surgery::class,
+                dateCol: 'surgery_date',
                 importClass: SurgeryImport::class,
-                userId:      $userId,
-                uploadedBy:  $uploadedBy,
+                userId: $userId,
+                uploadedBy: $uploadedBy,
             );
-            $results['surgeries']          = $r['inserted'];
+            $results['surgeries'] = $r['inserted'];
             $results['sources']['surgery'] = $r['success'];
-            $results['logs']['surgery']    = $r;
+            $results['logs']['surgery'] = $r;
         }
 
         // Bust caches after all files are processed
@@ -201,44 +200,45 @@ class CsvProcessingService
      *               file_name:string, billing_date:string, branch:string}
      */
     private function importFile(
-        string       $key,
-        Branch       $branch,
-        string       $date,
+        string $key,
+        Branch $branch,
+        string $date,
         UploadedFile $file,
-        string       $model,
-        string       $dateCol,
-        string       $importClass,
-        ?int         $userId,
-        ?string      $uploadedBy,
+        string $model,
+        string $dateCol,
+        string $importClass,
+        ?int $userId,
+        ?string $uploadedBy,
     ): array {
-        $startMs  = (int) round(microtime(true) * 1000);
+        $startMs = (int) round(microtime(true) * 1000);
         $lockName = "mis_import:{$branch->value}:{$date}:{$key}";
 
         $log = [
-            'key'           => $key,
-            'file_name'     => $file->getClientOriginalName(),
-            'billing_date'  => $date,
-            'branch'        => $branch->value,
-            'success'       => false,
-            'rows_read'     => 0,
-            'deleted'       => 0,
-            'inserted'      => 0,
-            'skipped'       => 0,
-            'duplicates'    => 0,
-            'errors'        => 0,
-            'duration_ms'   => 0,
+            'key' => $key,
+            'file_name' => basename($file->getClientOriginalName()),
+            'billing_date' => $date,
+            'branch' => $branch->value,
+            'success' => false,
+            'rows_read' => 0,
+            'deleted' => 0,
+            'inserted' => 0,
+            'skipped' => 0,
+            'duplicates' => 0,
+            'errors' => 0,
+            'duration_ms' => 0,
             'error_message' => null,
         ];
 
         try {
             // ── Step 1: Validate CSV has data before doing anything destructive ─
-            $rowsRead       = $this->countCsvRows($file->getRealPath());
+            $rowsRead = $this->countCsvRows($file->getRealPath());
             $log['rows_read'] = $rowsRead;
 
             if ($rowsRead === 0) {
                 $log['error_message'] = 'CSV file is empty or contains only a header row.';
-                $log['duration_ms']   = (int) round(microtime(true) * 1000) - $startMs;
+                $log['duration_ms'] = (int) round(microtime(true) * 1000) - $startMs;
                 $this->writeImportLog($log, $userId, $uploadedBy, $date);
+
                 return $log;
             }
 
@@ -264,8 +264,8 @@ class CsvProcessingService
                     Excel::import($importer, $file);
 
                     $log['inserted'] = $importer->rowCount ?? 0;
-                    $log['skipped']  = max(0, $log['rows_read'] - $log['inserted']);
-                    $log['success']  = true;
+                    $log['skipped'] = max(0, $log['rows_read'] - $log['inserted']);
+                    $log['success'] = true;
                 });
 
             } finally {
@@ -274,16 +274,16 @@ class CsvProcessingService
             }
 
         } catch (\Throwable $e) {
-            $log['success']       = false;
-            $log['errors']        = 1;
+            $log['success'] = false;
+            $log['errors'] = 1;
             $log['error_message'] = $e->getMessage();
 
             Log::error("CSV import failed [{$key}]", [
-                'branch'    => $branch->value,
-                'date'      => $date,
-                'file'      => $file->getClientOriginalName(),
+                'branch' => $branch->value,
+                'date' => $date,
+                'file' => $file->getClientOriginalName(),
                 'exception' => $e->getMessage(),
-                'trace'     => $e->getTraceAsString(),
+                'trace' => $e->getTraceAsString(),
             ]);
         }
 
@@ -302,27 +302,27 @@ class CsvProcessingService
     {
         try {
             ImportLog::create([
-                'branch'         => $log['branch'],
-                'report_type'    => $log['key'] === 'bill' ? 'bill_items' : $log['key'],
-                'report_date'    => $date,
-                'uploaded_by'    => $uploadedBy ?? 'system',
-                'user_id'        => $userId,
+                'branch' => $log['branch'],
+                'report_type' => $log['key'] === 'bill' ? 'bill_items' : $log['key'],
+                'report_date' => $date,
+                'uploaded_by' => $uploadedBy ?? 'system',
+                'user_id' => $userId,
                 'files_uploaded' => [$log['key'] === 'bill' ? 'bill_items' : $log['key']],
-                'rows_imported'  => $log['inserted'],
-                'rows_skipped'   => $log['skipped'],
-                'rows_errored'   => $log['errors'],
-                'period_from'    => $date,
-                'period_to'      => $date,
-                'duration_ms'    => $log['duration_ms'],
-                'status'         => $log['success'] ? 'success' : ($log['rows_read'] === 0 ? 'skipped' : 'failed'),
-                'notes'          => json_encode([
-                    'file_name'    => $log['file_name'],
+                'rows_imported' => $log['inserted'],
+                'rows_skipped' => $log['skipped'],
+                'rows_errored' => $log['errors'],
+                'period_from' => $date,
+                'period_to' => $date,
+                'duration_ms' => $log['duration_ms'],
+                'status' => $log['success'] ? 'success' : ($log['rows_read'] === 0 ? 'skipped' : 'failed'),
+                'notes' => json_encode([
+                    'file_name' => $log['file_name'],
                     'billing_date' => $log['billing_date'],
-                    'rows_read'    => $log['rows_read'],
+                    'rows_read' => $log['rows_read'],
                     'rows_deleted' => $log['deleted'],
-                    'rows_inserted'=> $log['inserted'],
+                    'rows_inserted' => $log['inserted'],
                     'rows_skipped' => $log['skipped'],
-                    'error'        => $log['error_message'],
+                    'error' => $log['error_message'],
                 ], JSON_UNESCAPED_UNICODE),
             ]);
         } catch (\Throwable $e) {
@@ -379,18 +379,26 @@ class CsvProcessingService
     private function countCsvRows(string $path): int
     {
         $handle = @fopen($path, 'r');
-        if (!$handle) return 0;
+        if (! $handle) {
+            return 0;
+        }
 
         fgetcsv($handle); // skip header
 
         $count = 0;
+        $maximum = max(1, (int) config('imports.max_rows'));
         while (($row = fgetcsv($handle)) !== false) {
-            if (array_filter($row, fn($v) => trim((string) $v) !== '')) {
+            if (array_filter($row, fn ($v) => trim((string) $v) !== '')) {
                 $count++;
+                if ($count > $maximum) {
+                    fclose($handle);
+                    throw new \RuntimeException("CSV row limit exceeded. Maximum allowed rows: {$maximum}.");
+                }
             }
         }
 
         fclose($handle);
+
         return $count;
     }
 }

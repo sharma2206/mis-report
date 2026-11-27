@@ -4,8 +4,8 @@ namespace App\Models;
 
 use App\Models\Traits\HasRoles;
 use App\Support\TenantContext;
-use Illuminate\Database\Eloquent\Builder;
 use Database\Factories\UserFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -17,7 +17,7 @@ use Laravel\Sanctum\HasApiTokens;
 class User extends Authenticatable
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable, HasRoles;
+    use HasApiTokens, HasFactory, HasRoles, Notifiable;
 
     protected $fillable = [
         'tenant_id',
@@ -52,16 +52,16 @@ class User extends Authenticatable
     protected function casts(): array
     {
         return [
-            'email_verified_at'     => 'datetime',
-            'password'              => 'hashed',
-            'is_active'             => 'boolean',
-            'mfa_enabled'           => 'boolean',
-            'locked_at'             => 'datetime',
-            'last_login_at'         => 'datetime',
-            'last_logout_at'        => 'datetime',
-            'password_changed_at'   => 'datetime',
-            'password_expires_at'   => 'datetime',
-            'date_of_joining'       => 'date',
+            'email_verified_at' => 'datetime',
+            'password' => 'hashed',
+            'is_active' => 'boolean',
+            'mfa_enabled' => 'boolean',
+            'locked_at' => 'datetime',
+            'last_login_at' => 'datetime',
+            'last_logout_at' => 'datetime',
+            'password_changed_at' => 'datetime',
+            'password_expires_at' => 'datetime',
+            'date_of_joining' => 'date',
         ];
     }
 
@@ -127,7 +127,7 @@ class User extends Authenticatable
         $tenantId = TenantContext::id();
 
         if ($tenantId !== null) {
-            $query->where($this->getTable() . '.tenant_id', $tenantId);
+            $query->where($this->getTable().'.tenant_id', $tenantId);
         }
 
         return $query;
@@ -171,9 +171,14 @@ class User extends Authenticatable
 
         // Pure legacy fallback: user has no RBAC role, check the role string.
         $legacyAdminRoles = [
-            'admin', 'administrator', 'super-admin', 'super_admin',
-            'system_administrator', 'hospital_administrator',
-            'branch_administrator', 'it_administrator',
+            'admin',
+            'administrator',
+            'super-admin',
+            'super_admin',
+            'system_administrator',
+            'hospital_administrator',
+            'branch_administrator',
+            'it_administrator',
         ];
 
         return in_array(strtolower((string) ($this->role ?? '')), $legacyAdminRoles, true);
@@ -196,6 +201,12 @@ class User extends Authenticatable
     public function hasGlobalBranchAccess(): bool
     {
         $perms = $this->getAllPermissions();
+
+        // System admins and wildcard-permission users should bypass branch scoping
+        // just like other admin-only APIs do.
+        if ($this->isSystemAdmin() || in_array('*', $perms, true)) {
+            return true;
+        }
 
         // Must be explicitly granted 'branch.global_access' (not matched via wildcard)
         if (in_array('branch.global_access', $perms, true)) {
@@ -240,7 +251,7 @@ class User extends Authenticatable
         }
 
         foreach ($branchesToCheck as $b) {
-            if (!in_array($b, $allowedBranches, true)) {
+            if (! in_array($b, $allowedBranches, true)) {
                 return false;
             }
         }
@@ -254,16 +265,34 @@ class User extends Authenticatable
      */
     public function restrictsBranches(): bool
     {
-        return !$this->hasGlobalBranchAccess();
+        return ! $this->hasGlobalBranchAccess();
     }
 
     public function getBranchListAttribute(): array
     {
         $branches = $this->userBranches->pluck('branch')->toArray();
-        if ($this->branch && !in_array($this->branch, $branches)) {
+        if ($this->branch && ! in_array($this->branch, $branches)) {
             $branches[] = $this->branch;
         }
-        return array_values(array_unique($branches));
+
+        $branches = array_values(array_unique($branches));
+        $roleBranches = $this->roles()
+            ->where('roles.is_active', true)
+            ->where(function ($query) {
+                $query->whereNull('user_roles.expires_at')
+                    ->orWhereDate('user_roles.expires_at', '>=', now());
+            })
+            ->whereHas('branches')
+            ->with('branches:role_id,branch')
+            ->get()
+            ->flatMap(fn ($role) => $role->branches->pluck('branch'))
+            ->unique()
+            ->values()
+            ->all();
+
+        return $roleBranches === []
+            ? $branches
+            : array_values(array_intersect($branches, $roleBranches));
     }
 
     public function getDepartmentListAttribute(): array
@@ -273,8 +302,13 @@ class User extends Authenticatable
 
     public function getStatusAttribute(): string
     {
-        if ($this->locked_at) return 'locked';
-        if (!$this->is_active) return 'inactive';
+        if ($this->locked_at) {
+            return 'locked';
+        }
+        if (! $this->is_active) {
+            return 'inactive';
+        }
+
         return 'active';
     }
 }

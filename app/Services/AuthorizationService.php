@@ -44,8 +44,7 @@ class AuthorizationService
 
         return $this->getEffectiveRoles($user)
             ->contains(
-                fn($r) =>
-                strtolower((string) $r->slug) === $needle ||
+                fn ($r) => strtolower((string) $r->slug) === $needle ||
                     strtolower((string) $r->name) === $needle
             );
     }
@@ -67,16 +66,16 @@ class AuthorizationService
     public function hasAnyPermission(User $user, array|string ...$permissions): bool
     {
         $items = collect($permissions)
-            ->flatMap(fn($value) => is_array($value) ? $value : [$value])
-            ->filter(fn($value) => is_string($value) && trim($value) !== '')
-            ->map(fn($value) => trim($value))
+            ->flatMap(fn ($value) => is_array($value) ? $value : [$value])
+            ->filter(fn ($value) => is_string($value) && trim($value) !== '')
+            ->map(fn ($value) => trim($value))
             ->all();
 
         if ($items === []) {
             return false;
         }
 
-        return collect($items)->contains(fn($permission) => $this->hasPermission($user, $permission));
+        return collect($items)->contains(fn ($permission) => $this->hasPermission($user, $permission));
     }
 
     /**
@@ -85,14 +84,14 @@ class AuthorizationService
     public function hasAllPermissions(User $user, array|string ...$permissions): bool
     {
         $items = collect($permissions)
-            ->flatMap(fn($value) => is_array($value) ? $value : [$value])
-            ->filter(fn($value) => is_string($value) && trim($value) !== '')
-            ->map(fn($value) => trim($value))
+            ->flatMap(fn ($value) => is_array($value) ? $value : [$value])
+            ->filter(fn ($value) => is_string($value) && trim($value) !== '')
+            ->map(fn ($value) => trim($value))
             ->all();
 
         return empty($items)
             ? false
-            : collect($items)->every(fn($permission) => $this->hasPermission($user, $permission));
+            : collect($items)->every(fn ($permission) => $this->hasPermission($user, $permission));
     }
 
     /**
@@ -118,12 +117,7 @@ class AuthorizationService
             return true;
         }
 
-        // Users with global branch access also bypass department restrictions.
-        if ($user->hasGlobalBranchAccess()) {
-            return true;
-        }
-
-        $allowed   = $user->getDepartmentListAttribute();
+        $allowed = $user->getDepartmentListAttribute();
         $requested = is_array($department)
             ? $department
             : array_filter(array_map('trim', explode(',', (string) $department)));
@@ -133,7 +127,7 @@ class AuthorizationService
                 continue;
             }
 
-            if (!in_array(trim((string) $item), $allowed, true)) {
+            if (! in_array(trim((string) $item), $allowed, true)) {
                 return false;
             }
         }
@@ -143,22 +137,22 @@ class AuthorizationService
 
     public function resolveUserContext(User $user, mixed $branch = null, mixed $department = null): array
     {
-        $effectiveRoles = $this->getEffectiveRoles($user)->map(fn($role) => [
-            'id'   => $role->id,
+        $effectiveRoles = $this->getEffectiveRoles($user)->map(fn ($role) => [
+            'id' => $role->id,
             'name' => $role->name,
             'slug' => $role->slug,
         ])->values()->all();
 
         return [
-            'user_id'              => $user->id,
-            'roles'                => $effectiveRoles,
-            'permissions'          => $this->getEffectivePermissions($user),
-            'branches'             => $user->getBranchListAttribute(),
-            'departments'          => $user->getDepartmentListAttribute(),
-            'has_global_branch'    => $user->hasGlobalBranchAccess(),
-            'default_branch'       => $user->branch,
-            'default_department'   => $user->department,
-            'requested_branch'     => $branch,
+            'user_id' => $user->id,
+            'roles' => $effectiveRoles,
+            'permissions' => $this->getEffectivePermissions($user),
+            'branches' => $user->getBranchListAttribute(),
+            'departments' => $user->getDepartmentListAttribute(),
+            'has_global_branch' => $user->hasGlobalBranchAccess(),
+            'default_branch' => $user->branch,
+            'default_department' => $user->department,
+            'requested_branch' => $branch,
             'requested_department' => $department,
         ];
     }

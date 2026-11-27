@@ -28,16 +28,22 @@ class MISUploadSingleRequest extends FormRequest
     public function rules(): array
     {
         $branches = implode(',', array_column(Branch::cases(), 'value'));
-        $csv      = ['nullable', 'file', 'max:30720', 'mimetypes:text/plain,text/csv,application/csv,application/octet-stream'];
+        $csv = [
+            'nullable',
+            'file',
+            'extensions:csv',
+            'mimes:csv,txt',
+            'max:'.config('imports.max_file_kilobytes'),
+        ];
 
         return [
-            'branch'       => "required|string|in:{$branches}",
-            'date'         => 'required|date_format:Y-m-d|before_or_equal:today',
-            'bill_file'    => $csv,
+            'branch' => "required|string|in:{$branches}",
+            'date' => 'required|date_format:Y-m-d|before_or_equal:today',
+            'bill_file' => $csv,
             'cashier_file' => $csv,
             'package_file' => $csv,
-            'er_file'      => $csv,
-            'ip_file'      => $csv,
+            'er_file' => $csv,
+            'ip_file' => $csv,
             'surgery_file' => $csv,
         ];
     }
@@ -46,7 +52,7 @@ class MISUploadSingleRequest extends FormRequest
     {
         $validator->after(function (Validator $v) {
             $files = ['bill_file', 'cashier_file', 'package_file', 'er_file', 'ip_file', 'surgery_file'];
-            $hasAny = collect($files)->some(fn($f) => $this->hasFile($f));
+            $hasAny = collect($files)->some(fn ($f) => $this->hasFile($f));
             if (! $hasAny) {
                 $v->errors()->add('file', 'At least one CSV file must be uploaded.');
             }

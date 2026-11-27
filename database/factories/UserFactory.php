@@ -17,21 +17,22 @@ class UserFactory extends Factory
     public function definition(): array
     {
         return [
-            'tenant_id'         => 1,
-            'name'              => fake()->name(),
-            'email'             => fake()->unique()->safeEmail(),
+            'tenant_id' => 1,
+            'name' => fake()->name(),
+            'email' => fake()->unique()->safeEmail(),
             'email_verified_at' => now(),
-            'password'          => static::$password ??= Hash::make('password'),
-            'remember_token'    => Str::random(10),
-            'role'              => 'viewer',
-            'branch'            => null,
-            'is_active'         => true,
+            'password' => static::$password ??= Hash::make('password'),
+            'password_changed_at' => now(),
+            'remember_token' => Str::random(10),
+            'role' => 'viewer',
+            'branch' => null,
+            'is_active' => true,
         ];
     }
 
     public function unverified(): static
     {
-        return $this->state(fn() => ['email_verified_at' => null]);
+        return $this->state(fn () => ['email_verified_at' => null]);
     }
 
     public function admin(): static
@@ -39,7 +40,7 @@ class UserFactory extends Factory
         return $this->state(['role' => 'admin', 'branch' => null]);
     }
 
-    public function manager(string $branch = null): static
+    public function manager(?string $branch = null): static
     {
         return $this->state(['role' => 'manager', 'branch' => $branch]);
     }

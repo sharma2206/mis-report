@@ -43,13 +43,15 @@ const authSlice = createSlice({
     name: "auth",
     initialState: {
         user: readStoredUser(),
-        loading: false,
+        loading: true,
+        initialized: false,
     },
     reducers: {
         setCredentials(state, { payload: { user } }) {
             const normalized = normalizeUser(user);
             state.user = normalized;
             state.loading = false;
+            state.initialized = true;
 
             if (normalized) {
                 localStorage.setItem("mis_user", JSON.stringify(normalized));
@@ -61,19 +63,25 @@ const authSlice = createSlice({
         clearCredentials(state) {
             state.user = null;
             state.loading = false;
+            state.initialized = true;
             localStorage.removeItem("mis_user");
         },
         setAuthLoading(state, { payload }) {
             state.loading = !!payload;
         },
+        finishAuthBootstrap(state) {
+            state.loading = false;
+            state.initialized = true;
+        },
     },
 });
 
-export const { setCredentials, clearCredentials, setAuthLoading } =
+export const { setCredentials, clearCredentials, setAuthLoading, finishAuthBootstrap } =
     authSlice.actions;
 export const selectAuth = (s) => s.auth;
 export const selectUser = (s) => s.auth.user;
 export const selectIsAuthenticated = (s) => !!s.auth.user;
 export const selectAuthLoading = (s) => !!s.auth.loading;
+export const selectAuthInitialized = (s) => !!s.auth.initialized;
 export const selectToken = selectIsAuthenticated;
 export default authSlice.reducer;

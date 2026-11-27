@@ -2,13 +2,15 @@
 
 namespace Tests\Feature;
 
-use App\Models\HospitalBranch;
 use App\Models\Permission;
 use App\Models\PermissionGroup;
 use App\Models\Role;
+use App\Models\RoleBranch;
 use App\Models\User;
 use App\Models\UserBranch;
+use App\Models\UserDepartment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -35,9 +37,9 @@ class BranchAuthTest extends TestCase
             ['slug' => $slug],
             [
                 'group_id' => $group->id,
-                'module'   => $mod,
-                'action'   => $act,
-                'name'     => ucwords(str_replace(['.', '_'], ' ', $slug)),
+                'module' => $mod,
+                'action' => $act,
+                'name' => ucwords(str_replace(['.', '_'], ' ', $slug)),
             ]
         );
     }
@@ -46,9 +48,9 @@ class BranchAuthTest extends TestCase
     {
         $perm = $this->makePermission($slug);
         $role = Role::create([
-            'name'      => "Role for {$slug}",
-            'slug'      => \Illuminate\Support\Str::slug($slug . '_role', '_'),
-            'type'      => 'custom',
+            'name' => "Role for {$slug}",
+            'slug' => Str::slug($slug.'_role', '_'),
+            'type' => 'custom',
             'is_active' => true,
         ]);
         $role->permissions()->attach($perm->id);
@@ -96,6 +98,36 @@ class BranchAuthTest extends TestCase
         $this->assertSame(['chromepet', 'oragadam'], $user->fresh()->branch_list);
     }
 
+    public function test_role_branch_restriction_intersects_user_branch_assignments(): void
+    {
+        $user = User::factory()->create(['branch' => null, 'role' => 'custom']);
+        UserBranch::create(['user_id' => $user->id, 'branch' => 'chromepet']);
+        UserBranch::create(['user_id' => $user->id, 'branch' => 'oragadam']);
+
+        $role = Role::create([
+            'name' => 'Chromepet only',
+            'slug' => 'chromepet_only',
+            'type' => 'custom',
+            'is_active' => true,
+        ]);
+        RoleBranch::create(['role_id' => $role->id, 'branch' => 'chromepet']);
+        $user->roles()->attach($role->id);
+
+        $this->assertTrue($user->fresh()->canAccessBranch('chromepet'));
+        $this->assertFalse($user->fresh()->canAccessBranch('oragadam'));
+    }
+
+    public function test_department_assignment_is_enforced_on_analytics_routes(): void
+    {
+        $user = User::factory()->create(['branch' => 'chromepet', 'role' => 'staff']);
+        UserDepartment::create(['user_id' => $user->id, 'department' => 'Cardiology']);
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/analytics/admissions?branch=chromepet&departments[]=Neurology')
+            ->assertForbidden()
+            ->assertJsonPath('code', 'DEPARTMENT_DENIED');
+    }
+
     public function test_user_cannot_access_all_branches_via_literal_all_token(): void
     {
         $user = User::factory()->create(['branch' => 'chromepet', 'role' => 'viewer', 'is_active' => true]);
@@ -115,8 +147,8 @@ class BranchAuthTest extends TestCase
     public function test_branch_access_endpoint_returns_403_for_unassigned_branch(): void
     {
         $user = User::factory()->create([
-            'branch'    => 'chromepet',
-            'role'      => 'staff',
+            'branch' => 'chromepet',
+            'role' => 'staff',
             'is_active' => true,
         ]);
 
@@ -129,8 +161,8 @@ class BranchAuthTest extends TestCase
     public function test_branch_access_endpoint_allows_assigned_branch(): void
     {
         $user = User::factory()->create([
-            'branch'    => 'chromepet',
-            'role'      => 'staff',
+            'branch' => 'chromepet',
+            'role' => 'staff',
             'is_active' => true,
         ]);
 
@@ -143,14 +175,28 @@ class BranchAuthTest extends TestCase
         $this->assertNotEquals(403, $response->status());
     }
 
+    public function test_operational_dates_reject_sql_injection_payloads_before_querying(): void
+    {
+        $user = User::factory()->create([
+            'branch' => 'chromepet',
+            'role' => 'staff',
+            'is_active' => true,
+        ]);
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/operational/kpis?branch=chromepet&date=2026-01-01%27%20OR%201%3D1--')
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('date');
+    }
+
     public function test_cross_tenant_branch_access_is_rejected(): void
     {
         // The CheckBranchAccess middleware validates the branch against the tenant's
         // branches table. We test canAccessBranch directly here since the middleware
         // tenant validation requires a full HTTP call with tenant context set.
         $user = User::factory()->create([
-            'branch'    => 'chromepet',
-            'role'      => 'admin',
+            'branch' => 'chromepet',
+            'role' => 'admin',
             'is_active' => true,
         ]);
 
@@ -163,4 +209,3 @@ class BranchAuthTest extends TestCase
         $this->assertContains('*', $perms);
     }
 }
-

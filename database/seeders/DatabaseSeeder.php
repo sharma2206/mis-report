@@ -13,7 +13,7 @@ class DatabaseSeeder extends Seeder
             HospitalBranchSeeder::class,
             KpiDefinitionSeeder::class,
             RbacSeeder::class,
-            DevelopmentAdminSeeder::class,
+            AdminUserSeeder::class,
             BusinessReviewUserSeeder::class,
         ]);
     }

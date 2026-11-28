@@ -48,7 +48,7 @@ class BusinessReviewUserSeeder extends Seeder
                 $department = $code ? Department::where('tenant_id',$tenant->id)->where('is_active',true)->where('code',$code)
                     ->where(fn($q)=>$q->where('branch_id',$branch->id)->orWhereNull('branch_id'))->orderByDesc('branch_id')->firstOrFail() : null;
                 $user = User::create(['tenant_id'=>$tenant->id,'name'=>$role->name,'email'=>$email,'password'=>$password,
-                    'role'=>'rbac','branch'=>$branch->key,'department'=>$department?->code,'is_active'=>true,'password_changed_at'=>now()]);
+                    'role'=>'rbac','branch'=>$branch->key,'is_active'=>true,'password_changed_at'=>now()]);
                 $user->roles()->attach($role->id,['assigned_at'=>now()]);
                 $user->userBranches()->create(['branch_id'=>$branch->id,'branch'=>$branch->key]);
                 if ($department) {

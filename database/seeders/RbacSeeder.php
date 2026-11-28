@@ -9,6 +9,8 @@ use Illuminate\Database\Seeder;
 
 class RbacSeeder extends Seeder
 {
+    public const BRM_ACTIONS = ['view', 'export', 'print', 'email', 'manage_targets', 'approve_targets', 'manage_actions', 'verify'];
+
     // ─── Permission Matrix ────────────────────────────────────────────────────
 
     private const GROUPS = [
@@ -28,7 +30,7 @@ class RbacSeeder extends Seeder
             'sort' => 2,
             'modules' => [
                 'mis_report' => ['view', 'create', 'edit', 'delete', 'approve', 'export', 'print', 'email', 'import', 'schedule'],
-                'brm_report' => ['view', 'export', 'print', 'email', 'manage_targets', 'approve_targets', 'manage_actions', 'verify'],
+                'brm_report' => self::BRM_ACTIONS,
                 'financial' => ['view', 'export', 'print'],
                 'operational' => ['view', 'export', 'print'],
             ],
@@ -193,6 +195,8 @@ class RbacSeeder extends Seeder
             'desc' => 'Access to operational dashboards, admissions, bed management, and scheduling.',
             'perms' => [
                 'dashboard.*',
+                'brm_report.view',
+                'brm_report.manage_actions',
                 'mis_report.view',
                 'mis_report.export',
                 'mis_report.print',
@@ -467,7 +471,25 @@ class RbacSeeder extends Seeder
                 ->map(fn ($s) => $permMap[$s]->id)
                 ->toArray();
 
-            $role->permissions()->sync($ids);
+            $changes = $role->permissions()->sync($ids);
+            if ($changes['attached'] || $changes['detached']) {
+                $role->users()->each(fn ($user) => $user->clearPermissionCache());
+            }
+        }
+    }
+
+    public function grantDefaultBrmPermissions(array $permissionIds): void
+    {
+        foreach (self::ROLES as $definition) {
+            $role = Role::whereNull('tenant_id')->where('is_system', true)->where('slug', $definition['slug'])->first();
+            if (!$role) {
+                continue;
+            }
+            $slugs = $this->resolvePermissions($definition['perms'], array_keys($permissionIds));
+            $changes = $role->permissions()->syncWithoutDetaching(array_values(array_intersect_key($permissionIds, array_flip($slugs))));
+            if ($changes['attached']) {
+                $role->users()->each(fn ($user) => $user->clearPermissionCache());
+            }
         }
     }
 

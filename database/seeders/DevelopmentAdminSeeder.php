@@ -27,7 +27,7 @@ class DevelopmentAdminSeeder extends Seeder
         }
 
         $tenant = Tenant::query()->where('slug', env('DEVELOPMENT_TENANT_SLUG', 'default'))->firstOrFail();
-        $admin = User::updateOrCreate(
+        $admin = User::firstOrCreate(
             ['tenant_id' => $tenant->id, 'email' => $email],
             [
                 'name' => env('INITIAL_ADMIN_NAME', 'Development Administrator'),

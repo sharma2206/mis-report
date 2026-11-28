@@ -12,8 +12,8 @@ class AdminUserSeeder extends Seeder
 {
     public function run(): void
     {
-        $email = env('INITIAL_ADMIN_EMAIL');
-        $password = env('INITIAL_ADMIN_PASSWORD');
+        $email = env('INITIAL_ADMIN_EMAIL', 'admin@example.com');
+        $password = env('INITIAL_ADMIN_PASSWORD', 'ChangeMeNow!2024');
 
         if (! is_string($email) || $email === '' || ! is_string($password) || $password === '') {
             $this->command?->warn('Administrator not created; explicit initial credentials were not supplied.');

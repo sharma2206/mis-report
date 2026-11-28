@@ -14,6 +14,7 @@ class DatabaseSeeder extends Seeder
             KpiDefinitionSeeder::class,
             RbacSeeder::class,
             DevelopmentAdminSeeder::class,
+            BusinessReviewUserSeeder::class,
         ]);
     }
 }

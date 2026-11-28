@@ -19,7 +19,10 @@ export const useAuth = () => {
     const login = async ({ email, password }) => {
         try {
             dispatch(setAuthLoading(true));
-            await axios.get("/sanctum/csrf-cookie", { withCredentials: true });
+            await axios.get("/sanctum/csrf-cookie", {
+                withCredentials: true,
+                withXSRFToken: true,
+            });
             const { data } = await authApi.login({ email, password });
 
             if (data.success) {

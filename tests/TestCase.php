@@ -11,6 +11,17 @@ use Illuminate\Support\Facades\Schema;
 
 abstract class TestCase extends BaseTestCase
 {
+    public function createApplication()
+    {
+        $app = parent::createApplication();
+        // Check the effective connection before RefreshDatabase can run migrations.
+        if ($app['db']->connection()->getDatabaseName() !== 'mis_reports_testing') {
+            throw new \RuntimeException('The test suite requires the isolated mis_reports_testing database.');
+        }
+
+        return $app;
+    }
+
     protected function setUp(): void
     {
         parent::setUp();

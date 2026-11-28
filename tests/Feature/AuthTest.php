@@ -68,6 +68,77 @@ class AuthTest extends TestCase
             ->assertJsonPath('user.email', $user->email);
     }
 
+    public function test_stateful_spa_login_persists_for_dashboard_and_logout_invalidates_session(): void
+    {
+        config()->set('sanctum.stateful', ['127.0.0.1:7000']);
+        config()->set('session.driver', 'database');
+
+        $user = User::factory()->create([
+            'email' => 'stateful-admin@mis.local',
+            'password' => 'secret123',
+            'role' => 'admin',
+            'is_active' => true,
+            'password_changed_at' => now(),
+        ]);
+        $headers = [
+            'Host' => '127.0.0.1:7000',
+            'Origin' => 'http://127.0.0.1:7000',
+            'Referer' => 'http://127.0.0.1:7000/login',
+        ];
+
+        $csrf = $this->withHeaders($headers)->withCredentials()
+            ->get('/sanctum/csrf-cookie')
+            ->assertNoContent()
+            ->assertCookie('XSRF-TOKEN');
+
+        $cookie = config('session.cookie');
+        $this->withUnencryptedCookie($cookie, $csrf->getCookie($cookie, false)->getValue());
+        $login = $this->withHeader('X-XSRF-TOKEN', $csrf->getCookie('XSRF-TOKEN', false)->getValue())
+            ->postJson('/api/v1/auth/login', [
+                'email' => $user->email,
+                'password' => 'secret123',
+            ])
+            ->assertOk();
+
+        $sessionId = $login->getCookie($cookie)->getValue();
+        $this->assertDatabaseHas('sessions', ['id' => $sessionId, 'user_id' => $user->id]);
+        $this->withUnencryptedCookie($cookie, $login->getCookie($cookie, false)->getValue());
+        $this->withHeader('X-XSRF-TOKEN', $login->getCookie('XSRF-TOKEN', false)->getValue());
+        $freshRequest = function () {
+            app('auth')->forgetGuards()->shouldUse('web');
+            app('session')->forgetDrivers();
+            app()->forgetInstance('session.store');
+        };
+        $freshRequest();
+        $this->getJson('/api/v1/auth/me')->assertOk()->assertJsonPath('data.id', $user->id);
+        $freshRequest();
+        $this->getJson('/api/v1/kpis')->assertOk();
+
+        // The browser still has its cookie when the server-side session expires.
+        $sessions = \Illuminate\Support\Facades\DB::table('sessions')->where('id', $sessionId);
+        $sessions->update(['last_activity' => now()->subMinutes(config('session.lifetime') + 1)->timestamp]);
+        $snapshot = (array) $sessions->first();
+        $freshRequest();
+        $this->getJson('/api/v1/auth/me')->assertUnauthorized();
+
+        // Restore this test fixture to exercise explicit logout independently.
+        $snapshot['last_activity'] = now()->timestamp;
+        $sessions->update($snapshot);
+        $freshRequest();
+
+        $this->withHeaders($headers)
+            ->postJson('/api/v1/auth/logout')
+            ->assertOk();
+
+        // Start the assertion with a fresh guard, as a real subsequent HTTP
+        // request would, rather than the test container's cached guard user.
+        $freshRequest();
+
+        $this->withHeaders($headers)
+            ->getJson('/api/v1/kpis')
+            ->assertUnauthorized();
+    }
+
     public function test_password_history_is_saved_to_the_existing_table(): void
     {
         $user = User::factory()->create();

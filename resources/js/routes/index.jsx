@@ -11,6 +11,7 @@ const ImportCenter = lazy(() => import("../pages/ImportCenter"));
 const ReportCenter = lazy(() => import("../pages/ReportCenter"));
 const MISReport = lazy(() => import("../pages/MISReport"));
 const BRMReport = lazy(() => import("../pages/BRMReport"));
+const BusinessReview = lazy(() => import("../pages/BusinessReview"));
 const Financial = lazy(() => import("../pages/Financial"));
 const Operational = lazy(() => import("../pages/Operational"));
 const Doctors = lazy(() => import("../pages/Doctors"));
@@ -101,6 +102,7 @@ export const AppRoutes = () => (
                 </Wrap>
             }
         />
+        <Route path="/business-review/:section?" element={<Wrap permission="brm_report.view"><BusinessReview /></Wrap>} />
         <Route
             path="/financial"
             element={

@@ -28,7 +28,7 @@ class RbacSeeder extends Seeder
             'sort' => 2,
             'modules' => [
                 'mis_report' => ['view', 'create', 'edit', 'delete', 'approve', 'export', 'print', 'email', 'import', 'schedule'],
-                'brm_report' => ['view', 'export', 'print', 'email'],
+                'brm_report' => ['view', 'export', 'print', 'email', 'manage_targets', 'approve_targets', 'manage_actions', 'verify'],
                 'financial' => ['view', 'export', 'print'],
                 'operational' => ['view', 'export', 'print'],
             ],

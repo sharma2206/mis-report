@@ -78,6 +78,12 @@ const NAV_GROUPS = [
                 permission: "mis_report.view",
             },
             {
+                path: "/business-review",
+                label: "Business Review",
+                Icon: LayoutDashboard,
+                permission: "brm_report.view",
+            },
+            {
                 path: "/brm",
                 label: "BRM Reports",
                 Icon: Banknote,

@@ -1,6 +1,6 @@
 services:
   app:
-    build: { context: ., dockerfile: Dockerfile }
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
     restart: unless-stopped
     env_file: .env
     environment: &app-env
@@ -22,7 +22,7 @@ services:
     networks: [app]
 
   queue:
-    build: { context: ., dockerfile: Dockerfile }
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
     restart: unless-stopped
     init: true
     stop_grace_period: 45s
@@ -35,7 +35,7 @@ services:
     networks: [app]
 
   scheduler:
-    build: { context: ., dockerfile: Dockerfile }
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
     restart: unless-stopped
     init: true
     stop_grace_period: 30s

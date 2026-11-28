@@ -267,6 +267,8 @@ Route::prefix('v1')->group(function () use ($date) {
             ->middleware('permission:scheduler.view');
 
         // ─── Operational Centre ───────────────────────────────────────────────
+        require __DIR__.'/business-review.php';
+
         Route::prefix('operational')
             ->middleware(['branch.access', 'department.access', 'permission:operational.view'])
             ->group(function () {

@@ -105,7 +105,7 @@ return new class extends Migration
             $table->dropIndex(['tenant_id', 'branch_id']);
             $table->dropColumn(['assigned_by', 'branch_id', 'tenant_id', 'assigned_at', 'expires_at']);
         });
-        Schema::table('roles', fn (Blueprint $table) => $table->dropColumn('guard_name'));
+        Schema::table('roles', fn(Blueprint $table) => $table->dropColumn('guard_name'));
         Schema::table('users', function (Blueprint $table) {
             $table->dropUnique('users_tenant_email_unique');
             $table->dropUnique('users_tenant_employee_unique');

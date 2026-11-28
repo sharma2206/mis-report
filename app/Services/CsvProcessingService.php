@@ -253,7 +253,8 @@ class CsvProcessingService
                     // Force-delete (permanent) rows matching exact branch + exact billing date.
                     // Using forceDelete() instead of delete() so rows are physically removed
                     // and can never appear as ghost/duplicate entries in queries.
-                    $deleted = $model::where('branch', $branch->value)
+                    $deleted = $model::where('tenant_id', \App\Support\TenantContext::id())
+                        ->where('branch', $branch->value)
                         ->whereDate($dateCol, $date)
                         ->forceDelete();   // hard delete — bypasses SoftDeletes
 
@@ -264,6 +265,9 @@ class CsvProcessingService
                     Excel::import($importer, $file);
 
                     $log['inserted'] = $importer->rowCount ?? 0;
+                    if ($log['inserted'] === 0) {
+                        throw new \RuntimeException('No importable rows found. Check the CSV headers and report type.');
+                    }
                     $log['skipped'] = max(0, $log['rows_read'] - $log['inserted']);
                     $log['success'] = true;
                 });

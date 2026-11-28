@@ -145,7 +145,7 @@ export const ReportCard = ({
             }
 
             // Extract rows
-            const typeRows = data.imported?.[typeKey];
+            const typeRows = data.logs?.[typeKey === 'bill_items' ? 'bill' : typeKey]?.inserted ?? data.imported?.[typeKey];
             const count    = typeof typeRows === 'object'
                 ? (typeRows?.count ?? typeRows?.imported ?? 0)
                 : (Number(typeRows) || 0);
@@ -158,8 +158,8 @@ export const ReportCard = ({
             onSuccess?.();
         } catch (err) {
             if (err.code === 'IMPORT_TIMEOUT') {
-                setLocalStatus('processing');
-                setErrorMsg(err.message);
+                setLocalStatus(null);
+                onSuccess?.();
                 return;
             }
             const msg = err.response?.data?.message || err.message || 'Upload failed';

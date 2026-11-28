@@ -14,6 +14,10 @@ export async function waitForImport(branch, typeKeys, { intervalMs = 2000, timeo
             && rows.every((row) => row.status && row.status !== 'processing' && row.status !== 'pending');
 
         if (settled) {
+            const failed = typeKeys.filter(key => !['success', 'partial'].includes(data.data[key].status));
+            if (failed.length) {
+                throw new Error('Import did not complete for ' + failed.join(', ') + '. Check Import History.');
+            }
             return data;
         }
 

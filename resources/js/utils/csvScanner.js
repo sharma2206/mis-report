@@ -2,7 +2,7 @@
 // Checked in priority order against normalized CSV headers; first match wins.
 // Keys match FILE_FIELD_MAP typeKey values in fileDetect.js.
 const DATE_COLS_BY_TYPE = {
-    bill_items: ['Bill Date Time',                'Bill Date'],
+    bill_items: ['Bill / Refund Creation Date Time', 'Bill Date Time', 'Bill Date'],
     cashier:    ['Receipt/Refund Date Time',       'Receipt Date Time',      'Collection Date'],
     er:         ['Admission Date Time',             'Admission Date'],
     ip:         ['Admission Date Time',             'Admission Date'],

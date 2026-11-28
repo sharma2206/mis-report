@@ -87,7 +87,10 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
                 );
             }
 
-            $billDate = $this->parseBillDate($billCreationDateTime);
+            $billDate = $this->parseDateOnly($billCreationDateTime);
+            if ($billDate === null) {
+                throw new \RuntimeException('Invalid Bill / Refund Creation Date Time in CSV.');
+            }
             $this->assertExpectedDate($billDate, $billNo ?: 'Unknown bill');
 
             /*
@@ -227,7 +230,7 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
 
             if (
                 array_key_exists($key, $row) &&
-                $this->hasValue($row[$key])
+                trim((string) $row[$key]) !== ''
             ) {
                 return $row[$key];
             }

@@ -13,11 +13,10 @@ import { selectBranch as selBranch, setBranch, setDate, setLastImportInfo } from
 import { Navigate } from 'react-router-dom';
 import { misApi } from '../services/api';
 import { today } from '../utils/dateHelpers';
-import { BRANCHES } from '../constants';
 import { cn } from '../utils/cn';
-import { FILE_FIELD_MAP, DETECT_RULES } from '../utils/fileDetect';
+import { FILE_FIELD_MAP, detectFile, REQUIRED_FIELDS } from '../utils/fileDetect';
 import { waitForImport } from '../utils/importPoll';
-import { scanCsvFile, tsToYMD, fmtDMY, parseKareDate } from '../utils/csvScanner';
+import { scanCsvFile, tsToYMD } from '../utils/csvScanner';
 import { DropZone } from '../components/import/DropZone';
 import { FileCard } from '../components/import/FileCard';
 import { ImportPeriodSelector } from '../components/import/ImportPeriodSelector';
@@ -100,7 +99,9 @@ const PeriodBar = ({ overallFrom, overallTo }) => {
 };
 
 // ── Batch import state (reused from original) ─────────────────────────────────
-function useBatchState() {
+export function useBatchState() {
+    const scanVersion = useRef(0);
+    const nextId = useRef(0);
     const [items,      setItems]      = useState([]);
     const [isDragging, setIsDragging] = useState(false);
     const [period,     setPeriod]     = useState({ status: 'idle', min: null, max: null, sources: [], scanCount: 0 });
@@ -110,13 +111,16 @@ function useBatchState() {
     const [perFilePeriods, setPerFilePeriods] = useState([]);
 
     const scanFiles = async (files) => {
+        const version = ++scanVersion.current;
+        setItems(files);
         setPeriod({ status: 'scanning', min: null, max: null, sources: [], scanCount: files.length });
         const results = await Promise.all(files.map(item => scanCsvFile(item.file, detectFile(item.name).typeKey)));
+        if (version !== scanVersion.current) return;
         const collectedPerFile = [];
         const updatedItems = files.map((item, idx) => {
             const r    = results[idx];
             const info = detectFile(item.name);
-            const col  = r?.detectedCol ?? null;
+            const col  = r?.col ?? null;
             if (info.typeKey !== 'unknown') {
                 collectedPerFile.push({
                     typeKey: info.typeKey, label: info.label, col,
@@ -124,7 +128,7 @@ function useBatchState() {
                     to:   r.max ? tsToYMD(r.max) : null,
                 });
             }
-            return col ? { ...item, detectedCol: col } : item;
+            return { ...item, detectedCol: col, status: item.fieldName ? 'ready' : 'error' };
         });
         setItems(updatedItems);
         setPerFilePeriods(collectedPerFile);
@@ -135,30 +139,22 @@ function useBatchState() {
         const minTs   = Math.min(...allMins);
         const maxTs   = Math.max(...allMaxs);
         const status  = minTs === maxTs ? 'single' : allMins.some(m => m !== minTs) || allMaxs.some(m => m !== maxTs) ? 'inconsistent' : 'range';
-        setPeriod({ status, min: minTs, max: maxTs, sources: validResults.map(r => r.detectedCol).filter(Boolean), scanCount: files.length });
+        setPeriod({ status, min: minTs, max: maxTs, sources: validResults.map(r => r.col).filter(Boolean), scanCount: files.length });
     };
 
     const addFiles = (rawFiles) => {
         const next = rawFiles.map(f => {
             const info = detectFile(f.name);
-            return { id: crypto.randomUUID(), file: f, name: f.name, size: f.size, status: 'pending', progress: 0, issues: [], ...info };
+            const fieldName = FILE_FIELD_MAP[info.typeKey];
+            return { id: ++nextId.current, file: f, name: f.name, size: f.size, status: 'pending', progress: 0,
+                issues: fieldName ? [] : [{ type: 'error', message: 'Unrecognized filename. Use the matching Individual Import card.' }], fieldName, ...info };
         });
-        setItems(prev => {
-            const updatedIds = new Set(next.map(n => n.fieldName).filter(Boolean));
-            const filtered   = prev.filter(p => !updatedIds.has(p.fieldName));
-            const merged     = [...filtered, ...next];
-            scanFiles(merged.filter(f => f.file));
-            return merged;
-        });
+        const byField = new Map([...items, ...next].map(item => [item.fieldName || item.id, item]));
+        scanFiles([...byField.values()]);
     };
 
     const removeItem = (id) => {
-        setItems(prev => {
-            const next = prev.filter(f => f.id !== id);
-            if (next.length > 0) scanFiles(next.filter(f => f.file));
-            else setPeriod({ status: 'idle', min: null, max: null, sources: [], scanCount: 0 });
-            return next;
-        });
+        scanFiles(items.filter(item => item.id !== id));
     };
 
     return {
@@ -174,7 +170,8 @@ function useBatchState() {
 export default function ImportCenter() {
     const token    = useSelector(selectToken);
     const user     = useSelector(selectUser);
-    const branch   = useSelector(selBranch);
+    const selectedBranches = useSelector(selBranch);
+    const branch = selectedBranches.length === 1 ? selectedBranches[0] : '';
     const dispatch = useDispatch();
     const queryClient = useQueryClient();
     const { branches } = useBranches();
@@ -214,7 +211,7 @@ export default function ImportCenter() {
         // Invalidate dashboard queries
         ['mis','kpi','dailyTrend','payerMix','patientMix','ipDemo','surgeryDetail',
          'opMetrics','collection','serviceRevenue','doctorPerformance','admissions',
-        ].forEach(k => queryClient.invalidateQueries({ queryKey: [k, branch] }));
+        ].forEach(k => queryClient.invalidateQueries({ queryKey: [k] }));
     };
 
     // ── Batch import handler (original logic) ─────────────────────────────────
@@ -240,20 +237,24 @@ export default function ImportCenter() {
             const { data } = await misApi.upload(branch, fd);
             if (!data.success) throw new Error(data.message || 'Import failed');
 
+            let totalImported = 0, totalSkipped = 0, totalErrors = 0;
             if (data.queued) {
                 batch.setItems(prev => prev.map(f => ({ ...f, status: 'importing', progress: 80 })));
-                await waitForImport(branch, items.map(item => item.typeKey));
+                const status = await waitForImport(branch, items.map(item => item.typeKey));
+                for (const item of items) {
+                    const row = status.data[item.typeKey];
+                    totalImported += Number(row.rows);
+                    totalSkipped += Number(row.skipped);
+                    totalErrors += Number(row.errors);
+                }
                 refetchStatus();
+            } else {
+                for (const row of Object.values(data.logs || {})) {
+                    totalImported += row.inserted;
+                    totalSkipped += row.skipped;
+                    totalErrors += row.errors;
+                }
             }
-
-            const imported  = data.imported || {};
-            let totalImported = 0, totalSkipped = 0, totalErrors = 0;
-            Object.entries(imported).forEach(([, val]) => {
-                const v = typeof val === 'object' ? val : {};
-                totalImported += v.count ?? Number(val) ?? 0;
-                totalSkipped  += v.skipped ?? 0;
-                totalErrors   += v.errors  ?? 0;
-            });
 
             batch.setItems(prev => prev.map(item => ({ ...item, status: 'done', progress: 100 })));
 
@@ -270,7 +271,7 @@ export default function ImportCenter() {
 
             ['mis','kpi','dailyTrend','payerMix','patientMix','ipDemo','surgeryDetail',
              'opMetrics','collection','serviceRevenue','doctorPerformance','admissions',
-            ].forEach(k => queryClient.invalidateQueries({ queryKey: [k, branch] }));
+            ].forEach(k => queryClient.invalidateQueries({ queryKey: [k] }));
 
             refetchStatus();
             setBatchResult({
@@ -282,7 +283,7 @@ export default function ImportCenter() {
             });
         } catch (err) {
             if (err.code === 'IMPORT_TIMEOUT') {
-                setBatchResult({ success: true, imported: 0, skipped: 0, errors: 0, message: err.message });
+                setBatchResult({ success: false, message: err.message });
                 return;
             }
             const apiErrors   = err.response?.data?.errors || {};
@@ -384,7 +385,8 @@ export default function ImportCenter() {
 
                 {/* ── INDIVIDUAL MODE ───────────────────────────────────────── */}
                 <AnimatePresence mode="wait">
-                    {mode === 'individual' && (
+                    {(!branch || branch === 'all') && <p className="p-5">Select one branch above to upload reports.</p>}
+                    {branch && branch !== 'all' && mode === 'individual' && (
                         <motion.div
                             key="individual"
                             initial={{ opacity: 0, y: 8 }}
@@ -460,7 +462,7 @@ export default function ImportCenter() {
                     )}
 
                     {/* ── BATCH MODE ────────────────────────────────────────── */}
-                    {mode === 'batch' && (
+                    {branch && branch !== 'all' && mode === 'batch' && (
                         <motion.div
                             key="batch"
                             initial={{ opacity: 0, y: 8 }}
@@ -575,7 +577,9 @@ export default function ImportCenter() {
                                         {/* Import button */}
                                         <button
                                             onClick={handleBatchImport}
-                                            disabled={isImporting || !batch.items.length}
+                                            disabled={isImporting || !batch.items.length || batch.period.status === 'scanning' ||
+                                                batch.items.some(item => !item.fieldName) ||
+                                                REQUIRED_FIELDS[branch]?.some(field => !batch.items.some(item => item.fieldName === field))}
                                             className={cn(
                                                 'w-full flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl text-[13px] font-700 transition-all border-0',
                                                 isImporting

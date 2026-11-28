@@ -84,8 +84,15 @@ class MISController extends Controller
                 single: $single,
             );
 
-            if (config('queue.default') === 'sync') {
-                $result = Bus::dispatchSync($job);
+            if (config('imports.process_inline') || config('queue.default') === 'sync') {
+                $result = Bus::dispatchNow($job);
+                $failed = array_filter($result['imported']['logs'], fn ($log) => ! $log['success']);
+                if ($failed) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Import failed for '.implode(', ', array_keys($failed)).'. Check the CSV headings and report date. See Import History for details.',
+                    ], 422);
+                }
 
                 return response()->json([
                     'success'     => true,
@@ -93,7 +100,7 @@ class MISController extends Controller
                     'message'     => $single
                         ? 'File imported successfully.'
                         : 'Files processed and MIS report generated successfully.',
-                    'imported'    => array_diff_key($result['imported'], ['logs' => null]),
+                    'imported'    => array_diff_key($result['imported'], ['logs' => null, 'sources' => null]),
                     'logs'        => $result['imported']['logs'] ?? [],
                     'report_type' => $result['report_type'],
                     'data'        => $result['report'],
@@ -197,6 +204,7 @@ class MISController extends Controller
         $logs = ImportLog::where('branch', $branch)
             ->whereNull('rolled_back_at')
             ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get();
 
         // Build per-type result by taking the first (most recent) match per type.

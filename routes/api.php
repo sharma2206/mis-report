@@ -64,6 +64,13 @@ Route::prefix('v1')->group(function () use ($date) {
     Route::middleware(['auth:sanctum', 'tenant', 'user.active', 'password.current', 'throttle:120,1'])->group(function () use ($date) {
 
         // ── Branches (tenant-scoped, filtered by user access) ─────────────
+        Route::prefix('admin/branches')->middleware(['permission:system.admin', 'permission:branch.global_access'])->group(function () {
+            Route::get('/', [\App\Http\Controllers\Api\BranchController::class, 'index']);
+            Route::post('/', [\App\Http\Controllers\Api\BranchController::class, 'store']);
+            Route::put('/{id}', [\App\Http\Controllers\Api\BranchController::class, 'update'])->whereNumber('id');
+            Route::delete('/{id}', [\App\Http\Controllers\Api\BranchController::class, 'destroy'])->whereNumber('id');
+        });
+
         Route::get('/branches', function (Request $request) {
             $tenantId = TenantContext::id();
 

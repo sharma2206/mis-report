@@ -6,6 +6,8 @@ import { motion } from 'framer-motion';
 import { Settings2, RefreshCw, Server, GitBranch, Shield, Clock, CheckCircle, XCircle, Loader2 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { useBranches } from '../hooks/useBranches';
+import { usePermissions } from '../hooks/usePermissions';
+import BranchManager from '../components/BranchManager';
 import { Section } from '../components/ui/Section';
 import { selectToken } from '../store/authSlice';
 import { cn } from '../utils/cn';
@@ -26,6 +28,7 @@ const BRANCH_COLORS = ['bg-blue-100 text-blue-700', 'bg-violet-100 text-violet-7
 export default function Settings() {
     const token = useSelector(selectToken);
     const { branches } = useBranches();
+    const { canAll } = usePermissions();
 
     const healthQ = useQuery({
         queryKey: ['health-check'],
@@ -72,7 +75,7 @@ export default function Settings() {
 
                 {/* Branch configuration */}
                 <Section title="Branches" icon={GitBranch}>
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                    {canAll('system.admin', 'branch.global_access') ? <BranchManager /> : <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                         {branches.map((b, i) => (
                             <motion.div key={b.key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }}
                                 className="border border-slate-200 rounded-xl p-4">
@@ -87,7 +90,7 @@ export default function Settings() {
                                 </div>
                             </motion.div>
                         ))}
-                    </div>
+                    </div>}
                 </Section>
 
                 {/* Authentication */}

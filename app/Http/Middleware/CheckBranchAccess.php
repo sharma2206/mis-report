@@ -59,7 +59,7 @@ class CheckBranchAccess
         }
 
         // ── Restricted user ──────────────────────────────────────────────────
-        $userBranches = $user->branch_list;
+        $userBranches = array_values(array_intersect($user->branch_list, $this->getTenantBranchKeys()));
 
         if ($userBranches === []) {
             return response()->json([

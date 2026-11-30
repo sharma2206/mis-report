@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Enums\Branch;
 use App\Models\BillItem;
 use App\Models\CashierCollection;
-use App\Models\ErAdmission;
 use App\Models\IpAdmission;
 use App\Models\Surgery;
 use Carbon\Carbon;
@@ -56,10 +55,10 @@ class AnalyticsService
         $months = [];
         for ($m = 1; $m <= 12; $m++) {
             $months[] = [
-                'month'    => $m,
-                'label'    => Carbon::createFromDate($year, $m, 1)->format('M'),
-                'revenue'  => (float) ($rows[$m]->revenue ?? 0),
-                'patients' => (int)   ($rows[$m]->patients ?? 0),
+                'month' => $m,
+                'label' => Carbon::createFromDate($year, $m, 1)->format('M'),
+                'revenue' => (float) ($rows[$m]->revenue ?? 0),
+                'patients' => (int) ($rows[$m]->patients ?? 0),
             ];
         }
 
@@ -161,11 +160,11 @@ class AnalyticsService
         foreach (Branch::cases() as $branch) {
             $b = $branch->value;
             $result[$b] = [
-                'label'      => $branch->label(),
-                'revenue'    => (float) ($billRows->get($b)?->revenue ?? 0),
+                'label' => $branch->label(),
+                'revenue' => (float) ($billRows->get($b)?->revenue ?? 0),
                 'collection' => (float) ($cashRows->get($b)?->collection ?? 0),
-                'patients'   => (int)   ($billRows->get($b)?->patients ?? 0),
-                'surgeries'  => (int)   ($surgRows->get($b)?->surgeries ?? 0),
+                'patients' => (int) ($billRows->get($b)?->patients ?? 0),
+                'surgeries' => (int) ($surgRows->get($b)?->surgeries ?? 0),
             ];
         }
 
@@ -204,13 +203,13 @@ class AnalyticsService
             ->whereDate('surgery_date', '<=', $to);
 
         return [
-            'total'        => (clone $base)->count(),
-            'by_category'  => (clone $base)->select('surgery_category', DB::raw('COUNT(*) as count'))
+            'total' => (clone $base)->count(),
+            'by_category' => (clone $base)->select('surgery_category', DB::raw('COUNT(*) as count'))
                 ->groupBy('surgery_category')->get(),
-            'by_dept'      => (clone $base)->select('surgery_department', DB::raw('COUNT(*) as count'))
+            'by_dept' => (clone $base)->select('surgery_department', DB::raw('COUNT(*) as count'))
                 ->whereNotNull('surgery_department')
                 ->groupBy('surgery_department')->orderByDesc('count')->limit(10)->get(),
-            'by_surgeon'   => (clone $base)->select('performing_surgeon', 'surgeon_speciality', DB::raw('COUNT(*) as count'))
+            'by_surgeon' => (clone $base)->select('performing_surgeon', 'surgeon_speciality', DB::raw('COUNT(*) as count'))
                 ->whereNotNull('performing_surgeon')
                 ->groupBy('performing_surgeon', 'surgeon_speciality')->orderByDesc('count')->limit(10)->get(),
             'by_payer_type' => (clone $base)->select('payer_type', DB::raw('COUNT(*) as count'))
@@ -312,12 +311,84 @@ class AnalyticsService
             ->applyFilters($filters)
             ->whereDate('bill_date', '>=', $from)
             ->whereDate('bill_date', '<=', $to)
-            ->saleStatus();
+            ->saleStatus()
+            ->whereNotNull('treating_doctor')
+            ->where('treating_doctor', '!=', '');
+
+        $doctors = (clone $base)
+            ->select(
+                'treating_doctor as doctor',
+                DB::raw('MAX(treating_doctor_speciality) as speciality'),
+                DB::raw('SUM(net_amount) as total_revenue'),
+                DB::raw('COUNT(DISTINCT uhid) as unique_patients'),
+                DB::raw("COUNT(DISTINCT COALESCE(NULLIF(visit_id, ''), uhid)) as visit_count"),
+                DB::raw("SUM(CASE WHEN patient_type = 'OP' THEN net_amount ELSE 0 END) as op_revenue"),
+                DB::raw("SUM(CASE WHEN patient_type = 'IP' THEN net_amount ELSE 0 END) as ip_revenue"),
+                DB::raw("SUM(CASE WHEN patient_type = 'ER' THEN net_amount ELSE 0 END) as er_revenue"),
+                DB::raw('SUM(discount_amount) as total_discount'),
+            )
+            ->groupBy('treating_doctor')
+            ->orderByDesc('total_revenue')
+            ->get();
+
+        $ipStats = IpAdmission::forBranch($branch)
+            ->applyFilters($filters)
+            ->whereDate('admission_date', '>=', $from)
+            ->whereDate('admission_date', '<=', $to)
+            ->whereNotNull('treating_doctor')
+            ->select(
+                'treating_doctor as doctor',
+                DB::raw('COUNT(DISTINCT admission_no) as ip_admissions'),
+                DB::raw('AVG(actual_los) as avg_los'),
+            )
+            ->groupBy('treating_doctor')
+            ->get()
+            ->keyBy('doctor');
+
+        $surgeryStats = Surgery::forBranch($branch)
+            ->applyFilters($filters)
+            ->whereDate('surgery_date', '>=', $from)
+            ->whereDate('surgery_date', '<=', $to)
+            ->whereNotNull('performing_surgeon')
+            ->select('performing_surgeon as doctor', DB::raw('COUNT(*) as surgeries'))
+            ->groupBy('performing_surgeon')
+            ->get()
+            ->keyBy('doctor');
+
+        $doctorRows = $doctors->map(function ($doctor) use ($ipStats, $surgeryStats): array {
+            $ip = $ipStats->get($doctor->doctor);
+            $surgery = $surgeryStats->get($doctor->doctor);
+
+            return [
+                'doctor' => $doctor->doctor,
+                'speciality' => $doctor->speciality,
+                'total_revenue' => (float) $doctor->total_revenue,
+                'unique_patients' => (int) $doctor->unique_patients,
+                'visit_count' => (int) $doctor->visit_count,
+                'op_revenue' => (float) $doctor->op_revenue,
+                'ip_revenue' => (float) $doctor->ip_revenue,
+                'er_revenue' => (float) $doctor->er_revenue,
+                'total_discount' => (float) $doctor->total_discount,
+                'ip_admissions' => (int) ($ip?->ip_admissions ?? 0),
+                'avg_los' => $ip?->avg_los !== null ? (float) $ip->avg_los : null,
+                'surgeries' => (int) ($surgery?->surgeries ?? 0),
+            ];
+        })->values();
+
+        $bySpeciality = $doctorRows
+            ->groupBy(fn (array $doctor) => $doctor['speciality'] ?: 'Unspecified')
+            ->map(fn ($rows, string $speciality) => [
+                'speciality' => $speciality,
+                'revenue' => $rows->sum('total_revenue'),
+                'doctors' => $rows->count(),
+            ])
+            ->sortByDesc('revenue')
+            ->values();
 
         return [
-            'total_revenue' => (clone $base)->sum('net_amount'),
-            'by_doctor' => (clone $base)->select('treating_doctor', DB::raw('SUM(net_amount) as total'))
-                ->groupBy('treating_doctor')->orderByDesc('total')->limit(10)->get(),
+            'total_revenue' => $doctorRows->sum('total_revenue'),
+            'doctors' => $doctorRows->all(),
+            'by_speciality' => $bySpeciality->all(),
         ];
     }
 

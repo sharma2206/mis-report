@@ -61,7 +61,7 @@ function fmtDisplay(from, to) {
 export const GlobalFilterBar = () => {
     const dispatch = useDispatch();
     const { branches } = useBranches();
-    const branchOptions = branches.map(b => ({ label: b.name, value: b.key }));
+    const branchOptions = branches.map(b => ({ label: b.label, value: b.key }));
     
     // Active Redux State
     const activeState = {

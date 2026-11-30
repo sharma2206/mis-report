@@ -23,6 +23,7 @@ import { fmtL } from '../utils/formatters';
 import { cn } from '../utils/cn';
 import { triggerDownload } from '../utils/download';
 import { useBranches } from '../hooks/useBranches';
+import { arrayPayload, doctorRows } from '../utils/analyticsPayload';
 
 const brmColHelper = createColumnHelper();
 const BRM_COLS = [
@@ -79,8 +80,8 @@ export default function BRMReport() {
 
     if (!token) return <Navigate to="/login" replace />;
 
-    const deptArr    = deptRaw?.success ? (deptRaw.data ?? []) : [];
-    const doctors    = perfRaw?.success ? (perfRaw.data?.doctors ?? perfRaw.data ?? []) : [];
+    const deptArr    = deptRaw?.success ? arrayPayload(deptRaw.data) : [];
+    const doctors    = perfRaw?.success ? doctorRows(perfRaw.data) : [];
 
     const totalRev   = doctors.reduce((s, d) => s + (Number(d.total_revenue) || 0), 0);
     const totalPts   = doctors.reduce((s, d) => s + (Number(d.unique_patients) || 0), 0);

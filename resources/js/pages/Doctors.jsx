@@ -21,6 +21,7 @@ import { BRANCHES } from '../constants';
 import { fmtL } from '../utils/formatters';
 import { monthStart } from '../utils/dateHelpers';
 import { cn } from '../utils/cn';
+import { doctorRows } from '../utils/analyticsPayload';
 
 const PALETTE = ['#1d4ed8','#7c3aed','#dc2626','#059669','#d97706','#0891b2','#9333ea','#ea580c','#0f766e','#be185d'];
 
@@ -63,7 +64,7 @@ export default function Doctors() {
     });
 
     const perf    = raw?.success ? raw.data : null;
-    const allDoctors = perf?.doctors ?? perf ?? [];
+    const allDoctors = doctorRows(perf);
 
     // Derive unique specialities for filter chips
     const specialities = useMemo(() => {

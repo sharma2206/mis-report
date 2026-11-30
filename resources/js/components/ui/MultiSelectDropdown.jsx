@@ -5,8 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 
 export const MultiSelectDropdown = ({
     label,
-    options, // Array of strings or objects {label, value}
-    selected, // Array of selected values
+    options = [], // Array of strings or objects {label, value}
+    selected = [], // Array of selected values
     onChange,
     placeholder = 'Select...',
     searchable = false,
@@ -19,9 +19,23 @@ export const MultiSelectDropdown = ({
     const containerRef = useRef(null);
     const inputRef = useRef(null);
 
-    // Normalize options to {label, value}
+    // API-backed filters do not all use the same display-field name. Keep the
+    // dropdown safe and useful when an option uses `name`, `key`, or only value.
     const normalizedOptions = useMemo(() => {
-        return options.map(opt => typeof opt === 'string' ? { label: opt, value: opt } : opt);
+        if (!Array.isArray(options)) return [];
+
+        return options.flatMap((option) => {
+            if (option === null || option === undefined) return [];
+            if (typeof option !== 'object') {
+                return [{ label: String(option), value: option }];
+            }
+
+            const value = option.value ?? option.key ?? option.id ?? option.label ?? option.name;
+            if (value === null || value === undefined) return [];
+
+            const display = option.label ?? option.name ?? option.value ?? option.key ?? option.id;
+            return [{ ...option, label: String(display), value }];
+        });
     }, [options]);
 
     const filteredOptions = useMemo(() => {

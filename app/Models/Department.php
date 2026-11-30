@@ -36,6 +36,11 @@ class Department extends Model
         return $this->belongsTo(HospitalBranch::class);
     }
 
+    public function subDepartments(): HasMany
+    {
+        return $this->hasMany(SubDepartment::class);
+    }
+
     public function doctors(): HasMany
     {
         return $this->hasMany(Doctor::class);

@@ -124,6 +124,7 @@ class UserRepository
     public function syncRoles(int $userId, array $roleIds, int $byUserId): void
     {
         $user = User::query()->forCurrentTenant()->findOrFail($userId);
+        \App\Models\Role::validateAssignmentIds($roleIds);
         $pivot = collect($roleIds)->mapWithKeys(fn ($id) => [
             $id => ['assigned_by' => $byUserId, 'assigned_at' => now()],
         ])->toArray();

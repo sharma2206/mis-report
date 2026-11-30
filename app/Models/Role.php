@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use Spatie\Permission\Models\Role as Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -26,6 +26,23 @@ class Role extends Model
         'metadata',
         'created_by',
     ];
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('tenant', function ($query) {
+            $tenant = \App\Support\TenantContext::id();
+            if ($tenant !== null) {
+                $query->where(fn ($q) => $q->whereNull('roles.tenant_id')->orWhere('roles.tenant_id', $tenant));
+            }
+        });
+    }
+
+    public static function validateAssignmentIds(array $ids): void
+    {
+        if (static::whereKey($ids)->count() !== count(array_unique($ids))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['role_ids' => 'Choose roles available in this tenant.']);
+        }
+    }
 
     protected function casts(): array
     {

@@ -37,6 +37,8 @@ Route::get('/health', function () {
 })->middleware('throttle:60,1');
 
 // ─── Date regex (shared) ─────────────────────────────────────────────────────
+require __DIR__.'/masters.php';
+
 $date = '\d{4}-\d{2}-\d{2}';
 
 Route::prefix('v1')->group(function () use ($date) {

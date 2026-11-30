@@ -43,6 +43,8 @@ import { useAuth } from "../../hooks/useAuth";
 import { usePermissions } from "../../hooks/usePermissions";
 import { cn } from "../../utils/cn";
 
+import { masters, access } from "../../pages/masters/catalog";
+
 const NAV_GROUPS = [
     {
         label: "Core",
@@ -161,6 +163,12 @@ const NAV_GROUPS = [
     },
     {
         label: "Administration",
+        items: Object.entries(masters).map(([key, name]) => ({
+            path: `/admin/${key}`, label: `${name} Master`, Icon: ClipboardList, permission: access(key, "view"),
+        })),
+    },
+    {
+        label: "System",
         items: [
             {
                 path: "/scheduler",
@@ -204,6 +212,7 @@ export const Sidebar = ({ isMobile = false }) => {
     const { logout } = useAuth();
     const { canAny } = usePermissions();
 
+    const [mastersOpen, setMastersOpen] = useState(true);
     const [navQuery, setNavQuery] = useState("");
     const name = user?.name || user?.email || "User";
     const role = user?.roles?.[0]?.name || user?.role || "viewer";
@@ -391,15 +400,18 @@ export const Sidebar = ({ isMobile = false }) => {
                                     />
                                 )}
 
-                                {visibleItems.map(
+                                {label === "Administration" && (open || isMobile) && <button type="button" aria-expanded={mastersOpen} onClick={() => setMastersOpen(!mastersOpen)} className="px-3 py-2 text-xs text-white">Masters {mastersOpen ? "▾" : "▸"}</button>}
+                                {(label !== "Administration" || mastersOpen || query || !open) && visibleItems.map(
                                     ({
                                         path,
                                         label: itemLabel,
                                         Icon,
                                         badge,
                                     }) => (
-                                        <div key={path}>
+                                        <div key={path} className={label === "Administration" && open ? "ml-3 border-l border-white/10" : ""}>
                                             <NavLink
+                                                title={itemLabel}
+                                                aria-label={itemLabel}
                                                 to={path}
                                                 onClick={handleNavClick}
                                                 className={({ isActive }) =>

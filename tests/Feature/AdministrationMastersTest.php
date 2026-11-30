@@ -1,0 +1,88 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Department;
+use App\Models\Hospital;
+use App\Models\Role;
+use App\Models\Tenant;
+use App\Models\User;
+use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Http\UploadedFile;
+use Tests\TestCase;
+
+class AdministrationMastersTest extends TestCase
+{
+    use DatabaseTransactions;
+
+    public function test_all_five_masters_and_role_grants(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        $create = fn ($kind, $data) => $this->postJson("/api/admin/$kind", $data + ['is_active' => true])->assertCreated()->json('id');
+        $branch = $create('branches', ['key' => 'lab-west', 'name' => 'Lab West', 'hospital_id' => Hospital::where('tenant_id', $admin->tenant_id)->value('id')]);
+        $department = $create('departments', ['code' => 'LAB', 'name' => 'Laboratory']);
+        $sub = $create('sub-departments', ['code' => 'PATH', 'name' => 'Pathology', 'department_id' => $department]);
+        $permission = $create('permissions', ['slug' => 'lab.view', 'name' => 'View laboratory', 'module' => 'Laboratory', 'action' => 'view']);
+        $role = $create('roles', ['slug' => 'lab-manager', 'name' => 'Laboratory manager', 'permission_ids' => [$permission]]);
+        $this->getJson("/api/admin/roles/$role")->assertOk()->assertJsonPath('permissions.0.id', $permission);
+        $this->deleteJson("/api/admin/permissions/$permission")->assertConflict();
+        $this->deleteJson("/api/admin/departments/$department")->assertConflict();
+        $this->putJson("/api/admin/roles/$role/permissions", ['permission_ids' => []])->assertOk()->assertJsonCount(0, 'permissions');
+        $this->postJson("/api/admin/roles/$role/permissions", ['permission_ids' => [$permission]])->assertOk();
+        $this->patchJson("/api/admin/branches/$branch/status", ['is_active' => false])->assertOk()->assertJsonPath('is_active', false);
+        $this->putJson("/api/admin/sub-departments/$sub", ['code' => 'PATH', 'name' => 'Pathology East', 'department_id' => $department, 'is_active' => true])->assertOk();
+        $this->getJson('/api/admin/sub-departments?search=East&sort=code&department_id='.$department)->assertOk()->assertJsonPath('data.0.id', $sub);
+        $this->deleteJson("/api/admin/sub-departments/$sub")->assertNoContent();
+        $this->deleteJson("/api/admin/departments/$department")->assertNoContent();
+        $this->deleteJson("/api/admin/roles/$role")->assertNoContent();
+    }
+
+    public function test_grants_and_revocations_take_effect_for_an_existing_session(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $viewer = User::factory()->create();
+        $this->actingAs($admin);
+        $role = $this->postJson('/api/admin/roles', [
+            'name' => 'Master reader', 'slug' => 'master-reader', 'is_active' => true,
+        ])->assertCreated()->json('id');
+        $permission = \App\Models\Permission::where('slug', 'master_departments.view')->firstOrFail();
+        $viewer->roles()->attach($role);
+        $this->actingAs($viewer)->getJson('/api/admin/departments')->assertForbidden();
+        $this->actingAs($admin)->putJson("/api/admin/roles/$role/permissions", ['permission_ids' => [$permission->id]])->assertOk();
+        $this->actingAs($viewer)->getJson('/api/admin/departments')->assertOk();
+        $this->actingAs($admin)->patchJson("/api/admin/permissions/$permission->id/status", ['is_active' => false])->assertOk();
+        $this->actingAs($viewer)->getJson('/api/admin/departments')->assertForbidden();
+    }
+
+    public function test_tenant_and_permission_boundaries(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $viewer = User::factory()->create();
+        $tenant = Tenant::create(['slug' => 'other-masters', 'name' => 'Other']);
+        $foreign = Department::withoutGlobalScopes()->create(['name' => 'Other', 'code' => 'OTHER', 'tenant_id' => $tenant->id]);
+        $this->actingAs($viewer)->getJson('/api/admin/departments')->assertForbidden();
+        $this->actingAs($admin)->getJson("/api/admin/departments/$foreign->id")->assertNotFound();
+        $this->postJson('/api/admin/sub-departments', ['name' => 'Other', 'code' => 'TEST', 'is_active' => true, 'department_id' => $foreign->id])->assertUnprocessable();
+        $this->patchJson('/api/admin/roles/'.Role::where('slug', 'system_administrator')->value('id').'/status', ['is_active' => false])->assertForbidden();
+    }
+
+    public function test_import_preview_is_read_only_and_commit_is_atomic(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $url = '/api/admin/departments';
+        $upload = fn ($lines) => ['file' => UploadedFile::fake()->createWithContent('departments.csv', "code,name,is_active\n".$lines)];
+        $duplicates = $upload("LAB,Lab A,1\nLAB,Lab B,1");
+        $this->postJson("$url/import/preview", $duplicates)->assertOk()->assertJsonPath('invalid', 1);
+        $this->postJson("$url/import", $duplicates)->assertUnprocessable();
+        $valid = $upload('LAB,Lab A,1');
+        $this->postJson("$url/import/preview", $valid)->assertOk()->assertJsonPath('invalid', 0);
+        $this->assertDatabaseMissing('departments', ['code' => 'LAB']);
+        $this->postJson("$url/import", $valid)->assertOk()->assertJsonPath('imported', 1);
+        $download = $this->getJson("$url/export?format=xlsx")->assertDownload('departments.xlsx');
+        $workbook = UploadedFile::fake()->createWithContent('departments.xlsx', $download->streamedContent());
+        $this->postJson("$url/import/preview", ['file' => $workbook])->assertOk()->assertJsonPath('invalid', 1)
+            ->assertJsonPath('rows.0.data.code', 'LAB');
+        $this->getJson("$url/export?format=csv")->assertDownload('departments.csv');
+    }
+}

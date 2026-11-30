@@ -9,6 +9,9 @@ use Illuminate\Database\Seeder;
 
 class RbacSeeder extends Seeder
 {
+    public const MASTER_MODULES = ['master_branches', 'master_departments', 'master_sub_departments', 'master_roles', 'master_permissions'];
+    public const MASTER_ACTIONS = ['view', 'create', 'edit', 'delete', 'export', 'import'];
+
     public const BRM_ACTIONS = ['view', 'export', 'print', 'email', 'manage_targets', 'approve_targets', 'manage_actions', 'verify'];
 
     // ─── Permission Matrix ────────────────────────────────────────────────────
@@ -426,7 +429,11 @@ class RbacSeeder extends Seeder
             );
 
             $permSort = 0;
-            foreach ($groupDef['modules'] as $module => $actions) {
+            $modules = $groupDef['modules'];
+            if ($groupDef['slug'] === 'administration') {
+                $modules += array_fill_keys(self::MASTER_MODULES, self::MASTER_ACTIONS);
+            }
+            foreach ($modules as $module => $actions) {
                 foreach ($actions as $action) {
                     $slug = "{$module}.{$action}";
                     $perm = Permission::firstOrCreate(

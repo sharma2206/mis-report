@@ -6,6 +6,13 @@ import { hasAnyPermission } from "../utils/authorization";
 
 import Login from "../pages/Login";
 
+import { access } from "../pages/masters/catalog";
+const BranchMaster = lazy(() => import("../pages/masters/BranchMaster"));
+const DepartmentMaster = lazy(() => import("../pages/masters/DepartmentMaster"));
+const SubDepartmentMaster = lazy(() => import("../pages/masters/SubDepartmentMaster"));
+const RoleMaster = lazy(() => import("../pages/masters/RoleMaster"));
+const PermissionMaster = lazy(() => import("../pages/masters/PermissionMaster"));
+
 const Dashboard = lazy(() => import("../pages/Dashboard"));
 const ImportCenter = lazy(() => import("../pages/ImportCenter"));
 const ReportCenter = lazy(() => import("../pages/ReportCenter"));
@@ -60,6 +67,11 @@ const Wrap = ({ children, permission }) => (
 
 export const AppRoutes = () => (
     <Routes>
+        <Route path="/admin/branches" element={<Wrap permission={access("branches", "view")}><BranchMaster /></Wrap>} />
+        <Route path="/admin/departments" element={<Wrap permission={access("departments", "view")}><DepartmentMaster /></Wrap>} />
+        <Route path="/admin/sub-departments" element={<Wrap permission={access("sub-departments", "view")}><SubDepartmentMaster /></Wrap>} />
+        <Route path="/admin/roles" element={<Wrap permission={access("roles", "view")}><RoleMaster /></Wrap>} />
+        <Route path="/admin/permissions" element={<Wrap permission={access("permissions", "view")}><PermissionMaster /></Wrap>} />
         <Route path="/login" element={<Login />} />
 
         <Route

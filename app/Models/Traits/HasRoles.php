@@ -23,7 +23,8 @@ trait HasRoles
                 $query->whereNull('user_roles.expires_at')
                     ->orWhere('user_roles.expires_at', '>=', now());
             })
-            ->with('permissions:id,slug')
+            ->where(fn ($q) => $q->whereNull('roles.tenant_id')->orWhere('roles.tenant_id', $this->tenant_id))
+            ->with(['permissions' => fn ($q) => $q->where('permissions.is_active', true)->select('permissions.id', 'slug')])
             ->get()
             ->flatMap(fn ($role) => $role->permissions->pluck('slug'))
             ->filter(fn ($slug) => is_string($slug) && $slug !== '')
@@ -46,7 +47,9 @@ trait HasRoles
         return Cache::remember(
             "user_permissions_{$tenantId}_{$userId}",
             300,
-            fn () => $this->activeRolePermissions(),
+            fn () => array_values(array_unique(array_merge($this->activeRolePermissions(),
+                $this->morphToMany(\App\Models\Permission::class, 'model', 'model_has_permissions')
+                    ->where('permissions.is_active', true)->pluck('slug')->all()))),
         );
     }
 

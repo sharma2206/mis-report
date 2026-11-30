@@ -69,7 +69,7 @@ class RoleRepository
 
     public function getRoleUsers(int $roleId): Collection
     {
-        return User::select('users.id', 'users.name', 'users.email', 'users.role', 'users.branch', 'user_roles.assigned_at')
+        return User::query()->forCurrentTenant()->select('users.id', 'users.name', 'users.email', 'users.role', 'users.branch', 'user_roles.assigned_at')
             ->join('user_roles', 'users.id', '=', 'user_roles.user_id')
             ->where('user_roles.role_id', $roleId)
             ->orderBy('users.name')
@@ -78,15 +78,16 @@ class RoleRepository
 
     public function assignRolesToUser(int $userId, array $roleIds, int $byUserId): void
     {
+        Role::validateAssignmentIds($roleIds);
         $pivot = collect($roleIds)->mapWithKeys(fn ($id) => [
             $id => ['assigned_by' => $byUserId, 'assigned_at' => now()],
         ])->toArray();
-        User::findOrFail($userId)->roles()->sync($pivot);
+        User::query()->forCurrentTenant()->findOrFail($userId)->roles()->sync($pivot);
     }
 
     public function removeRoleFromUser(int $userId, int $roleId): void
     {
-        User::findOrFail($userId)->roles()->detach($roleId);
+        User::query()->forCurrentTenant()->findOrFail($userId)->roles()->detach($roleId);
     }
 
     public function getPermissionsGrouped(): Collection

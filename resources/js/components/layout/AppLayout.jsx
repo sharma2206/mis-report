@@ -26,7 +26,10 @@ const DATE_FILTER_ROUTES = new Set([
     "/payment-analytics",
 ]);
 
+import { masters } from "../../pages/masters/catalog";
+
 const BREADCRUMB_MAP = {
+    ...Object.fromEntries(Object.entries(masters).map(([key, name]) => [`/admin/${key}`, ["Administration", "Masters", `${name} Master`]])),
     "/dashboard": ["Dashboard"],
     "/import": ["Data Management", "Import Center"],
     "/reports": ["Reports", "Report Center"],

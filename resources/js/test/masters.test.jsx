@@ -1,0 +1,51 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import DepartmentMaster from "../pages/masters/DepartmentMaster";
+import RoleMaster from "../pages/masters/RoleMaster";
+import api from "../services/api";
+
+const permissions = vi.hoisted(() => new Set());
+vi.mock("react-redux", () => ({useSelector: () => ({id: 1, tenant_id: 2}), useDispatch: () => vi.fn()}));
+vi.mock("../hooks/usePermissions", () => ({usePermissions: () => ({can: key => permissions.has(key)})}));
+vi.mock("../components/layout/AppLayout", () => ({AppLayout: ({children}) => <main>{children}</main>}));
+vi.mock("../services/api", () => ({default: {request: vi.fn(), get: vi.fn()}}));
+afterEach(() => {permissions.clear(); vi.resetAllMocks();});
+
+function open(Page, options = {}) {
+    api.request.mockImplementation(async ({url}) => ({data: url.endsWith("/options") ? options : {data: [], last_page: 1, total: 0}}));
+    api.get.mockResolvedValue({data: {data: {id: 1}}});
+    render(<QueryClientProvider client={new QueryClient()}><Page /></QueryClientProvider>);
+}
+
+it("shows read-only records to a viewer", async () => {
+    open(DepartmentMaster);
+    expect(await screen.findByText("No matching records")).toBeInTheDocument();
+    expect(screen.queryByRole("button", {name:"Add new"})).toBeNull();
+});
+
+it("validates required fields and posts a department to its master endpoint", async () => {
+    permissions.add("master_departments.create");
+    open(DepartmentMaster);
+    fireEvent.click(screen.getByRole("button", {name:"Add new"}));
+    fireEvent.click(await screen.findByRole("button", {name:"Save"}));
+    expect(await screen.findAllByText("This field is required.")).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText("Department code"), {target: {value:"LAB"}});
+    fireEvent.change(screen.getByLabelText("Department name"), {target: {value:"Laboratory"}});
+    fireEvent.click(screen.getByRole("button", {name:"Save"}));
+    await waitFor(() => expect(api.request).toHaveBeenCalledWith(expect.objectContaining({
+        url:"/api/admin/departments", method:"post", data:expect.objectContaining({code:"LAB",name:"Laboratory",is_active:"1"}),
+    })));
+});
+
+it("selects and clears permission groups on the role form", async () => {
+    permissions.add("master_roles.create");
+    permissions.add("lab.view");
+    open(RoleMaster, {permissions:[{id: 5, module:"Lab", name:"View laboratory", slug:"lab.view", is_active:true}]});
+    fireEvent.click(screen.getByRole("button", {name:"Add new"}));
+    const checkbox = await screen.findByRole("checkbox", {name:"View laboratory"});
+    fireEvent.click(screen.getByText("Select all"));
+    expect(checkbox).toBeChecked();
+    fireEvent.click(screen.getByText("Deselect all"));
+    expect(checkbox).not.toBeChecked();
+});

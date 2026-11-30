@@ -95,6 +95,7 @@ export const authApi = {
 };
 
 export const misApi = {
+    admissionRange: (branch, fd) => client.post(`/mis/${branch}/admission-range`, fd),
     upload: (branch, fd) =>
         client.post(`/mis/${branch}/upload`, fd, {
             headers: { "Content-Type": "multipart/form-data" },

@@ -243,7 +243,9 @@ class CsvProcessingService
             }
 
             // ── Step 2: Advisory lock — serialise concurrent uploads for same key ─
-            DB::statement('SELECT GET_LOCK(?, 120)', [$lockName]);
+            if ((int) DB::selectOne('SELECT GET_LOCK(?, 120) AS acquired', [$lockName])->acquired !== 1) {
+                throw new \RuntimeException('Another import is processing this report date.');
+            }
 
             try {
                 // ── Steps 3-4: Per-file transaction ───────────────────────────

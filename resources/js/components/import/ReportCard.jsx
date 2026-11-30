@@ -8,6 +8,7 @@ import { cn } from '../../utils/cn';
 import { scanCsvFile, tsToYMD } from '../../utils/csvScanner';
 import { waitForImport } from '../../utils/importPoll';
 import { fmtSize } from '../../utils/fileDetect';
+import { misApi } from '../../services/api';
 
 // ── Status configuration ──────────────────────────────────────────────────────
 const STATUS_CFG = {
@@ -79,6 +80,32 @@ export const ReportCard = ({
     const [filePreview,   setFilePreview]    = useState(null); // { name, size } before upload starts
     const [scanProgress,  setScanProgress]   = useState(0);
     const [uploadProgress,setUploadProgress] = useState(0);
+    const [preview, setPreview] = useState(null);
+
+    const submitRange = async (file, approval) => {
+        const body = new FormData();
+        body.append('file', file);
+        if (approval) {
+            body.append('approval', approval);
+            body.append('confirm', '1');
+        }
+        return (await misApi.admissionRange(branch, body)).data;
+    };
+
+    const confirmRange = async () => {
+        setLocalStatus('uploading');
+        try {
+            await submitRange(preview.file, preview.approval);
+            setPreview(null);
+            setLocalStatus(null);
+            setFilePreview(null);
+            onSuccess?.();
+        } catch (error) {
+            setPreview(null);
+            setLocalStatus('error');
+            setErrorMsg(error.response?.data?.errors?.file?.join(' ') || error.response?.data?.message || error.message);
+        }
+    };
 
     // Duplicate guard — track last successfully imported fingerprint
     const [lastFingerprint, setLastFingerprint] = useState(null);
@@ -104,6 +131,7 @@ export const ReportCard = ({
 
     // ── Core upload logic ──────────────────────────────────────────────────
     const doUpload = useCallback(async (file) => {
+        setPreview(null);
         setErrorMsg(null);
         setLocalRows(null);
         setFilePreview({ name: file.name, size: file.size });
@@ -118,11 +146,16 @@ export const ReportCard = ({
             setScanProgress(100);
             const detectedFrom = scan.min ? tsToYMD(scan.min) : date;
             const detectedTo   = scan.max ? tsToYMD(scan.max) : date;
-
+            if (['ip', 'er'].includes(typeKey) && scan.min && scan.max && scan.min !== scan.max) {
+                const result = await submitRange(file);
+                if (result.type !== typeKey) throw new Error('Select the matching IP or ER report card.');
+                setPreview({ ...result, file });
+                setLocalStatus(null);
+                return;
+            }
             // Step 3: Upload
             setLocalStatus('uploading');
             setUploadProgress(0);
-            const { misApi } = await import('../../services/api');
             const fd = new FormData();
             fd.append('date',        detectedTo || date);
             fd.append('period_from', detectedFrom);
@@ -162,7 +195,7 @@ export const ReportCard = ({
                 onSuccess?.();
                 return;
             }
-            const msg = err.response?.data?.message || err.message || 'Upload failed';
+            const msg = err.response?.data?.errors?.file?.join(' ') || err.response?.data?.message || err.message || 'Upload failed';
             setErrorMsg(msg);
             setLocalStatus('error');
             setUploadProgress(0);
@@ -416,6 +449,26 @@ export const ReportCard = ({
                 )}
 
                 {/* Error message */}
+                {preview && (
+                    <section className="space-y-2 rounded-lg border p-2 text-xs">
+                        <p>{preview.type.toUpperCase()} · {preview.branch} · {preview.days[0].date} to {preview.days.at(-1).date}</p>
+                        <p>{preview.days.length} dates · {preview.days.reduce((total, day) => total + day.incoming, 0)} incoming · {preview.days.reduce((total, day) => total + day.replace, 0)} to replace</p>
+                        <div className="max-h-56 overflow-auto">
+                            <table className="w-full text-left">
+                                <thead><tr>{['Date', 'Incoming', 'Existing', 'New', 'Matches', 'Replace'].map(label => <th key={label}>{label}</th>)}</tr></thead>
+                                <tbody>{preview.days.map(day => (
+                                    <tr key={day.date}>
+                                        {[day.date, day.incoming, day.existing, day.new, day.duplicates, day.replace].map((value, i) => <td key={i}>{value}</td>)}
+                                    </tr>
+                                ))}</tbody>
+                            </table>
+                        </div>
+                        <button type="button" disabled={isActive} onClick={confirmRange} className="rounded bg-blue-700 px-3 py-2 text-white">
+                            Confirm replacement and import
+                        </button>
+                        <button type="button" disabled={isActive} onClick={() => setPreview(null)} className="ml-2">Cancel</button>
+                    </section>
+                )}
                 {displayStatus === 'error' && errorMsg && (
                     <div className="flex items-start gap-1.5 bg-red-50 rounded-lg p-2 border border-red-100">
                         <XCircle className="w-3.5 h-3.5 text-red-500 flex-shrink-0 mt-0.5" />

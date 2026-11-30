@@ -27,6 +27,20 @@ use Carbon\Carbon;
 
 class MISController extends Controller
 {
+    public function admissionRange(Request $request, string $branch, \App\Services\AdmissionRangeImport $import): JsonResponse
+    {
+        $data = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv', 'mimes:csv,txt', 'max:'.config('imports.max_file_kilobytes')],
+            'approval' => ['nullable', 'string', 'max:1000000', 'required_if:confirm,true'],
+            'confirm' => ['sometimes', 'boolean'],
+        ]);
+
+        return response()->json($import->handle(
+            $data['file'], $branch, $request->user()->id, $request->user()->name,
+            $request->boolean('confirm') ? $data['approval'] : null,
+        ));
+    }
+
     /**
      * @param MISService $misService
      * @param CsvProcessingService $csvService

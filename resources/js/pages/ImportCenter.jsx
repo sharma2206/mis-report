@@ -218,6 +218,10 @@ export default function ImportCenter() {
     const handleBatchImport = async () => {
         const { items, period, periodMode, manualTo, perFilePeriods } = batch;
         if (!items.length) return;
+        if (perFilePeriods.some(file => ['ip', 'er'].includes(file.typeKey) && file.from && file.to && file.from !== file.to)) {
+            setBatchResult({ success: false, message: 'For multi-day IP or ER files, use the matching Individual Import card to preview and confirm replacement.' });
+            return;
+        }
         setIsImporting(true);
         setBatchResult(null);
         const importDate = getApiDate(periodMode, period, manualTo);
@@ -427,7 +431,7 @@ export default function ImportCenter() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                                     {REPORT_TYPES.filter(r => r.required).map(rt => (
                                         <ReportCard
-                                            key={rt.typeKey}
+                                            key={branch + ':' + rt.typeKey}
                                             {...rt}
                                             branch={branch}
                                             date={indivDate}
@@ -447,7 +451,7 @@ export default function ImportCenter() {
                                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
                                     {REPORT_TYPES.filter(r => !r.required).map(rt => (
                                         <ReportCard
-                                            key={rt.typeKey}
+                                            key={branch + ':' + rt.typeKey}
                                             {...rt}
                                             branch={branch}
                                             date={indivDate}

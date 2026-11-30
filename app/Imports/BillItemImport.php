@@ -9,9 +9,34 @@ use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
+use Maatwebsite\Excel\Concerns\RemembersChunkOffset;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 
-class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
+class BillItemImport extends DefaultValueBinder implements ToCollection, WithHeadingRow, WithChunkReading, WithCustomValueBinder
 {
+    use RemembersChunkOffset;
+
+    private array $quantityColumns = [];
+
+    public function bindValue(Cell $cell, mixed $value): bool
+    {
+        // Keep quantity text intact while the default binder handles other fields.
+        $column = $cell->getColumn();
+        if ($cell->getRow() === 1 && in_array(strtolower(trim((string) $value)), ['quantity', 'qty'], true)) {
+            $this->quantityColumns[$column] = true;
+        }
+        if ($cell->getRow() > 1 && isset($this->quantityColumns[$column])) {
+            $cell->setValueExplicit($value, DataType::TYPE_STRING);
+
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
+    }
+
     public int $rowCount = 0;
 
     public function __construct(
@@ -23,7 +48,9 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
     {
         $insert = [];
 
+        $sourceRow = $this->getChunkOffset() ?? 2;
         foreach ($rows as $row) {
+            $rowNumber = $sourceRow++;
             $uhid   = trim($this->getValue($row, ['uhid'], ''));
             $billNo = trim($this->getValue($row, ['bill_no', 'billno', 'bill_number'], ''));
 
@@ -134,14 +161,16 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
                 'Active'
             );
 
-            $quantity = $this->getValue(
-                $row,
-                [
-                    'quantity',
-                    'qty',
-                ],
-                1
-            );
+            // Historical CSV callers can omit the column entirely.
+            $hasQuantity = $row->has('quantity') || $row->has('qty');
+            $token = trim((string) $this->getValue($row, ['quantity', 'qty'], $hasQuantity ? '' : '1'));
+            if (! preg_match('/^[+-]?[0-9]+(?:\.0+)?$/D', $token)) {
+                throw new \RuntimeException("CSV row {$rowNumber}: quantity must be a non-blank whole number.");
+            }
+            if ($token < -2147483648 || $token > 2147483647) {
+                throw new \RuntimeException("CSV row {$rowNumber}: quantity is outside the signed INT range.");
+            }
+            $quantity = (int) $token;
 
             /*
              * ---------------------------------------------------------
@@ -178,7 +207,7 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
                 'amount'                   => $amount,
                 'discount_amount'          => round($discount, 2),
                 'net_amount'               => $netAmount,
-                'quantity'                 => (int) ($row['quantity'] ?? 1),
+                'quantity'                 => $quantity,
                 'payment_mode'             => trim($this->getValue($row, ['settlement_payment_modes', 'payment_mode', 'payment_method'], '')) ?: null,
                 'status'                   => $this->normalizeStatus($row['status'] ?? null),
                 'created_at'               => now(),

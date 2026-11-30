@@ -1,0 +1,175 @@
+<?php
+
+namespace App\Services;
+
+use App\Enums\Branch;
+use App\Support\TenantContext;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Crypt;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+use Maatwebsite\Excel\Imports\HeadingRowFormatter;
+
+class AdmissionRangeImport
+{
+    public function handle(UploadedFile $file, string $branch, int $user, string $name, ?string $approval): array
+    {
+        $tenant = TenantContext::id();
+        abort_unless($tenant, 403);
+        [$type, $headers, $groups, $errors] = $this->read($file, $branch);
+        if ($errors || !$groups) {
+            throw ValidationException::withMessages(['file' => $errors ?: ['No admission records found.']]);
+        }
+
+        $identity = [$tenant, $user, $branch, $type, hash_file('sha256', $file->getRealPath())];
+        $snapshot = function (bool $lock = false) use ($groups, $tenant, $branch, $type) {
+            $table = $type === 'ip' ? 'ip_admissions' : 'er_admissions';
+            $impact = $hashes = [];
+            foreach ($groups as $day => $rows) {
+                $existing = DB::table($table)->where('tenant_id', $tenant)->where('branch', $branch)
+                    ->where('admission_date', $day)->orderBy('id')->when($lock, fn ($query) => $query->lockForUpdate())->get();
+                $matches = array_intersect_key($rows, $existing->keyBy(fn ($row) => strtoupper(trim((string) $row->admission_no)))->all());
+                $impact[] = [
+                    'date' => $day, 'incoming' => count($rows), 'existing' => $existing->count(),
+                    'new' => count($rows) - count($matches), 'duplicates' => count($matches),
+                    'replace' => $existing->count(), 'errors' => [],
+                ];
+                $hashes[] = hash('sha256', serialize($existing->all()));
+            }
+
+            return [$impact, $hashes];
+        };
+
+        if ($approval === null) {
+            [$impact, $hashes] = $snapshot();
+
+            return ['branch' => $branch, 'type' => $type, 'days' => $impact,
+                'approval' => Crypt::encryptString(json_encode([$identity, $hashes, now()->addMinutes(15)->timestamp], JSON_THROW_ON_ERROR))];
+        }
+
+        try {
+            [$approvedIdentity, $approvedHashes, $expires] = json_decode(Crypt::decryptString($approval), true, 512, JSON_THROW_ON_ERROR);
+        } catch (\Exception) {
+            abort(409, 'Preview expired or invalid. Generate a new preview.');
+        }
+        abort_unless($identity === $approvedIdentity && $expires >= now()->timestamp, 409, 'Preview expired or file changed. Generate a new preview.');
+        $locks = [];
+        try {
+            foreach (array_keys($groups) as $day) {
+                $lock = "mis_import:{$branch}:{$day}:{$type}";
+                abort_unless((int) DB::selectOne('SELECT GET_LOCK(?, 5) AS acquired', [$lock])->acquired === 1, 409, 'Another import is processing this date.');
+                $locks[] = $lock;
+            }
+
+            try {
+                return DB::transaction(function () use ($snapshot, $approvedHashes, $groups, $headers, $file, $branch, $type, $user, $name) {
+                    [$impact, $hashes] = $snapshot(true);
+                    abort_unless($hashes === $approvedHashes, 409, 'Existing records changed. Generate a new preview.');
+                    foreach ($groups as $day => $rows) {
+                        $this->importDay($file, $headers, $rows, $day, Branch::from($branch), $type, $user, $name);
+                    }
+
+                    return ['success' => true, 'days' => $impact];
+                });
+            } catch (\Illuminate\Database\QueryException) {
+                throw ValidationException::withMessages(['file' => ['Database validation failed. No dates were replaced.']]);
+            }
+        } finally {
+            foreach (array_reverse($locks) as $lock) {
+                DB::selectOne('SELECT RELEASE_LOCK(?)', [$lock]);
+            }
+        }
+    }
+
+    private function read(UploadedFile $file, string $branch): array
+    {
+        $stream = fopen($file->getRealPath(), 'rb');
+        try {
+            $headers = fgetcsv($stream, 0, ',', '"', '') ?: [];
+            if ($headers) {
+                $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $headers[0]);
+            }
+            $keys = HeadingRowFormatter::format($headers);
+            $ip = in_array('ip_conversion_date_time', $keys, true);
+            $er = in_array('arrival_time', $keys, true);
+            $id = array_search('admission_no', $keys, true);
+            $date = array_search('admission_date_time', $keys, true);
+            if ($ip === $er || $id === false || $date === false) {
+                throw ValidationException::withMessages(['file' => ['Ambiguous admission report headers. Use the original IP or ER export.']]);
+            }
+            $type = $ip ? 'ip' : 'er';
+            $prefix = $ip ? 'PH/IP/' : 'PH/ER/';
+            $groups = $errors = $seen = [];
+            $number = 1;
+            while (($row = fgetcsv($stream, 0, ',', '"', '')) !== false) {
+                $number++;
+                if ($number - 1 > config('imports.max_rows')) {
+                    $errors[] = 'CSV exceeds the configured row limit.';
+                    break;
+                }
+                $admission = strtoupper(trim((string) ($row[$id] ?? '')));
+                $raw = trim((string) ($row[$date] ?? ''));
+                $parsed = \DateTimeImmutable::createFromFormat('!d/m/Y, h:i a', $raw);
+                if (!$parsed || ($parsed->format('d/m/Y, h:i a') !== strtolower($raw))) {
+                    $parsed = \DateTimeImmutable::createFromFormat('!Y-m-d', $raw);
+                    if (!$parsed || $parsed->format('Y-m-d') !== $raw) {
+                        $parsed = null;
+                    }
+                }
+                $day = $parsed?->format('Y-m-d');
+                $error = match (true) {
+                    count($row) !== count($headers) => 'Column count differs from the header.',
+                    $admission === '' => 'Admission number is missing.',
+                    !str_starts_with($admission, $prefix) || $branch !== Branch::CHROMEPET->value => 'Admission number does not map to the selected branch and report type.',
+                    !$day || $day > now()->toDateString() => 'Invalid admission date.',
+                    isset($seen[$admission]) => 'Duplicate admission number in this file.',
+                    default => null,
+                };
+                if ($error) {
+                    if (count($errors) < 50) {
+                        $errors[] = "CSV record {$number}: {$error}";
+                    }
+                    continue;
+                }
+                $seen[$admission] = true;
+                $groups[$day][$admission] = $row;
+            }
+            ksort($groups);
+
+            return [$type, $headers, $groups, $errors];
+        } finally {
+            fclose($stream);
+        }
+    }
+
+    private function importDay(UploadedFile $source, array $headers, array $rows, string $day, Branch $branch, string $type, int $user, string $name): void
+    {
+        $path = tempnam(sys_get_temp_dir(), 'admission-');
+        abort_unless($path !== false, 500);
+        try {
+            $stream = fopen($path, 'wb');
+            try {
+                fputcsv($stream, $headers, ',', '"', '');
+                foreach ($rows as $row) {
+                    fputcsv($stream, $row, ',', '"', '');
+                }
+            } finally {
+                fclose($stream);
+            }
+            $file = new UploadedFile($path, $source->getClientOriginalName(), 'text/csv', null, true);
+            $history = DB::table('import_logs')->where('tenant_id', TenantContext::id())
+                ->where('branch', $branch->value)->where('report_type', $type)->where('report_date', $day);
+            $lastLog = (int) (clone $history)->max('id');
+            $result = app(CsvProcessingService::class)->process($branch, $day, ...[
+                $type.'File' => $file, 'userId' => $user, 'uploadedBy' => $name,
+            ]);
+            $log = $result['logs'][$type];
+            if (!$log['success'] || $log['inserted'] !== count($rows)
+                || !$history->where('id', '>', $lastLog)->where('status', 'success')->exists()) {
+                throw ValidationException::withMessages(['file' => ["{$day}: admission import failed. No dates were replaced."]]);
+            }
+        } finally {
+            unlink($path);
+        }
+    }
+}

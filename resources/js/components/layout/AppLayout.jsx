@@ -29,7 +29,12 @@ const DATE_FILTER_ROUTES = new Set([
 import { masters } from "../../pages/masters/catalog";
 
 const BREADCRUMB_MAP = {
-    ...Object.fromEntries(Object.entries(masters).map(([key, name]) => [`/admin/${key}`, ["Administration", "Masters", `${name} Master`]])),
+    ...Object.fromEntries(
+        Object.entries(masters).map(([key, name]) => [
+            `/admin/${key}`,
+            ["Administration", "Masters", `${name} Master`],
+        ]),
+    ),
     "/dashboard": ["Dashboard"],
     "/import": ["Data Management", "Import Center"],
     "/reports": ["Reports", "Report Center"],
@@ -185,7 +190,9 @@ export const AppLayout = ({ children, topbar, onPrint }) => {
                     </div>
                 )}
 
-                {children}
+                <div className="enterprise-page flex-1 min-h-0 overflow-y-auto">
+                    {children}
+                </div>
             </motion.div>
         </div>
     );

@@ -30,13 +30,16 @@ class MISController extends Controller
     public function admissionRange(Request $request, string $branch, \App\Services\AdmissionRangeImport $import): JsonResponse
     {
         $data = $request->validate([
-            'file' => ['required', 'file', 'extensions:csv', 'mimes:csv,txt', 'max:'.config('imports.max_file_kilobytes')],
+            'file' => ['required', 'file', 'extensions:csv', 'mimes:csv,txt', 'max:' . config('imports.max_file_kilobytes')],
             'approval' => ['nullable', 'string', 'max:1000000', 'required_if:confirm,true'],
             'confirm' => ['sometimes', 'boolean'],
         ]);
 
         return response()->json($import->handle(
-            $data['file'], $branch, $request->user()->id, $request->user()->name,
+            $data['file'],
+            $branch,
+            $request->user()->id,
+            $request->user()->name,
             $request->boolean('confirm') ? $data['approval'] : null,
         ));
     }
@@ -100,11 +103,11 @@ class MISController extends Controller
 
             if (config('imports.process_inline') || config('queue.default') === 'sync') {
                 $result = Bus::dispatchNow($job);
-                $failed = array_filter($result['imported']['logs'], fn ($log) => ! $log['success']);
+                $failed = array_filter($result['imported']['logs'], fn($log) => ! $log['success']);
                 if ($failed) {
                     return response()->json([
                         'success' => false,
-                        'message' => 'Import failed for '.implode(', ', array_keys($failed)).'. Check the CSV headings and report date. See Import History for details.',
+                        'message' => 'Import failed for ' . implode(', ', array_keys($failed)) . '. Check the CSV headings and report date. See Import History for details.',
                     ], 422);
                 }
 
@@ -245,8 +248,8 @@ class MISController extends Controller
         }
 
         // Compute overall period from all uploaded types.
-        $froms = collect($result)->filter(fn ($r) => ! empty($r['period_from']))->pluck('period_from');
-        $tos   = collect($result)->filter(fn ($r) => ! empty($r['period_to']))->pluck('period_to');
+        $froms = collect($result)->filter(fn($r) => ! empty($r['period_from']))->pluck('period_from');
+        $tos   = collect($result)->filter(fn($r) => ! empty($r['period_to']))->pluck('period_to');
 
         return response()->json([
             'success'      => true,
@@ -267,8 +270,21 @@ class MISController extends Controller
 
         $query = ImportLog::orderByDesc('created_at');
         if ($branch) $query->where('branch', $branch);
+        if ($type = $request->input('type')) $query->where(function ($q) use ($type) {
+            $q->where('report_type', $type)->orWhereJsonContains('files_uploaded', $type);
+        });
+        if ($status = $request->input('status')) $query->where('status', $status);
+        if ($from = $request->input('from')) $query->whereDate('report_date', '>=', $from);
+        if ($to = $request->input('to')) $query->whereDate('report_date', '<=', $to);
+        if ($user = trim((string) $request->input('user', ''))) $query->where('uploaded_by', 'like', "%{$user}%");
+        if ($search = trim((string) $request->input('search', ''))) $query->where(function ($q) use ($search) {
+            $q->where('branch', 'like', "%{$search}%")
+                ->orWhere('report_type', 'like', "%{$search}%")
+                ->orWhere('uploaded_by', 'like', "%{$search}%")
+                ->orWhere('notes', 'like', "%{$search}%");
+        });
 
-        $logs = $query->paginate($limit);
+        $logs = $query->paginate($limit)->withQueryString();
 
         return response()->json([
             'success' => true,

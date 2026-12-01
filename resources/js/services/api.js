@@ -95,7 +95,8 @@ export const authApi = {
 };
 
 export const misApi = {
-    admissionRange: (branch, fd) => client.post(`/mis/${branch}/admission-range`, fd),
+    admissionRange: (branch, fd) =>
+        client.post(`/mis/${branch}/admission-range`, fd),
     upload: (branch, fd) =>
         client.post(`/mis/${branch}/upload`, fd, {
             headers: { "Content-Type": "multipart/form-data" },
@@ -125,8 +126,10 @@ export const misApi = {
         client.post(`/mis/${branch}/${date}/email`, { to }),
     dashboard: (date) => client.get(`/mis/dashboard/${date}`),
     printPreview: (branch, date) => `/print/${branch}/${date}`,
-    importLogs: (branch, limit = 20) =>
-        client.get("/mis/import-logs", { params: { branch, limit } }),
+    importLogs: (branch, limit = 20, params = {}) =>
+        client.get("/mis/import-logs", {
+            params: { branch, limit, ...params },
+        }),
     rollbackImport: (id) => client.delete(`/mis/import-logs/${id}`),
 };
 

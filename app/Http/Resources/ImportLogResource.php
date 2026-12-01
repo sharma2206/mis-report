@@ -12,9 +12,13 @@ class ImportLogResource extends JsonResource
         return [
             'id'             => $this->id,
             'branch'         => $this->branch,
+            'report_type'    => $this->report_type,
             'report_date'    => $this->report_date?->toDateString(),
+            'period_from'    => $this->period_from?->toDateString(),
+            'period_to'      => $this->period_to?->toDateString(),
             'uploaded_by'    => $this->uploaded_by,
             'files_uploaded' => $this->files_uploaded ?? [],
+            'file_name'      => is_array($this->notes) ? ($this->notes['file_name'] ?? null) : null,
             'rows_imported'  => (int) $this->rows_imported,
             'rows_skipped'   => (int) $this->rows_skipped,
             'rows_errored'   => (int) $this->rows_errored,

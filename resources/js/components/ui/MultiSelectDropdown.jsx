@@ -88,7 +88,7 @@ export const MultiSelectDropdown = ({
         : selected.length === 1
             ? normalizedOptions.find(o => o.value === selected[0])?.label || selected[0]
             : selected.length === normalizedOptions.length && normalizedOptions.length > 0
-                ? `All ${label}s`
+                ? defaultLabel
                 : `${selected.length} Selected`;
 
     return (

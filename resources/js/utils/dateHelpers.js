@@ -2,45 +2,42 @@ export const today = () => new Date().toISOString().split('T')[0];
 
 export const monthStart = (date) => {
     if (!date) return null;
-    const d = new Date(date + 'T00:00:00');
-    return new Date(d.getFullYear(), d.getMonth(), 1).toISOString().split('T')[0];
+    return `${date.slice(0, 7)}-01`;
 };
 
 export const shiftDate = (date, days) => {
     const d = new Date(date);
-    d.setDate(d.getDate() + days);
+    d.setUTCDate(d.getUTCDate() + days);
     return d.toISOString().split('T')[0];
 };
 
 // Return Monday of the week containing dateStr
 export const weekStart = (dateStr) => {
     const d   = new Date(dateStr);
-    const day = d.getDay();
+    const day = d.getUTCDay();
     const diff = (day === 0 ? -6 : 1 - day);
-    d.setDate(d.getDate() + diff);
+    d.setUTCDate(d.getUTCDate() + diff);
     return d.toISOString().split('T')[0];
 };
 
 // Return Sunday of the week containing dateStr
 export const weekEnd = (dateStr) => {
-    const d = new Date(weekStart(dateStr));
-    d.setDate(d.getDate() + 6);
-    return d.toISOString().split('T')[0];
+    return shiftDate(weekStart(dateStr), 6);
 };
 
 export const monthEnd = (dateStr) => {
     const [y, m] = dateStr.split('-').map(Number);
-    return new Date(y, m, 0).toISOString().split('T')[0];
+    return new Date(Date.UTC(y, m, 0)).toISOString().split('T')[0];
 };
 
 export const lastMonthStart = () => {
     const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth() - 1, 1).toISOString().split('T')[0];
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1)).toISOString().split('T')[0];
 };
 
 export const lastMonthEnd = () => {
     const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), 0).toISOString().split('T')[0];
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0)).toISOString().split('T')[0];
 };
 
 /**
@@ -48,16 +45,13 @@ export const lastMonthEnd = () => {
  * 'from' and 'to' are both YYYY-MM-DD strings.
  */
 export const resolvePresetRange = (preset) => {
-    const now = new Date();
-    const fmt = (d) => d.toISOString().split('T')[0];
-    const todayStr = fmt(now);
+    const todayStr = today();
 
     switch (preset) {
         case 'today':
             return { from: todayStr, to: todayStr, label: 'Today' };
         case 'yesterday': {
-            const d = new Date(now); d.setDate(d.getDate() - 1);
-            const s = fmt(d);
+            const s = shiftDate(todayStr, -1);
             return { from: s, to: s, label: 'Yesterday' };
         }
         case 'week':

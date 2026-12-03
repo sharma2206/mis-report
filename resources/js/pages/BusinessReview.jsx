@@ -5,9 +5,9 @@ import { useSelector } from "react-redux";
 import { AppLayout } from "../components/layout/AppLayout";
 import client, { branchesApi } from "../services/api";
 import { usePermissions } from "../hooks/usePermissions";
-import ReviewFilters, {
-    monthRange,
-} from "../components/business-review/ReviewFilters";
+import ReviewFilters from "../components/business-review/ReviewFilters";
+import { ReportGlobalFilters } from "../components/ui/ReportGlobalFilters";
+import { selectGlobalFrom, selectGlobalTo } from "../store/reportSlice";
 import { ReviewReports } from "../components/business-review/ReviewReports";
 import ReviewWorkflows from "../components/business-review/ReviewWorkflows";
 import { PageHeader } from "../components/ui/PageHeader";
@@ -33,12 +33,9 @@ const base = "/business-review/";
 export default function BusinessReview() {
     const { section = "overview" } = useParams(),
         [params, setParams] = useSearchParams();
-    const now = new Date(),
-        month =
-            now.getFullYear() +
-            "-" +
-            String(now.getMonth() + 1).padStart(2, "0");
-    const filters = { ...monthRange(month), ...Object.fromEntries(params) };
+    const from = useSelector(selectGlobalFrom);
+    const to = useSelector(selectGlobalTo);
+    const filters = { from, to, ...Object.fromEntries(params) };
     const [page, setPage] = useState(1),
         [exporting, setExporting] = useState(""),
         [error, setError] = useState("");
@@ -69,7 +66,7 @@ export default function BusinessReview() {
     const refresh = () =>
         cache.invalidateQueries({ queryKey: ["business-review"] });
     function change(next) {
-        const updated = { ...filters, ...next };
+        const updated = { ...Object.fromEntries(params), ...next };
         Object.keys(updated).forEach((k) => {
             if (!updated[k]) delete updated[k];
         });
@@ -113,7 +110,7 @@ export default function BusinessReview() {
     }
     if (!modules[section]) return <Navigate to="/business-review" replace />;
     return (
-        <AppLayout>
+        <AppLayout topbar={<ReportGlobalFilters showBranch={false} />}>
             <main className="mx-auto max-w-screen-2xl space-y-4 p-4 md:p-6">
                 <PageHeader
                     eyebrow="BRM analytics"
@@ -177,6 +174,11 @@ export default function BusinessReview() {
                         workflow={workflow}
                         onChange={change}
                     />
+                    {(params.has("from") || params.has("to")) && (
+                        <Button type="button" onClick={() => change({ from: "", to: "" })}>
+                            Use global dates
+                        </Button>
+                    )}
                 </FilterToolbar>
                 {error && (
                     <p

@@ -34,7 +34,8 @@ export const DateRangeFilter = ({ className }) => {
     const [open,        setOpen]        = useState(false);
     const [customFrom,  setCustomFrom]  = useState(from);
     const [customTo,    setCustomTo]    = useState(to);
-    const [showCustom,  setShowCustom]  = useState(!preset);
+    const [showCustom,  setShowCustom]  = useState(!preset || preset === 'custom');
+    const validRange = customFrom && customTo && customFrom <= customTo && customTo <= todayStr;
 
     const panelRef  = useRef(null);
     const triggerRef = useRef(null);
@@ -53,7 +54,7 @@ export const DateRangeFilter = ({ className }) => {
 
     // Sync custom inputs when Redux changes externally
     useEffect(() => { setCustomFrom(from); setCustomTo(to); }, [from, to]);
-    useEffect(() => { setShowCustom(!preset); }, [preset]);
+    useEffect(() => { setShowCustom(!preset || preset === 'custom'); }, [preset]);
 
     const handlePreset = (key) => {
         dispatch(setGlobalPreset(key));
@@ -62,7 +63,7 @@ export const DateRangeFilter = ({ className }) => {
     };
 
     const handleApply = () => {
-        if (!customFrom || !customTo) return;
+        if (!validRange) return;
         dispatch(setGlobalRange({ from: customFrom, to: customTo }));
         setOpen(false);
     };
@@ -160,7 +161,7 @@ export const DateRangeFilter = ({ className }) => {
                                 </div>
                                 <button
                                     onClick={handleApply}
-                                    disabled={!customFrom || !customTo}
+                                    disabled={!validRange}
                                     className="w-full py-1.5 rounded-lg bg-blue-600 text-white text-[12px] font-600 hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                     Apply Range

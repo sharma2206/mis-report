@@ -25,7 +25,6 @@ import { AppLayout } from "../components/layout/AppLayout";
 import { selectToken, selectUser } from "../store/authSlice";
 import {
     selectBranch as selBranch,
-    setBranch,
     setDate,
     setLastImportInfo,
 } from "../store/reportSlice";
@@ -349,10 +348,13 @@ export default function ImportCenter() {
     const token = useSelector(selectToken);
     const user = useSelector(selectUser);
     const selectedBranches = useSelector(selBranch);
-    const branch = selectedBranches.length === 1 ? selectedBranches[0] : "";
+
     const dispatch = useDispatch();
     const queryClient = useQueryClient();
     const { branches } = useBranches();
+    const [pageBranch, setPageBranch] = useState('');
+    const selectedBranch = pageBranch || (selectedBranches.length === 1 ? selectedBranches[0] : '');
+    const branch = branches.some(({ key }) => key === selectedBranch) ? selectedBranch : '';
 
     const [mode, setMode] = useState("individual"); // 'individual' | 'batch'
     const [historyOpen, setHistoryOpen] = useState(false);
@@ -392,8 +394,11 @@ export default function ImportCenter() {
     if (!token) return <Navigate to="/login" replace />;
 
     // ── Individual card success callback ──────────────────────────────────────
-    const handleCardSuccess = () => {
+    const refreshImportResults = () => {
         refetchStatus();
+        queryClient.invalidateQueries({ queryKey: ["import-history-summary", branch] });
+        queryClient.invalidateQueries({ queryKey: ["import-logs", branch] });
+        queryClient.invalidateQueries({ queryKey: ["importLogs", branch] });
         // Invalidate dashboard queries
         [
             "mis",
@@ -473,7 +478,6 @@ export default function ImportCenter() {
                     totalSkipped += Number(row.skipped);
                     totalErrors += Number(row.errors);
                 }
-                refetchStatus();
             } else {
                 for (const row of Object.values(data.logs || {})) {
                     totalImported += row.inserted;
@@ -508,22 +512,7 @@ export default function ImportCenter() {
                 }),
             );
 
-            [
-                "mis",
-                "kpi",
-                "dailyTrend",
-                "payerMix",
-                "patientMix",
-                "ipDemo",
-                "surgeryDetail",
-                "opMetrics",
-                "collection",
-                "serviceRevenue",
-                "doctorPerformance",
-                "admissions",
-            ].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
-
-            refetchStatus();
+            refreshImportResults();
             setBatchResult({
                 success: true,
                 imported: totalImported,
@@ -611,7 +600,7 @@ export default function ImportCenter() {
                     {branches.map((b) => (
                         <button
                             key={b.key}
-                            onClick={() => dispatch(setBranch(b.key))}
+                            onClick={() => setPageBranch(b.key)}
                             className={cn(
                                 "px-3 py-1.5 rounded-full text-[12px] font-600 border transition-all cursor-pointer whitespace-nowrap",
                                 branch === b.key
@@ -776,7 +765,7 @@ export default function ImportCenter() {
                                                         statuses[rt.typeKey]
                                                     }
                                                     onSuccess={
-                                                        handleCardSuccess
+                                                        refreshImportResults
                                                     }
                                                     onHistory={(type) => {
                                                         setHistoryType(type);
@@ -809,7 +798,7 @@ export default function ImportCenter() {
                                                         statuses[rt.typeKey]
                                                     }
                                                     onSuccess={
-                                                        handleCardSuccess
+                                                        refreshImportResults
                                                     }
                                                     onHistory={(type) => {
                                                         setHistoryType(type);

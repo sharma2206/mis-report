@@ -12,14 +12,14 @@ import {
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
 import { PageDateBar } from '../components/ui/PageDateBar';
+import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch, selectDate } from '../store/reportSlice';
+import { selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
 import { BRANCHES } from '../constants';
 import { fmtL } from '../utils/formatters';
-import { monthStart } from '../utils/dateHelpers';
 import { cn } from '../utils/cn';
 import { doctorRows } from '../utils/analyticsPayload';
 
@@ -49,10 +49,8 @@ const TABLE_COLS = [
 export default function Doctors() {
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
-    const date   = useSelector(selectDate);
 
-    const [from, setFrom] = useState(() => monthStart(date) || date);
-    const [to,   setTo]   = useState(date);
+    const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
     const [selectedSpecialities, setSelectedSpecialities] = useState([]);
     const [minRevenue, setMinRevenue] = useState('');
@@ -131,7 +129,8 @@ export default function Doctors() {
                 <PageDateBar
                     from={from} to={to}
                     accentColor="violet"
-                    onRange={({ from: f, to: t }) => { setFrom(f); setTo(t); }}
+                    onRange={setPageRange}
+                    onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={refetch}
                     isRefreshing={isFetching}
                 />

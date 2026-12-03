@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import { AppLayout } from "../components/layout/AppLayout";
 import { Section } from "../components/ui/Section";
-import { GlobalFilterBar } from "../components/ui/GlobalFilterBar";
 import { selectToken } from "../store/authSlice";
 import {
     selectBranch,
@@ -162,7 +161,6 @@ export default function PaymentAnalytics() {
                 </div>
             }
         >
-            {/* <GlobalFilterBar /> */}
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
                 {/* KPI Row */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

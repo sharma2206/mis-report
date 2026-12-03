@@ -1,4 +1,5 @@
-import { useState, useRef, useEffect, useMemo } from 'react';
+import { useState, useRef, useEffect } from 'react';
+import { DATE_PRESETS } from '../../constants';
 import { useDispatch, useSelector } from 'react-redux';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
@@ -20,15 +21,6 @@ import { MultiSelectDropdown } from './MultiSelectDropdown';
 import { useBranches } from '../../hooks/useBranches';
 import { analyticsApi } from '../../services/api';
 import { useQuery } from '@tanstack/react-query';
-
-const DATE_PRESETS = [
-    { key: 'today',      label: 'Today'      },
-    { key: 'yesterday',  label: 'Yesterday'  },
-    { key: 'week',       label: 'Last 7 Days'},
-    { key: 'month',      label: 'Last 30 Days'},
-    { key: 'mtd',        label: 'MTD'        },
-    { key: 'ytd',        label: 'YTD'        },
-];
 
 const PATIENT_TYPES  = ['OP', 'IP', 'Emergency', 'Day Care'];
 const GENDERS        = ['Male', 'Female', 'Other'];
@@ -91,7 +83,15 @@ export const GlobalFilterBar = () => {
         dispatch(setDraftFilters({ ...current, [key]: val }));
     };
 
-    const handleApply = () => dispatch(applyDraftFilters());
+    const { from, to } = current.dateRange;
+    const validRange = from && to && from <= to && to <= today();
+    const handleApply = () => {
+        if (!validRange) return;
+        if (!current.branch.length) {
+            dispatch(setDraftFilters({ ...current, branch: branchOptions.map(({ value }) => value) }));
+        }
+        dispatch(applyDraftFilters());
+    };
     const handleClear = () => {
         dispatch(resetAdvancedFilters());
         dispatch(setDraftFilters(null));
@@ -266,10 +266,10 @@ export const GlobalFilterBar = () => {
                     )}
                     <button
                         onClick={handleApply}
-                        disabled={!draftFilters}
+                        disabled={!draftFilters || !validRange}
                         className={cn(
                             "flex items-center gap-1.5 px-4 py-1.5 rounded-lg text-[12px] font-600 transition-all",
-                            draftFilters 
+                            draftFilters && validRange
                                 ? "bg-blue-600 text-white hover:bg-blue-700 shadow-sm" 
                                 : "bg-slate-100 text-slate-400 cursor-not-allowed"
                         )}

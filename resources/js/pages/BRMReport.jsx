@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useSelector, useDispatch } from "react-redux";
+import { useSelector } from "react-redux";
 import { Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { createColumnHelper } from "@tanstack/react-table";
@@ -18,14 +18,8 @@ import {
 import { AppLayout } from "../components/layout/AppLayout";
 import { Section } from "../components/ui/Section";
 import { PageDateBar } from "../components/ui/PageDateBar";
+import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from "../store/authSlice";
-import {
-    selectBranch,
-    selectDate,
-    setBranch,
-    selectGlobalFrom,
-    selectGlobalTo,
-} from "../store/reportSlice";
 import { analyticsApi, misApi } from "../services/api";
 import { TableSkeleton, ChartSkeleton } from "../components/ui/Skeleton";
 import { EmptyState } from "../components/ui/EmptyState";
@@ -33,7 +27,7 @@ import { BRANCHES } from "../constants";
 import { fmtL } from "../utils/formatters";
 import { cn } from "../utils/cn";
 import { triggerDownload } from "../utils/download";
-import { useBranches } from "../hooks/useBranches";
+import { usePageBranch } from "../hooks/usePageBranch";
 import { arrayPayload, doctorRows } from "../utils/analyticsPayload";
 import { KpiCard } from "../components/ui/KpiCard";
 
@@ -114,21 +108,12 @@ const TOOLTIP_STYLE = {
 };
 
 export default function BRMReport() {
-    const dispatch = useDispatch();
     const token = useSelector(selectToken);
-    const branchRaw = useSelector(selectBranch);
-    const branch = Array.isArray(branchRaw)
-        ? branchRaw[0] || "chromepet"
-        : branchRaw || "chromepet";
-    const date = useSelector(selectDate);
-    const gFrom = useSelector(selectGlobalFrom);
-    const gTo = useSelector(selectGlobalTo);
-    const { branches } = useBranches();
+    const { branch, branches, setBranch: setPageBranch } = usePageBranch();
 
     const [exporting, setExp] = useState(false);
     const [dlError, setDlErr] = useState(null);
-    const [from, setFrom] = useState(gFrom);
-    const [to, setTo] = useState(gTo);
+    const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
     const params = { branch, from, to };
 
@@ -203,7 +188,7 @@ export default function BRMReport() {
                             {branches.map((b) => (
                                 <button
                                     key={b.key}
-                                    onClick={() => dispatch(setBranch(b.key))}
+                                    onClick={() => setPageBranch(b.key)}
                                     className={cn(
                                         "px-3 py-1.5 rounded-lg text-[12px] font-600 border transition-all cursor-pointer",
                                         branch === b.key
@@ -247,10 +232,8 @@ export default function BRMReport() {
                     from={from}
                     to={to}
                     accentColor="emerald"
-                    onRange={({ from: f, to: t }) => {
-                        setFrom(f);
-                        setTo(t);
-                    }}
+                    onRange={setPageRange}
+                    onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={() => {}}
                     isRefreshing={false}
                 />

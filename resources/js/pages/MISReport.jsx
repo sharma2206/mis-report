@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef } from "react";
-import { useDispatch, useSelector } from "react-redux";
+import { useSelector } from "react-redux";
 import { useQuery } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
 import EChart from "../components/ui/EChart";
@@ -33,10 +33,7 @@ import { Navigate } from "react-router-dom";
 import { AppLayout } from "../components/layout/AppLayout";
 import { selectToken } from "../store/authSlice";
 import {
-    selectBranch as selBranch,
-    selectDate as selDate,
-    setBranch,
-    setDate,
+    selectGlobalTo,
 } from "../store/reportSlice";
 import { misApi, analyticsApi } from "../services/api";
 import { fmtL, fmtRupee, fmtPct, toLakhs, cfClass } from "../utils/formatters";
@@ -47,6 +44,7 @@ import {
     formatDisplayDate,
 } from "../utils/dateHelpers";
 import { BRANCHES, CHART_PALETTE, DATE_PRESETS } from "../constants";
+import { usePageBranch } from "../hooks/usePageBranch";
 import { useBranches } from "../hooks/useBranches";
 import { cn } from "../utils/cn";
 import {
@@ -1116,16 +1114,12 @@ const FilterBar = ({
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function MISReport() {
     const token = useSelector(selectToken);
-    const branchRaw = useSelector(selBranch);
-    const branch = Array.isArray(branchRaw)
-        ? branchRaw[0] || "chromepet"
-        : branchRaw || "chromepet";
-    const date = useSelector(selDate);
-    const dispatch = useDispatch();
+    const { branch, setBranch } = usePageBranch();
+    const globalDate = useSelector(selectGlobalTo);
+    const [pageDate, setDate] = useState('');
+    const date = pageDate || globalDate;
 
     const [enabled, setEnabled] = useState(false);
-
-    if (!token) return <Navigate to="/login" replace />;
 
     const from = monthStart(date);
 
@@ -1133,7 +1127,7 @@ export default function MISReport() {
     const misQ = useQuery({
         queryKey: ["mis-page", branch, date],
         queryFn: () => misApi.show(branch, date).then((r) => r.data),
-        enabled,
+        enabled: enabled && !!branch,
         retry: 1,
         staleTime: 1000 * 60 * 10,
     });
@@ -1154,7 +1148,9 @@ export default function MISReport() {
         misQ.refetch();
     }, [misQ]);
 
-    const mis = misQ.data?.success ? misQ.data.data : null;
+    if (!token) return <Navigate to="/login" replace />;
+
+    const mis = enabled && misQ.data?.success ? misQ.data.data : null;
     const isLoading = misQ.isLoading || misQ.isFetching;
     const isError = misQ.isError;
     const trend = trendQ.data?.success ? trendQ.data.data : [];
@@ -1181,11 +1177,10 @@ export default function MISReport() {
                     branch={branch}
                     date={date}
                     onBranch={(b) => {
-                        dispatch(setBranch(b));
-                        if (enabled) misQ.refetch();
+                        setBranch(b);
                     }}
                     onDate={(d) => {
-                        dispatch(setDate(d));
+                        setDate(d);
                         if (enabled) setEnabled(false);
                     }}
                     onGenerate={handleGenerate}

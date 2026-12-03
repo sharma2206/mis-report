@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import {
@@ -11,10 +11,26 @@ import {
     selectAdvancedFilterParams
 } from '../store/reportSlice';
 
+const advancedActions = {
+    departments: setGfDepartments,
+    doctors: setGfDoctors,
+    patient_types: setGfPatientTypes,
+    genders: setGfGenders,
+    age_groups: setGfAgeGroups,
+    payment_types: setGfPaymentTypes,
+    specialties: setGfSpecialties,
+    wards: setGfWards,
+    corporate: setGfCorporate,
+    insurance: setGfInsurance,
+    payers: setGfPayers,
+    service_categories: setGfServiceCategories,
+    referral_source: setGfReferralSource,
+};
+
 export function useUrlFilters() {
     const [searchParams, setSearchParams] = useSearchParams();
     const dispatch = useDispatch();
-    const isInitialized = useRef(false);
+    const [initialized, setInitialized] = useState(false);
 
     const branch = useSelector(selectBranch);
     const from = useSelector(selectGlobalFrom);
@@ -23,8 +39,7 @@ export function useUrlFilters() {
 
     // 1. On Mount: Read URL and update Redux
     useEffect(() => {
-        if (isInitialized.current) return;
-        isInitialized.current = true;
+        if (initialized) return;
 
         const pBranch = searchParams.get('branch');
         if (pBranch) {
@@ -33,38 +48,26 @@ export function useUrlFilters() {
 
         const pFrom = searchParams.get('from');
         const pTo = searchParams.get('to');
-        if (pFrom && pTo) {
+        if (/^\d{4}-\d{2}-\d{2}$/.test(pFrom ?? '') && /^\d{4}-\d{2}-\d{2}$/.test(pTo ?? '') && pFrom <= pTo && (pFrom !== from || pTo !== to)) {
             dispatch(setGlobalRange({ from: pFrom, to: pTo }));
         }
 
-        const getArr = (k) => {
-            const v = searchParams.get(k);
-            return v ? v.split(',') : [];
-        };
-
-        dispatch(setGfDepartments(getArr('departments')));
-        dispatch(setGfDoctors(getArr('doctors')));
-        dispatch(setGfPatientTypes(getArr('patient_types')));
-        dispatch(setGfGenders(getArr('genders')));
-        dispatch(setGfAgeGroups(getArr('age_groups')));
-        dispatch(setGfPaymentTypes(getArr('payment_types')));
-        dispatch(setGfSpecialties(getArr('specialties')));
-        dispatch(setGfWards(getArr('wards')));
-        
-        // Ensure these exist in slice
-        dispatch(setGfCorporate(getArr('corporate')));
-        dispatch(setGfInsurance(getArr('insurance')));
-        dispatch(setGfPayers(getArr('payers')));
-        dispatch(setGfServiceCategories(getArr('service_categories')));
-        dispatch(setGfReferralSource(getArr('referral_source')));
-
-    }, [dispatch, searchParams]);
+        for (const [key, action] of Object.entries(advancedActions)) {
+            if (searchParams.has(key)) {
+                dispatch(action(searchParams.getAll(key).flatMap(value => value.split(',')).filter(Boolean)));
+            }
+        }
+        setInitialized(true);
+    }, [dispatch, from, initialized, searchParams, to]);
 
     // 2. On State Change: Update URL
     useEffect(() => {
-        if (!isInitialized.current) return;
+        if (!initialized) return;
 
-        const newParams = new URLSearchParams();
+        const newParams = new URLSearchParams(searchParams);
+        for (const key of ['branch', 'from', 'to', ...Object.keys(advancedActions)]) {
+            newParams.delete(key);
+        }
         
         if (branch && branch.length > 0) {
             newParams.set('branch', Array.isArray(branch) ? branch.join(',') : branch);
@@ -87,5 +90,5 @@ export function useUrlFilters() {
         if (newParams.toString() !== searchParams.toString()) {
             setSearchParams(newParams, { replace: true });
         }
-    }, [branch, from, to, advParams, searchParams, setSearchParams]);
+    }, [branch, from, to, advParams, initialized, searchParams, setSearchParams]);
 }

@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
 import { Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -12,15 +12,15 @@ import {
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
 import { PageDateBar } from '../components/ui/PageDateBar';
+import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch, setBranch, selectGlobalFrom, selectGlobalTo } from '../store/reportSlice';
+import { selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
 import { BRANCHES } from '../constants';
 import { fmtL, fmtRupee } from '../utils/formatters';
 import { cn } from '../utils/cn';
-import { useBranches } from '../hooks/useBranches';
 
 const PALETTE = ['#1d4ed8', '#7c3aed', '#dc2626', '#059669', '#d97706', '#0891b2', '#9333ea', '#ea580c'];
 
@@ -94,16 +94,10 @@ const KPICard = ({ label, value, sub, icon: Icon, color = 'blue' }) => {
 
 
 export default function Financial() {
-    const dispatch = useDispatch();
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
-    const gFrom  = useSelector(selectGlobalFrom);
-    const gTo    = useSelector(selectGlobalTo);
-    const { branches } = useBranches();
 
-    // Local date state — initialised from global, overridable per-page
-    const [from, setFrom] = useState(gFrom);
-    const [to,   setTo]   = useState(gTo);
+    const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
     const params = { branch, from, to };
 
@@ -153,23 +147,7 @@ export default function Financial() {
                     <p className="text-[11px] text-slate-400">{from} – {to}</p>
                 </div>
 
-                {/* Inline branch selector */}
-                {branches.length > 1 && (
-                    <div className="flex gap-1">
-                        {branches.map(b => (
-                            <button key={b.key} onClick={() => dispatch(setBranch(b.key))}
-                                className={cn(
-                                    'px-3 py-1.5 rounded-lg text-[12px] font-600 border transition-all cursor-pointer',
-                                    branch === b.key
-                                        ? 'bg-emerald-600 border-emerald-600 text-white'
-                                        : 'bg-white border-slate-200 text-slate-600 hover:border-emerald-300 hover:text-emerald-700',
-                                )}>
-                                {b.label}
-                            </button>
-                        ))}
-                    </div>
-                )}
-                {branches.length === 1 && (
+                {branch.length === 1 && (
                     <span className="px-3 py-1.5 rounded-lg text-[12px] font-600 bg-emerald-50 text-emerald-700 border border-emerald-200">
                         {branchLabel}
                     </span>
@@ -182,7 +160,8 @@ export default function Financial() {
                 <PageDateBar
                     from={from} to={to}
                     accentColor="emerald"
-                    onRange={({ from: f, to: t }) => { setFrom(f); setTo(t); }}
+                    onRange={setPageRange}
+                    onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={() => { rColl(); rPayer(); rSvc(); }}
                     isRefreshing={fColl || fPayer || fSvc}
                 />

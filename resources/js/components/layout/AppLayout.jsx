@@ -11,12 +11,12 @@ import {
 import { Sidebar } from "./Sidebar";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { useUrlFilters } from "../../hooks/useUrlFilters";
+import { ReportGlobalFilters } from "../ui/ReportGlobalFilters";
 
 const DATE_FILTER_ROUTES = new Set([
     "/brm",
     "/financial",
     "/operational",
-    "/mis",
     "/surgery",
     "/pharmacy",
     "/doctors",
@@ -25,6 +25,11 @@ const DATE_FILTER_ROUTES = new Set([
     "/patient-analytics",
     "/payment-analytics",
 ]);
+
+function ReportFilterSync() {
+    useUrlFilters();
+    return null;
+}
 
 import { masters } from "../../pages/masters/catalog";
 
@@ -105,7 +110,8 @@ export const AppLayout = ({ children, topbar, onPrint }) => {
     const showBreadcrumb =
         pathname !== "/dashboard" && BREADCRUMB_MAP[pathname];
 
-    useUrlFilters();
+    const showGlobalFilters = DATE_FILTER_ROUTES.has(pathname);
+    const syncFilters = showGlobalFilters || pathname === "/dashboard";
 
     if (darkMode) {
         document.documentElement.setAttribute("data-theme", "dark");
@@ -177,6 +183,10 @@ export const AppLayout = ({ children, topbar, onPrint }) => {
                 )}
 
                 {topbar}
+                {syncFilters && <ReportFilterSync key={pathname} />}
+                {showGlobalFilters && (
+                    <ReportGlobalFilters showBranch={!["/brm", "/operational"].includes(pathname)} />
+                )}
 
                 {showBreadcrumb && (
                     <div

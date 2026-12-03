@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -10,8 +10,9 @@ import { Pill, TrendingUp, ShoppingCart, Users, RefreshCw } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
 import { PageDateBar } from '../components/ui/PageDateBar';
+import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch, selectDate, selectGlobalFrom, selectGlobalTo } from '../store/reportSlice';
+import { selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -42,13 +43,8 @@ const PAYER_PHARMACY_TYPES = ['pharmacy', 'medicine', 'drug', 'pharmacy sale'];
 export default function Pharmacy() {
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
-    const date   = useSelector(selectDate);
-    const gFrom  = useSelector(selectGlobalFrom);
-    const gTo    = useSelector(selectGlobalTo);
 
-    // Local date state — independent from global bar
-    const [from, setFrom] = useState(gFrom);
-    const [to,   setTo]   = useState(gTo);
+    const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
     const enabled = !!(branch && from && to);
 
@@ -124,7 +120,8 @@ export default function Pharmacy() {
                 <PageDateBar
                     from={from} to={to}
                     accentColor="green"
-                    onRange={({ from: f, to: t }) => { setFrom(f); setTo(t); }}
+                    onRange={setPageRange}
+                    onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={refetch}
                     isRefreshing={isFetching}
                 />

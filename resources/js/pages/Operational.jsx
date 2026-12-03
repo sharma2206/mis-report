@@ -14,8 +14,9 @@ import {
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
 import { PageDateBar } from '../components/ui/PageDateBar';
+import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch, selectDate, selectGlobalFrom, selectGlobalTo } from '../store/reportSlice';
+import { usePageBranch } from '../hooks/usePageBranch';
 import { operationalApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -947,18 +948,15 @@ function AnalyticsPanel({ analyticsData, load }) {
 
 export default function Operational() {
     const token  = useSelector(selectToken);
-    const branch = useSelector(selectBranch);
-    const date   = useSelector(selectDate);
+    const { branch, branches, setBranch } = usePageBranch();
 
     const [activeTab, setActiveTab] = useState('overview');
-    const gFrom = useSelector(selectGlobalFrom);
-    const gTo   = useSelector(selectGlobalTo);
 
-    const [from, setFrom] = useState(gFrom);
-    const [to,   setTo]   = useState(gTo);
+    const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
     if (!token) return <Navigate to="/login" replace />;
 
+    const date = to;
     const dateParams = useMemo(() => ({ branch, date, from, to }), [branch, date, from, to]);
     const kpiParams  = useMemo(() => ({ branch, date }),           [branch, date]);
 
@@ -1054,10 +1052,17 @@ export default function Operational() {
             </div>
         }>
             <main className="flex-1 overflow-y-auto flex flex-col min-h-0">
+                <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
+                    Page branch
+                    <select value={branch} onChange={(event) => setBranch(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
+                        {branches.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+                    </select>
+                </label>
                 <PageDateBar
                     from={from} to={to}
                     accentColor="emerald"
-                    onRange={({ from: f, to: t }) => { setFrom(f); setTo(t); }}
+                    onRange={setPageRange}
+                    onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={() => { }}
                     isRefreshing={false}
                 />

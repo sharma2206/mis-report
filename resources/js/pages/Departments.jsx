@@ -1,4 +1,4 @@
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -10,14 +10,14 @@ import { Building2, TrendingUp, Users, Activity, Calendar, RefreshCw } from 'luc
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
 import { PageDateBar } from '../components/ui/PageDateBar';
+import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch, selectDate } from '../store/reportSlice';
+import { selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
 import { BRANCHES, CHART_PALETTE } from '../constants';
 import { fmtL } from '../utils/formatters';
-import { monthStart, today } from '../utils/dateHelpers';
 import { cn } from '../utils/cn';
 
 
@@ -77,11 +77,8 @@ const TABLE_COLS = [
 export default function Departments() {
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
-    const date   = useSelector(selectDate);
-    const todayStr = today();
 
-    const [from,   setFrom]   = useState(() => monthStart(date) || date);
-    const [to,     setTo]     = useState(date);
+    const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
     const enabled = !!(branch && from && to);
 
@@ -149,7 +146,8 @@ export default function Departments() {
                 <PageDateBar
                     from={from} to={to}
                     accentColor="teal"
-                    onRange={({ from: f, to: t }) => { setFrom(f); setTo(t); }}
+                    onRange={setPageRange}
+                    onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={() => { deptQ.refetch(); admQ.refetch(); }}
                     isRefreshing={deptQ.isFetching || admQ.isFetching}
                 />

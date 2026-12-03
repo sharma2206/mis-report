@@ -23,10 +23,9 @@ import {
 import { AppLayout } from "../components/layout/AppLayout";
 import { selectToken } from "../store/authSlice";
 import { Navigate } from "react-router-dom";
-import {
-    selectBranch as selBranch,
-    selectDate as selDate,
-} from "../store/reportSlice";
+import { selectGlobalTo } from "../store/reportSlice";
+import { usePageBranch } from "../hooks/usePageBranch";
+import { triggerDownload } from "../utils/download";
 import { misApi } from "../services/api";
 import { PageHeader } from "../components/ui/PageHeader";
 import { FilterToolbar } from "../components/ui/FilterToolbar";
@@ -319,8 +318,8 @@ const ReportCard = ({ report, colorKey, onNavigate, onExport }) => {
 
 export default function ReportCenter() {
     const token = useSelector(selectToken);
-    const branch = useSelector(selBranch);
-    const date = useSelector(selDate);
+    const { branch, branches, setBranch } = usePageBranch();
+    const date = useSelector(selectGlobalTo);
     const navigate = useNavigate();
     const [activeFilter, setActiveFilter] = useState("All");
     const [search, setSearch] = useState("");
@@ -343,9 +342,8 @@ export default function ReportCenter() {
     })).filter((g) => g.reports.length > 0);
 
     const handleExport = (report) => {
-        if (report.id === "daily-mis") {
-            const url = misApi.exportExcel(branch, date);
-            window.open(url, "_blank");
+        if (report.id === "daily-mis" && branch) {
+            triggerDownload(() => misApi.exportExcel(branch, date), `MIS-${branch}-${date}.xlsx`);
         }
     };
 
@@ -359,13 +357,19 @@ export default function ReportCenter() {
             topbar={
                 <PageHeader
                     title="Report Center"
-                    description={`${totalReports} reports available · Branch: ${branch}`}
+                    description={`${totalReports} reports available`}
                 />
             }
         >
             <main className=" overflow-y-auto flex-1 p-5">
                 {/* Filter Toolbar */}
                 <FilterToolbar>
+                    <label className="grid gap-1 text-xs">
+                        Export branch
+                        <select value={branch} onChange={(event) => setBranch(event.target.value)} className="design-input">
+                            {branches.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+                        </select>
+                    </label>
                     <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
                         <Search
                             className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-muted)]"

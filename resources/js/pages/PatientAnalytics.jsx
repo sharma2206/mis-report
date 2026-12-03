@@ -1,7 +1,6 @@
 /**
  * PatientAnalytics — Demographics, repeat vs new, retention, age/gender breakdown.
  */
-import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -13,10 +12,10 @@ import {
 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
-import { GlobalFilterBar } from '../components/ui/GlobalFilterBar';
 import { PageDateBar } from '../components/ui/PageDateBar';
+import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch, selectGlobalFrom, selectGlobalTo } from '../store/reportSlice';
+import { selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { ChartSkeleton, TableSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -59,12 +58,8 @@ const TOOLTIP = { backgroundColor: '#fff', borderColor: '#e2e8f0', borderWidth: 
 export default function PatientAnalytics() {
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
-    const gFrom  = useSelector(selectGlobalFrom);
-    const gTo    = useSelector(selectGlobalTo);
 
-    // Local date state — independent from global bar
-    const [from, setFrom] = useState(gFrom);
-    const [to,   setTo]   = useState(gTo);
+    const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
     if (!token) return <Navigate to="/login" replace />;
 
@@ -111,14 +106,14 @@ export default function PatientAnalytics() {
                 </div>
             </div>
         }>
-            {/* <GlobalFilterBar /> */}
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
 
                 {/* Date range filter */}
                 <PageDateBar
                     from={from} to={to}
                     accentColor="blue"
-                    onRange={({ from: f, to: t }) => { setFrom(f); setTo(t); }}
+                    onRange={setPageRange}
+                    onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={() => { rIp(); rOp(); rAdm(); }}
                 />
 

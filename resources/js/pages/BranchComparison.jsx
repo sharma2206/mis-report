@@ -16,10 +16,9 @@ import {
 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
-import { GlobalFilterBar } from '../components/ui/GlobalFilterBar';
 import { selectToken } from '../store/authSlice';
-import { selectGlobalFrom, selectGlobalTo } from '../store/reportSlice';
-import { analyticsApi, misApi } from '../services/api';
+import { selectBranch, selectGlobalFrom, selectGlobalTo } from '../store/reportSlice';
+import { analyticsApi } from '../services/api';
 import { ChartSkeleton } from '../components/ui/Skeleton';
 import { fmtL } from '../utils/formatters';
 import { cn } from '../utils/cn';
@@ -134,30 +133,24 @@ const BranchKPICard = ({ metric, branches, data, format, color, icon: Icon, rank
 // ── Main page ─────────────────────────────────────────────────────────────────
 export default function BranchComparison() {
     const token    = useSelector(selectToken);
-    const from     = useSelector(selectGlobalFrom);
+    const selected = useSelector(selectBranch);
+    const from = useSelector(selectGlobalFrom);
     const to       = useSelector(selectGlobalTo);
     const { branches } = useBranches();
-    const branchKeys   = branches.map(b => b.key);
+    const branchKeys = branches.map(b => b.key).filter(key =>
+        !selected.length || selected.includes('all') || selected.includes(key),
+    );
 
     // Fetch analytics for each branch in parallel
     const queries = useQueries({
         queries: branchKeys.map(b => ({
             queryKey:  ['branch-compare', b, from, to],
-            queryFn:   () => analyticsApi.kpi(b, to).then(r => ({ branch: b, data: r.data?.data ?? {} })),
+            queryFn:   () => analyticsApi.kpi(b, to, { from, to }).then(r => ({ branch: b, data: r.data?.data ?? {} })),
             enabled:   !!(b && from && to),
         })),
     });
 
-    // Fetch MIS for each branch
-    const misQueries = useQueries({
-        queries: branchKeys.map(b => ({
-            queryKey:  ['branch-mis', b, to],
-            queryFn:   () => misApi.show(b, to).then(r => ({ branch: b, data: r.data?.data ?? {} })),
-            enabled:   !!(b && to),
-        })),
-    });
-
-    const isLoading = queries.some(q => q.isLoading) || misQueries.some(q => q.isLoading);
+    const isLoading = queries.some(q => q.isLoading);
 
     if (!token) return <Navigate to="/login" replace />;
 
@@ -170,26 +163,14 @@ export default function BranchComparison() {
         return result;
     }, [queries]);
 
-    const misByBranch = useMemo(() => {
-        const result = {};
-        misQueries.forEach(q => {
-            if (q.data?.branch) result[q.data.branch] = q.data.data;
-        });
-        return result;
-    }, [misQueries]);
-
     // Compute per-metric totals
     const getMetricData = (metric) => {
         const out = {};
         branchKeys.forEach(b => {
             const kpi = kpiByBranch[b] || {};
-            const mis = misByBranch[b] || {};
-            const ftdRev = mis?.sales?.ftd || {};
-            const totalFtd = (Number(ftdRev.op) || 0) + (Number(ftdRev.ip) || 0) +
-                              (Number(ftdRev.er) || 0) + (Number(ftdRev.ph) || 0);
 
             switch (metric) {
-                case 'revenue':    out[b] = { current: totalFtd }; break;
+                case 'revenue':    out[b] = { current: kpi.total_revenue ?? 0 }; break;
                 case 'collection': out[b] = { current: kpi.net_collection ?? 0 }; break;
                 case 'op':         out[b] = { current: kpi.op_count ?? 0 }; break;
                 case 'ip':         out[b] = { current: kpi.ip_count ?? 0 }; break;
@@ -289,7 +270,6 @@ export default function BranchComparison() {
                 )}
             </div>
         }>
-            {/* <GlobalFilterBar /> */}
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
 
                 {/* Revenue comparison bar chart */}

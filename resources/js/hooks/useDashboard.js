@@ -24,7 +24,7 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
                 retry: 1,
             },
             {
-                queryKey: ['kpi', branch, date, filters],
+                queryKey: ['kpi', branch, rangeFrom, date, filters],
                 queryFn:  () => analyticsApi.kpi(branch, date, { from: rangeFrom, to: date, ...filters }).then(r => r.data),
                 enabled:  base,
                 staleTime: STALE,

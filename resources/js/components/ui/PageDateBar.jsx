@@ -8,12 +8,8 @@
  *   onRange      {fn}       Called with ({ from, to }) when the range changes
  *   accentColor  {string}   Tailwind color key: 'blue' | 'violet' | 'emerald' | 'green' | 'teal' (default 'blue')
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Calendar, RefreshCw, ChevronDown } from 'lucide-react';
-import { useDispatch, useSelector } from 'react-redux';
-import { selectBranch, setBranch } from '../../store/reportSlice';
-import { useBranches } from '../../hooks/useBranches';
-import { MultiSelectDropdown } from './MultiSelectDropdown';
 import { cn } from '../../utils/cn';
 import { resolvePresetRange, today } from '../../utils/dateHelpers';
 import { DATE_PRESETS } from '../../constants';
@@ -26,55 +22,39 @@ const ACCENT = {
     teal:    { chip: 'bg-teal-600   border-teal-600   text-white', ghost: 'border-slate-200 text-slate-500 hover:border-teal-300   hover:text-teal-700'   },
 };
 
-export function PageDateBar({ from, to, onRange, accentColor = 'blue', onRefresh, isRefreshing = false }) {
-    const dispatch = useDispatch();
-    const branch = useSelector(selectBranch);
-    const { branches } = useBranches();
-    const branchOptions = branches.map(b => ({ label: b.label, value: b.key }));
-
-    const [activePreset, setActivePreset] = useState(() => {
-        // Try to detect current preset by matching dates
-        for (const p of DATE_PRESETS) {
-            const r = resolvePresetRange(p.key);
-            if (r.from === from && r.to === to) return p.key;
-        }
-        return '';
-    });
+export function PageDateBar({ from, to, onRange, onResetRange, accentColor = 'blue', onRefresh, isRefreshing = false }) {
+    const activePreset = DATE_PRESETS.find(({ key }) => {
+        const range = resolvePresetRange(key);
+        return range.from === from && range.to === to;
+    })?.key;
     const [showCustom, setShowCustom] = useState(false);
     const [localFrom, setLocalFrom] = useState(from);
     const [localTo,   setLocalTo]   = useState(to);
 
     const todayStr = today();
+    const validCustomRange = localFrom && localTo && localFrom <= localTo && localTo <= todayStr;
+
+    useEffect(() => {
+        setLocalFrom(from);
+        setLocalTo(to);
+    }, [from, to]);
     const colors   = ACCENT[accentColor] ?? ACCENT.blue;
 
     const applyPreset = (key) => {
         const r = resolvePresetRange(key);
-        setActivePreset(key);
         setLocalFrom(r.from);
         setLocalTo(r.to);
         onRange({ from: r.from, to: r.to });
     };
 
     const applyCustom = () => {
-        if (!localFrom || !localTo) return;
-        setActivePreset('');
+        if (!validCustomRange) return;
         onRange({ from: localFrom, to: localTo });
     };
 
     return (
         <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-3 shadow-sm">
-            {/* Branch Filter */}
-            <MultiSelectDropdown
-                options={branchOptions}
-                selected={branch}
-                onChange={v => dispatch(setBranch(v))}
-                defaultLabel="All Branches"
-                className="w-48"
-            />
-            
-            <div className="w-px h-6 bg-slate-200 mx-1"></div>
-
-            {/* Calendar icon */}
+            <span className="text-xs font-semibold text-slate-600">Page date range</span>
             <Calendar className="w-4 h-4 text-slate-400 flex-shrink-0" />
 
             {/* Preset chips */}
@@ -121,10 +101,10 @@ export function PageDateBar({ from, to, onRange, accentColor = 'blue', onRefresh
                     </div>
                     <button
                         onClick={applyCustom}
-                        disabled={!localFrom || !localTo}
+                        disabled={!validCustomRange}
                         className={cn(
                             'self-end px-3 py-1 rounded-lg text-[11px] font-600 transition-all cursor-pointer',
-                            (!localFrom || !localTo) ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-slate-800 text-white hover:bg-slate-700'
+                            (!validCustomRange) ? 'bg-slate-100 text-slate-400 cursor-not-allowed' : 'bg-slate-800 text-white hover:bg-slate-700'
                         )}
                     >
                         Apply
@@ -137,6 +117,11 @@ export function PageDateBar({ from, to, onRange, accentColor = 'blue', onRefresh
                 <span className="text-[11px] text-slate-500 font-500 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-full">
                     {from === to ? from : `${from} – ${to}`}
                 </span>
+                {onResetRange && (
+                    <button type="button" onClick={onResetRange} className="text-xs font-semibold text-blue-700 hover:underline">
+                        Use global dates
+                    </button>
+                )}
                 {onRefresh && (
                     <button
                         onClick={onRefresh}

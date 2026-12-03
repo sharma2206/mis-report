@@ -15,11 +15,11 @@ import { Section } from '../components/ui/Section';
 import { EmptyState } from '../components/ui/EmptyState';
 import { TableSkeleton } from '../components/ui/Skeleton';
 import { PageDateBar } from '../components/ui/PageDateBar';
+import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch, selectDate } from '../store/reportSlice';
+import { selectBranch } from '../store/reportSlice';
 import { surgeryAnalyticsApi } from '../services/api';
 import { CHART_PALETTE } from '../constants';
-import { monthStart, today } from '../utils/dateHelpers';
 import { cn } from '../utils/cn';
 
 const col = createColumnHelper();
@@ -142,11 +142,8 @@ function OtHeatmap({ data }) {
 export default function SurgeryDashboard() {
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
-    const date   = useSelector(selectDate);
-    const todayStr = today();
 
-    const [from,   setFrom]   = useState(() => monthStart(date) || date);
-    const [to,     setTo]     = useState(date);
+    const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
     const [activeTab, setActiveTab] = useState('overview');
 
@@ -217,7 +214,8 @@ export default function SurgeryDashboard() {
                 <PageDateBar
                     from={from} to={to}
                     accentColor="red"
-                    onRange={({ from: f, to: t }) => { setFrom(f); setTo(t); }}
+                    onRange={setPageRange}
+                    onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={refetchAll}
                     isRefreshing={isLoading}
                 />

@@ -98,8 +98,48 @@ class AdmissionRangeImport
                 throw ValidationException::withMessages(['file' => ['Ambiguous admission report headers. Use the original IP or ER export.']]);
             }
             $type = $ip ? 'ip' : 'er';
-            $prefix = $ip ? 'PH/IP/' : 'PH/ER/';
+            $selectedBranch = Branch::tryFrom($branch);
+            if ($selectedBranch === null) {
+                throw ValidationException::withMessages(['file' => ['Select a supported branch for admission imports.']]);
+            }
+            $branchLabel = $selectedBranch->label();
+            $reportLabel = strtoupper($type);
+            $prefix = strtoupper(trim((string) config("imports.admission_prefixes.{$branch}.{$type}")));
+            if ($prefix === '') {
+                throw ValidationException::withMessages([
+                    'file' => ["Multi-day {$reportLabel} imports for {$branchLabel} require a configured admission number prefix. Ask your administrator to set the approved HIMS prefix."],
+                ]);
+            }
+
+            // Oragadam's prefix begins with Chromepet's. A more specific match takes precedence.
+            $otherPrefixes = [];
+            foreach (config('imports.admission_prefixes') as $key => $prefixes) {
+                if ($key === $branch) {
+                    continue;
+                }
+                foreach ($prefixes as $otherPrefix) {
+                    $otherPrefix = strtoupper(trim((string) $otherPrefix));
+                    if (strlen($otherPrefix) >= strlen($prefix) && str_starts_with($otherPrefix, $prefix)) {
+                        $otherPrefixes[] = $otherPrefix;
+                    }
+                }
+            }
+            $matchesBranch = static function (string $admission) use ($prefix, $otherPrefixes): bool {
+                if (! str_starts_with($admission, $prefix)) {
+                    return false;
+                }
+                foreach ($otherPrefixes as $otherPrefix) {
+                    if (str_starts_with($admission, $otherPrefix)) {
+                        return false;
+                    }
+                }
+
+                return true;
+            };
+
             $groups = $errors = $seen = [];
+            $prefixMismatches = 0;
+            $firstMismatch = null;
             $number = 1;
             while (($row = fgetcsv($stream, 0, ',', '"', '')) !== false) {
                 $number++;
@@ -117,10 +157,15 @@ class AdmissionRangeImport
                     }
                 }
                 $day = $parsed?->format('Y-m-d');
+                if (count($row) === count($headers) && $admission !== '' && ! $matchesBranch($admission)) {
+                    $prefixMismatches++;
+                    $firstMismatch ??= $number;
+
+                    continue;
+                }
                 $error = match (true) {
                     count($row) !== count($headers) => 'Column count differs from the header.',
                     $admission === '' => 'Admission number is missing.',
-                    !str_starts_with($admission, $prefix) || $branch !== Branch::CHROMEPET->value => 'Admission number does not map to the selected branch and report type.',
                     !$day || $day > now()->toDateString() => 'Invalid admission date.',
                     isset($seen[$admission]) => 'Duplicate admission number in this file.',
                     default => null,
@@ -133,6 +178,9 @@ class AdmissionRangeImport
                 }
                 $seen[$admission] = true;
                 $groups[$day][$admission] = $row;
+            }
+            if ($prefixMismatches > 0) {
+                array_unshift($errors, "{$prefixMismatches} CSV record(s), starting at record {$firstMismatch}, do not match the admission number mapping for {$branchLabel} {$reportLabel} ({$prefix}). Check the selected branch and report type.");
             }
             ksort($groups);
 

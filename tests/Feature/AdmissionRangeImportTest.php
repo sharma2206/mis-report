@@ -11,6 +11,41 @@ class AdmissionRangeImportTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_surgery_range_replaces_only_confirmed_dates_and_preserves_multiple_procedures(): void
+    {
+        $admin = User::factory()->admin()->create();
+        foreach (['2026-01-02', '2026-01-03', '2026-01-04'] as $day) {
+            \App\Models\Surgery::create([
+                'tenant_id' => $admin->tenant_id,
+                'branch' => 'oragadam',
+                'surgery_date' => $day,
+                'surgery_name' => 'Original procedure',
+            ]);
+        }
+        $csv = "Surgery Name,Admission No,Surgery Booking Date and Time,Surgery Start Date and Time,Surgery Scheduled Date Time\n"
+            ."First procedure,TEST-1,2026-01-01,\"02/01/2026, 08:00 am\",\n"
+            ."Second procedure,TEST-1,2026-01-01,\"02/01/2026, 10:00 am\",\n"
+            ."Third procedure,TEST-2,2026-01-01,,\"03/01/2026, 10:00 am\"\n";
+        $submit = fn (array $extra = []) => $this->actingAs($admin)->post('/api/v1/mis/oragadam/surgery-range', [
+            'file' => UploadedFile::fake()->createWithContent('surgery.csv', $csv),
+            ...$extra,
+        ], ['Accept' => 'application/json']);
+
+        $preview = $submit()->assertOk()
+            ->assertJsonPath('type', 'surgery')
+            ->assertJsonPath('days.0.date', '2026-01-02')
+            ->assertJsonPath('days.0.incoming', 2)
+            ->assertJsonPath('days.0.replace', 1)
+            ->assertJsonPath('days.1.date', '2026-01-03');
+        $this->assertDatabaseCount('surgeries', 3);
+
+        $submit(['confirm' => '1', 'approval' => $preview->json('approval')])->assertOk();
+        $this->assertDatabaseCount('surgeries', 4);
+        $this->assertDatabaseMissing('surgeries', ['surgery_date' => '2026-01-02', 'surgery_name' => 'Original procedure']);
+        $this->assertDatabaseHas('surgeries', ['surgery_date' => '2026-01-02', 'surgery_name' => 'Second procedure']);
+        $this->assertDatabaseHas('surgeries', ['surgery_date' => '2026-01-04', 'surgery_name' => 'Original procedure']);
+    }
+
     public function test_oragadam_prefixes_accept_multi_day_ip_and_er_previews(): void
     {
         $this->preview('oragadam', 'PH/IP/ORG/')

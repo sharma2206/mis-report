@@ -211,6 +211,7 @@ Route::prefix('v1')->group(function () use ($date) {
                 Route::post('/{branch}/upload', [MISController::class, 'upload']);
                 Route::post('/{branch}/upload-single', [MISController::class, 'uploadSingle']);
                 Route::post('/{branch}/admission-range', [MISController::class, 'admissionRange']);
+                Route::post('/{branch}/surgery-range', [MISController::class, 'surgeryRange']);
             });
 
             Route::post('/{branch}/{date}/email', [MISController::class, 'emailReport'])

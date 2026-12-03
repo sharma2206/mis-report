@@ -423,7 +423,7 @@ export default function ImportCenter() {
         if (
             perFilePeriods.some(
                 (file) =>
-                    ["ip", "er"].includes(file.typeKey) &&
+                    ["ip", "er", "surgery"].includes(file.typeKey) &&
                     file.from &&
                     file.to &&
                     file.from !== file.to,
@@ -432,7 +432,7 @@ export default function ImportCenter() {
             setBatchResult({
                 success: false,
                 message:
-                    "For multi-day IP or ER files, use the matching Individual Import card to preview and confirm replacement.",
+                    "For multi-day IP, ER or Surgery files, use the matching Individual Import card to preview and confirm replacement.",
             });
             return;
         }

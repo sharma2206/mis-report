@@ -6,7 +6,7 @@ const DATE_COLS_BY_TYPE = {
     cashier:    ['Receipt/Refund Date Time',       'Receipt Date Time',      'Collection Date'],
     er:         ['Admission Date Time',             'Admission Date'],
     ip:         ['Admission Date Time', 'IP Conversion Date Time', 'Admission Date'],
-    surgery:    ['Surgery Booking Date and Time',   'Surgery Start Date and Time', 'Surgery Scheduled Date Time'],
+    surgery:    ['Surgery Start Date and Time', 'Surgery Start Date Time', 'Surgery StartDate and Time', 'Surgery Scheduled Date Time', 'Surgery Scheduled Date and Time'],
     package:    ['Bill Date Time',                  'Consumption Date Time',  'Order Date Time'],
 };
 
@@ -107,6 +107,9 @@ export function scanCsvFile(file, typeKey = null) {
                 const rawHeaders = lines[0];
                 const normHeaders = rawHeaders.map(normalizeHeader);
 
+                const surgeryColumns = typeKey === 'surgery'
+                    ? DATE_COLS_BY_TYPE.surgery.map(target => normHeaders.indexOf(normalizeHeader(target))).filter(index => index !== -1)
+                    : [];
                 let colIdx  = -1;
                 let colName = null;
 
@@ -118,7 +121,7 @@ export function scanCsvFile(file, typeKey = null) {
                 }
 
                 // 2. If still not found, fall back to generic regex patterns.
-                if (colIdx === -1) {
+                if (colIdx === -1 && typeKey !== 'surgery') {
                     for (const pat of FALLBACK_DATE_PATTERNS) {
                         const idx = rawHeaders.findIndex(h => pat.test(h));
                         if (idx !== -1) { colIdx = idx; colName = rawHeaders[idx]; break; }
@@ -131,7 +134,9 @@ export function scanCsvFile(file, typeKey = null) {
                 let minTs = Infinity, maxTs = -Infinity;
                 for (let i = 1; i < lines.length; i++) {
                     const cells = lines[i];
-                    const ts    = parseKareDate(cells[colIdx]);
+                    const ts = surgeryColumns.length
+                        ? surgeryColumns.map(index => parseKareDate(cells[index])).find(value => value !== null) ?? null
+                        : parseKareDate(cells[colIdx]);
                     if (ts !== null) {
                         if (ts < minTs) minTs = ts;
                         if (ts > maxTs) maxTs = ts;

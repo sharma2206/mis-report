@@ -5,7 +5,7 @@ import { createColumnHelper } from "@tanstack/react-table";
 const helper = createColumnHelper();
 const columns = [
     helper.accessor("date", {
-        header: "Admission Date",
+        header: "Report Date",
         cell: (info) => (
             <span className="font-600 text-[var(--color-text)]">
                 {info.getValue()}
@@ -36,11 +36,13 @@ const columns = [
     }),
 ];
 
-export const DateWiseReplacementTable = ({ days = [] }) => (
+const surgeryColumns = columns.filter((column) => !["new", "duplicates"].includes(column.accessorKey));
+
+export const DateWiseReplacementTable = ({ days = [], reportType }) => (
     <div className="rounded-[var(--radius-panel)] border border-[var(--color-border)] bg-[var(--color-surface)]">
         <DataTable
             data={days}
-            columns={columns}
+            columns={reportType === "surgery" ? surgeryColumns : columns}
             searchable={false}
             pageSize={20}
             emptyText="No affected dates in this preview."

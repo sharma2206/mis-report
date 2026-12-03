@@ -209,7 +209,8 @@ export const ReportCard = ({
             body.append("approval", approval);
             body.append("confirm", "1");
         }
-        return (await misApi.admissionRange(branch, body)).data;
+        const uploadRange = typeKey === "surgery" ? misApi.surgeryRange : misApi.admissionRange;
+        return (await uploadRange(branch, body)).data;
     };
 
     const confirmRange = async () => {
@@ -277,16 +278,14 @@ export const ReportCard = ({
                 const detectedFrom = scan.min ? tsToYMD(scan.min) : date;
                 const detectedTo = scan.max ? tsToYMD(scan.max) : date;
                 if (
-                    ["ip", "er"].includes(typeKey) &&
+                    ["ip", "er", "surgery"].includes(typeKey) &&
                     scan.min &&
                     scan.max &&
                     scan.min !== scan.max
                 ) {
                     const result = await submitRange(file);
                     if (result.type !== typeKey)
-                        throw new Error(
-                            "Select the matching IP or ER report card.",
-                        );
+                        throw new Error("Select the matching report card.");
                     setPreview({ ...result, file });
                     setLocalStatus(null);
                     return;
@@ -719,6 +718,7 @@ export const ReportCard = ({
                         </p>
                         <div className="max-h-56 overflow-auto">
                             <DateWiseReplacementTable
+                                reportType={preview.type}
                                 days={preview.days.map((day) => ({
                                     date: day.date,
                                     incoming: day.incoming,

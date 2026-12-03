@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\Branch;
+use App\Imports\SurgeryImport;
 use App\Support\TenantContext;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Crypt;
@@ -10,28 +11,36 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Imports\HeadingRowFormatter;
 
-class AdmissionRangeImport
+class ReportRangeImport
 {
-    public function handle(UploadedFile $file, string $branch, int $user, string $name, ?string $approval): array
+    public function handle(UploadedFile $file, string $branch, int $user, string $name, ?string $approval, bool $surgery = false): array
     {
         $tenant = TenantContext::id();
         abort_unless($tenant, 403);
-        [$type, $headers, $groups, $errors] = $this->read($file, $branch);
+        abort_unless(Branch::tryFrom($branch), 422, 'Select a supported branch for report imports.');
+        [$type, $headers, $groups, $errors] = $this->read($file, $branch, $surgery);
         if ($errors || !$groups) {
-            throw ValidationException::withMessages(['file' => $errors ?: ['No admission records found.']]);
+            throw ValidationException::withMessages(['file' => $errors ?: ['No report records found.']]);
         }
 
         $identity = [$tenant, $user, $branch, $type, hash_file('sha256', $file->getRealPath())];
         $snapshot = function (bool $lock = false) use ($groups, $tenant, $branch, $type) {
-            $table = $type === 'ip' ? 'ip_admissions' : 'er_admissions';
+            $table = match ($type) {
+                'ip' => 'ip_admissions',
+                'er' => 'er_admissions',
+                'surgery' => 'surgeries',
+            };
+            $dateColumn = $type === 'surgery' ? 'surgery_date' : 'admission_date';
             $impact = $hashes = [];
             foreach ($groups as $day => $rows) {
                 $existing = DB::table($table)->where('tenant_id', $tenant)->where('branch', $branch)
-                    ->where('admission_date', $day)->orderBy('id')->when($lock, fn ($query) => $query->lockForUpdate())->get();
-                $matches = array_intersect_key($rows, $existing->keyBy(fn ($row) => strtoupper(trim((string) $row->admission_no)))->all());
+                    ->where($dateColumn, $day)->orderBy('id')->when($lock, fn ($query) => $query->lockForUpdate())->get();
+                $matches = $type === 'surgery' ? null : count(array_intersect_key(
+                    $rows, $existing->keyBy(fn ($row) => strtoupper(trim((string) $row->admission_no)))->all()
+                ));
                 $impact[] = [
                     'date' => $day, 'incoming' => count($rows), 'existing' => $existing->count(),
-                    'new' => count($rows) - count($matches), 'duplicates' => count($matches),
+                    'new' => $matches === null ? null : count($rows) - $matches, 'duplicates' => $matches,
                     'replace' => $existing->count(), 'errors' => [],
                 ];
                 $hashes[] = hash('sha256', serialize($existing->all()));
@@ -81,7 +90,7 @@ class AdmissionRangeImport
         }
     }
 
-    private function read(UploadedFile $file, string $branch): array
+    private function read(UploadedFile $file, string $branch, bool $surgery): array
     {
         $stream = fopen($file->getRealPath(), 'rb');
         try {
@@ -90,6 +99,9 @@ class AdmissionRangeImport
                 $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $headers[0]);
             }
             $keys = HeadingRowFormatter::format($headers);
+            if ($surgery) {
+                return $this->readSurgery($stream, $headers, $keys);
+            }
             $ip = in_array('ip_conversion_date_time', $keys, true);
             $er = in_array('arrival_time', $keys, true);
             $id = array_search('admission_no', $keys, true);
@@ -98,11 +110,7 @@ class AdmissionRangeImport
                 throw ValidationException::withMessages(['file' => ['Ambiguous admission report headers. Use the original IP or ER export.']]);
             }
             $type = $ip ? 'ip' : 'er';
-            $selectedBranch = Branch::tryFrom($branch);
-            if ($selectedBranch === null) {
-                throw ValidationException::withMessages(['file' => ['Select a supported branch for admission imports.']]);
-            }
-            $branchLabel = $selectedBranch->label();
+            $branchLabel = Branch::from($branch)->label();
             $reportLabel = strtoupper($type);
             $prefix = strtoupper(trim((string) config("imports.admission_prefixes.{$branch}.{$type}")));
             if ($prefix === '') {
@@ -190,9 +198,47 @@ class AdmissionRangeImport
         }
     }
 
+    private function readSurgery($stream, array $headers, array $keys): array
+    {
+        if (! in_array('surgery_name', $keys, true) || ! array_intersect(SurgeryImport::DATE_COLUMNS, $keys)) {
+            throw ValidationException::withMessages(['file' => ['Use a Surgery Detail CSV with a Surgery Name column and a surgery start or scheduled date column.']]);
+        }
+
+        $groups = $errors = [];
+        $number = 1;
+        while (($row = fgetcsv($stream, 0, ',', '"', '')) !== false) {
+            $number++;
+            if ($number - 1 > config('imports.max_rows')) {
+                $errors[] = 'CSV exceeds the configured row limit.';
+                break;
+            }
+            if ($row === [null]) {
+                continue;
+            }
+            $fields = count($row) === count($keys) ? array_combine($keys, $row) : null;
+            $day = $fields === null ? null : SurgeryImport::reportDate($fields);
+            $error = match (true) {
+                $fields === null => 'Column count differs from the header.',
+                trim((string) ($fields['surgery_name'] ?? '')) === '' && trim((string) ($fields['admission_no'] ?? '')) === '' => 'Surgery name or admission number is required.',
+                ! $day || $day > now()->toDateString() => 'Invalid or missing surgery start or scheduled date.',
+                default => null,
+            };
+            if ($error !== null) {
+                if (count($errors) < 50) {
+                    $errors[] = "CSV record {$number}: {$error}";
+                }
+                continue;
+            }
+            $groups[$day][] = $row;
+        }
+        ksort($groups);
+
+        return ['surgery', $headers, $groups, $errors];
+    }
+
     private function importDay(UploadedFile $source, array $headers, array $rows, string $day, Branch $branch, string $type, int $user, string $name): void
     {
-        $path = tempnam(sys_get_temp_dir(), 'admission-');
+        $path = tempnam(sys_get_temp_dir(), 'report-range-');
         abort_unless($path !== false, 500);
         try {
             $stream = fopen($path, 'wb');
@@ -214,7 +260,7 @@ class AdmissionRangeImport
             $log = $result['logs'][$type];
             if (!$log['success'] || $log['inserted'] !== count($rows)
                 || !$history->where('id', '>', $lastLog)->where('status', 'success')->exists()) {
-                throw ValidationException::withMessages(['file' => ["{$day}: admission import failed. No dates were replaced."]]);
+                throw ValidationException::withMessages(['file' => ["{$day}: {$type} import failed. No dates were replaced."]]);
             }
         } finally {
             unlink($path);

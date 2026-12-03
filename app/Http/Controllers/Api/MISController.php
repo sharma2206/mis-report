@@ -27,7 +27,17 @@ use Carbon\Carbon;
 
 class MISController extends Controller
 {
-    public function admissionRange(Request $request, string $branch, \App\Services\AdmissionRangeImport $import): JsonResponse
+    public function admissionRange(Request $request, string $branch, \App\Services\ReportRangeImport $import): JsonResponse
+    {
+        return $this->reportRange($request, $branch, $import, false);
+    }
+
+    public function surgeryRange(Request $request, string $branch, \App\Services\ReportRangeImport $import): JsonResponse
+    {
+        return $this->reportRange($request, $branch, $import, true);
+    }
+
+    private function reportRange(Request $request, string $branch, \App\Services\ReportRangeImport $import, bool $surgery): JsonResponse
     {
         $data = $request->validate([
             'file' => ['required', 'file', 'extensions:csv', 'mimes:csv,txt', 'max:' . config('imports.max_file_kilobytes')],
@@ -41,6 +51,7 @@ class MISController extends Controller
             $request->user()->id,
             $request->user()->name,
             $request->boolean('confirm') ? $data['approval'] : null,
+            $surgery,
         ));
     }
 

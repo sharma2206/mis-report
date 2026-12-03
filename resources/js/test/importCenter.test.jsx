@@ -1,6 +1,19 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import { useBatchState } from '../pages/ImportCenter';
+import { scanCsvFile, tsToYMD } from '../utils/csvScanner';
+
+it('scans surgery start dates with a scheduled date fallback, ignoring booking dates', async () => {
+    const file = new File([
+        'Surgery Booking Date and Time,Surgery Start Date and Time,Surgery Scheduled Date Time\n' +
+        '2026-01-01,"02/01/2026, 08:00 am",\n' +
+        '2026-01-01,,"03/01/2026, 10:00 am"',
+    ], 'surgery.csv');
+
+    const result = await scanCsvFile(file, 'surgery');
+    expect(tsToYMD(result.min)).toBe('2026-01-02');
+    expect(tsToYMD(result.max)).toBe('2026-01-03');
+});
 
 it('recognizes a selected bill report, scans its creation date and replaces a repeated selection', async () => {
     const { result } = renderHook(useBatchState);

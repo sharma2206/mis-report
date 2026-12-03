@@ -57,7 +57,6 @@ import {
     PayerChartE as PayerChart,
 } from "../components/ui/DashboardCharts";
 import { fmtL, fmtRupee, fmtPct, toLakhs, cfClass } from "../utils/formatters";
-import { CHART_PALETTE } from "../constants";
 import { misApi } from "../services/api";
 import { cn } from "../utils/cn";
 
@@ -142,17 +141,17 @@ const REV_ROWS = [
     { key: "ip", label: "IP Revenue" },
     { key: "er", label: "ER Revenue" },
     { key: "ph", label: "Pharmacy" },
-    { key: "pkg", label: "Packages" },
-    { key: "mri_rev", label: "MRI / Scan" },
+    { key: "pkg", label: "Package Reclassification (IP to Pharmacy)" },
+    { key: "mri_rev", label: "MRI / Scan Revenue (included above)" },
 ];
 
-const RevenueTable = ({ mis, isLoading }) => {
+const RevenueTable = ({ mis, isLoading, singleBranch }) => {
     if (isLoading) return <TableSkeleton rows={7} cols={4} />;
     if (!mis)
         return (
             <EmptyState
                 title="No revenue data"
-                description="Load a report to see revenue breakdown."
+                description={singleBranch ? "No MIS revenue is available for this report date." : "Select one branch to view the daily and month-to-date MIS."}
             />
         );
     const salesFtd = mis.sales?.ftd || {};
@@ -180,8 +179,8 @@ const RevenueTable = ({ mis, isLoading }) => {
     const rows = REV_ROWS.filter(
         (r) => ftd[r.key] !== undefined || mtd[r.key] !== undefined,
     );
-    const totFtd = rows.reduce((a, r) => a + (Number(ftd[r.key] ?? 0) || 0), 0);
-    const totMtd = rows.reduce((a, r) => a + (Number(mtd[r.key] ?? 0) || 0), 0);
+    const totFtd = mis.totals?.sales_ftd ?? Object.values(salesFtd).reduce((sum, value) => sum + Number(value ?? 0), 0);
+    const totMtd = mis.totals?.sales_mtd ?? Object.values(salesMtd).reduce((sum, value) => sum + Number(value ?? 0), 0);
     return (
         <div className="overflow-x-auto">
             <table className="w-full text-[13px]">
@@ -200,10 +199,10 @@ const RevenueTable = ({ mis, isLoading }) => {
                             scope="col"
                             className="pb-2 pr-4 text-right font-700"
                         >
-                            FTD (L)
+                            Report day (? lakh)
                         </th>
                         <th scope="col" className="pb-2 text-right font-700">
-                            MTD (L)
+                            Month to date (? lakh)
                         </th>
                     </tr>
                 </thead>
@@ -256,9 +255,8 @@ const RevenueTable = ({ mis, isLoading }) => {
 // ── Volume grid ────────────────────────────────────────────────────────────────
 const VOLUME_ROWS = [
     { key: "total_op", label: "OP Visits" },
-    { key: "ip_count", label: "IP Patients" },
-    { key: "er_count", label: "ER Patients" },
-    { key: "admission", label: "Admissions" },
+    { key: "er_count", label: "ER Visits" },
+    { key: "admission", label: "IP Admissions" },
     { key: "discharge", label: "Discharges" },
     { key: "surgery_count", label: "Surgeries" },
     { key: "mri_count", label: "MRI / Scans" },
@@ -266,18 +264,15 @@ const VOLUME_ROWS = [
     { key: "occupancy_pct", label: "Occupancy %" },
 ];
 
-const VolumeGrid = ({ mis, kpi, isLoading }) => {
+const VolumeGrid = ({ mis, isLoading, singleBranch }) => {
     if (isLoading) return <TableSkeleton rows={6} cols={3} />;
-    if (!mis) return <EmptyState title="No volume data" />;
+    if (!mis) return <EmptyState title="No volume data" description={singleBranch ? undefined : "Select one branch to view the daily and month-to-date MIS."} />;
     const volFtd = mis.volume?.ftd || {};
     const volMtd = mis.volume?.mtd || {};
     const mriF = mis.mri?.ftd;
     const mriM = mis.mri?.mtd;
     const ftd = {
         ...volFtd,
-        ip_count: kpi?.ip_count != null ? kpi.ip_count : undefined,
-        surgery_count:
-            kpi?.surgery_count != null ? kpi.surgery_count : undefined,
         mri_count:
             mriF != null
                 ? (mriF.op?.count ?? 0) + (mriF.ip?.count ?? 0)
@@ -285,16 +280,13 @@ const VolumeGrid = ({ mis, kpi, isLoading }) => {
     };
     const mtd = {
         ...volMtd,
-        ip_count: volMtd.admission != null ? volMtd.admission : undefined,
-        surgery_count:
-            volMtd.surgery_count != null ? volMtd.surgery_count : undefined,
         mri_count:
             mriM != null
                 ? (mriM.op?.count ?? 0) + (mriM.ip?.count ?? 0)
                 : undefined,
     };
     const fmtCell = (key, v) => {
-        if (v === null)
+        if (v == null)
             return (
                 <span className="text-slate-400 italic text-[11px]">N/A</span>
             );
@@ -313,10 +305,10 @@ const VolumeGrid = ({ mis, kpi, isLoading }) => {
                             scope="col"
                             className="pb-2 pr-4 text-right font-700"
                         >
-                            FTD
+                            Report day
                         </th>
                         <th scope="col" className="pb-2 text-right font-700">
-                            MTD
+                            Month to date
                         </th>
                     </tr>
                 </thead>
@@ -365,251 +357,53 @@ const StatBox = ({ label, value, color = "blue" }) => {
 };
 
 // ── IP Demographics ────────────────────────────────────────────────────────────
-const IPDemographics = ({ data, isLoading }) => {
+const IPDemographics = ({ data, admissions, isLoading }) => {
     if (isLoading) return <TableSkeleton rows={5} cols={4} />;
-    if (!data || data.total === 0)
-        return (
-            <EmptyState
-                title="No IP admission data"
-                description="Upload the IP admission CSV file to see demographics."
-            />
-        );
-    const {
-        by_gender = [],
-        by_payer_type = [],
-        by_ward = [],
-        by_room = [],
-        by_speciality = [],
-        by_source = [],
-        by_discharge_type = [],
-        top_doctors = [],
-    } = data;
+    if (!data || Number(data.total) === 0) {
+        return <EmptyState title="No IP admissions for the selected filters" />;
+    }
+
     return (
         <div className="space-y-4">
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                <StatBox label="Total IP" value={data.total} color="blue" />
-                <StatBox
-                    label="Discharged"
-                    value={data.discharge_count}
-                    color="green"
-                />
-                <StatBox
-                    label="Below 18"
-                    value={data.age_below_18}
-                    color="violet"
-                />
-                <StatBox
-                    label="18+ Years"
-                    value={data.age_18_plus}
-                    color="slate"
-                />
-                <StatBox
-                    label="Avg LOS"
-                    value={data.avg_los_days ? `${data.avg_los_days}d` : 0}
-                    color="cyan"
-                />
-                <StatBox label="MLC" value={data.mlc_count} color="amber" />
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <StatBox label="Deaths" value={data.death_count} color="red" />
-                <StatBox
-                    label="Planned Disch."
-                    value={data.planned_discharge}
-                    color="teal"
-                />
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {by_gender.length > 0 && (
-                    <div>
-                        <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                            By Gender
-                        </p>
-                        <RankedList
-                            items={by_gender}
-                            nameKey="gender"
-                            valueKey="count"
-                            barColor="#1d4ed8"
-                        />
-                    </div>
-                )}
-                {by_payer_type.length > 0 && (
-                    <div>
-                        <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                            By Payer
-                        </p>
-                        <RankedList
-                            items={by_payer_type}
-                            nameKey="payer_type"
-                            valueKey="count"
-                            barColor="#7c3aed"
-                        />
-                    </div>
-                )}
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {by_ward.length > 0 && (
-                    <div>
-                        <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                            By Ward
-                        </p>
-                        <RankedList
-                            items={by_ward.slice(0, 8)}
-                            nameKey="ward"
-                            valueKey="count"
-                            barColor="#059669"
-                        />
-                    </div>
-                )}
-                {by_speciality.length > 0 && (
-                    <div>
-                        <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                            By Speciality
-                        </p>
-                        <RankedList
-                            items={by_speciality.slice(0, 8)}
-                            nameKey="speciality"
-                            valueKey="count"
-                            barColor="#0891b2"
-                        />
-                    </div>
-                )}
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {by_source.length > 0 && (
-                    <div>
-                        <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                            By Source
-                        </p>
-                        <RankedList
-                            items={by_source.slice(0, 8)}
-                            nameKey="source"
-                            valueKey="count"
-                            barColor="#d97706"
-                        />
-                    </div>
-                )}
-                {by_discharge_type.length > 0 && (
-                    <div>
-                        <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                            By Discharge Type
-                        </p>
-                        <RankedList
-                            items={by_discharge_type.slice(0, 8)}
-                            nameKey="discharge_type"
-                            valueKey="count"
-                            barColor="#dc2626"
-                        />
-                    </div>
-                )}
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {by_room.length > 0 && (
-                    <div>
-                        <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                            By Room
-                        </p>
-                        <RankedList
-                            items={by_room.slice(0, 8)}
-                            nameKey="room"
-                            valueKey="count"
-                            barColor="#6d28d9"
-                        />
-                    </div>
-                )}
-                {top_doctors.length > 0 && (
-                    <div>
-                        <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                            Top Doctors
-                        </p>
-                        <RankedList
-                            items={top_doctors.slice(0, 8)}
-                            nameKey="doctor"
-                            valueKey="count"
-                            barColor="#d97706"
-                        />
-                    </div>
-                )}
+            <StatBox label="IP Admissions" value={data.total} />
+            <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <Section title="By Age Group">
+                    <RankedList items={data.by_age_group} nameKey="label" valueKey="count" />
+                </Section>
+                <Section title="By Gender">
+                    <RankedList items={admissions?.by_gender} nameKey="gender" valueKey="count" />
+                </Section>
+                <Section title="By Treating Department">
+                    <RankedList items={admissions?.by_dept} nameKey="department" valueKey="count" />
+                </Section>
             </div>
         </div>
     );
 };
 
-// ── Surgery Detail ─────────────────────────────────────────────────────────────
 const SurgeryDetail = ({ data, isLoading }) => {
     if (isLoading) return <TableSkeleton rows={6} cols={4} />;
-    if (!data || data.total === 0)
-        return (
-            <EmptyState
-                title="No surgery data"
-                description="Upload the surgery CSV file to see details."
-            />
-        );
-    const { by_surgeon = [], by_dept = [], by_ot_room = [] } = data;
+    if (!data || Number(data.total) === 0) {
+        return <EmptyState title="No surgeries for the selected filters" />;
+    }
+
     return (
         <div className="space-y-4">
-            <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
-                {[
-                    ["Total", data.total],
-                    ["Major", data.major],
-                    ["Minor", data.minor],
-                    ["Day Surgery", data.day_surgery],
-                    ["Emergency", data.emergency],
-                    ["Implants", data.implant],
-                ].map(([label, val]) => (
-                    <div
-                        key={label}
-                        className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-center"
-                    >
-                        <div className="text-[9px] font-700 text-slate-400 uppercase tracking-wider mb-0.5">
-                            {label}
-                        </div>
-                        <div className="text-[18px] font-800 text-blue-700">
-                            {val ?? 0}
-                        </div>
-                    </div>
-                ))}
+            <StatBox label="Surgeries" value={data.total} />
+            <div className="grid gap-4 md:grid-cols-2">
+                <Section title="By Surgery Category">
+                    <RankedList items={data.by_category} nameKey="surgery_category" valueKey="count" />
+                </Section>
+                <Section title="By Surgeon">
+                    <RankedList items={data.by_surgeon} nameKey="performing_surgeon" valueKey="count" />
+                </Section>
+                <Section title="By Surgical Department">
+                    <RankedList items={data.by_dept} nameKey="surgery_department" valueKey="count" />
+                </Section>
+                <Section title="By Surgeon Specialty">
+                    <RankedList items={data.by_speciality} nameKey="surgeon_speciality" valueKey="count" />
+                </Section>
             </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {by_surgeon.length > 0 && (
-                    <div>
-                        <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                            By Surgeon
-                        </p>
-                        <RankedList
-                            items={by_surgeon.slice(0, 10)}
-                            nameKey="surgeon"
-                            valueKey="count"
-                            barColor="#1d4ed8"
-                        />
-                    </div>
-                )}
-                {by_dept.length > 0 && (
-                    <div>
-                        <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                            By Department
-                        </p>
-                        <RankedList
-                            items={by_dept.slice(0, 10)}
-                            nameKey="dept"
-                            valueKey="count"
-                            barColor="#7c3aed"
-                        />
-                    </div>
-                )}
-            </div>
-            {by_ot_room.length > 0 && (
-                <div>
-                    <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                        By OT Room
-                    </p>
-                    <RankedList
-                        items={by_ot_room}
-                        nameKey="ot_name"
-                        valueKey="count"
-                        barColor="#059669"
-                    />
-                </div>
-            )}
         </div>
     );
 };
@@ -617,7 +411,9 @@ const SurgeryDetail = ({ data, isLoading }) => {
 // ── OP Metrics ─────────────────────────────────────────────────────────────────
 const OPMetrics = ({ data, isLoading }) => {
     if (isLoading) return <TableSkeleton rows={5} cols={3} />;
-    if (!data) return <EmptyState title="No OP metrics" />;
+    if (!data || Number(data.op_count) === 0) {
+        return <EmptyState title="No OP billing records for the selected filters" />;
+    }
     const topDoctors = data.top_doctors || data.by_doctor || [];
     const byDept = data.by_dept || [];
     const byGender = data.by_gender || [];
@@ -625,9 +421,9 @@ const OPMetrics = ({ data, isLoading }) => {
     const fmt = (v) =>
         `₹${Number(v || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
     const stats = [
-        ["Total Visits", data.total_visits ?? 0, "blue"],
-        ["Unique Patients", data.unique_patients ?? 0, "violet"],
-        ["Total Revenue", fmt(data.total_revenue), "green"],
+        ["OP Visits", data.total_visits ?? 0, "blue"],
+        ["Unique OP Patients", data.unique_patients ?? 0, "violet"],
+        ["OP Net Revenue", fmt(data.total_revenue), "green"],
         ["Discount", fmt(data.total_discount), "amber"],
     ];
     return (
@@ -735,19 +531,19 @@ const CollectionTab = ({ data, isLoading }) => {
     const byType = data.by_patient_type || [];
     const byTxn = data.by_category || data.by_transaction_category || [];
     const daily = data.daily_trend || [];
-    const total = data.total_collection || 0;
+    const total = data.total_collection ?? data.total;
     const fmt = (v) =>
         `₹${Number(v || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 
+    const paymentTotal = (pattern) => byMode.reduce((sum, row) => pattern.test(row.mode) ? sum + Number(row.amount) : sum, 0);
     const summaryStats = [
         ["blue", "Total Collection", fmt(total)],
-        ["green", "Cash", fmt(byMode.find((m) => m.mode === "Cash")?.amount)],
+        ["green", "Cash", fmt(paymentTotal(/^cash$/i))],
         [
             "violet",
             "Digital",
-            fmt(byMode.find((m) => /UPI|Digital/i.test(m.mode))?.amount),
+            fmt(paymentTotal(/UPI|Digital/i)),
         ],
-        ["amber", "TPA", fmt(byMode.find((m) => /TPA/i.test(m.mode))?.amount)],
     ];
 
     return (
@@ -775,71 +571,7 @@ const CollectionTab = ({ data, isLoading }) => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Section title="Payment Mode Breakdown" icon={Wallet}>
-                    {byMode.length ? (
-                        <>
-                            <EChart
-                                height={180}
-                                option={{
-                                    tooltip: {
-                                        trigger: "item",
-                                        formatter: (p) =>
-                                            `${p.name}: ${fmt(p.value)} (${p.percent}%)`,
-                                        ...TT,
-                                    },
-                                    series: [
-                                        {
-                                            type: "pie",
-                                            radius: ["40%", "68%"],
-                                            center: ["50%", "50%"],
-                                            data: byMode.map((m, i) => ({
-                                                name: m.mode,
-                                                value: m.amount,
-                                                itemStyle: {
-                                                    color: CHART_PALETTE[
-                                                        i % CHART_PALETTE.length
-                                                    ],
-                                                },
-                                            })),
-                                            label: { show: false },
-                                            itemStyle: {
-                                                borderWidth: 2,
-                                                borderColor: "#fff",
-                                            },
-                                        },
-                                    ],
-                                }}
-                            />
-                            <div className="space-y-1.5 mt-2">
-                                {byMode.map((m, i) => (
-                                    <div
-                                        key={m.mode || i}
-                                        className="flex items-center justify-between text-[12px]"
-                                    >
-                                        <div className="flex items-center gap-2">
-                                            <span
-                                                className="w-2.5 h-2.5 rounded-full flex-shrink-0"
-                                                style={{
-                                                    background:
-                                                        CHART_PALETTE[
-                                                            i %
-                                                                CHART_PALETTE.length
-                                                        ],
-                                                }}
-                                            />
-                                            <span className="text-slate-600 font-500">
-                                                {m.mode}
-                                            </span>
-                                        </div>
-                                        <span className="font-700 text-slate-700">
-                                            {fmt(m.amount)}
-                                        </span>
-                                    </div>
-                                ))}
-                            </div>
-                        </>
-                    ) : (
-                        <EmptyState title="No payment mode data" />
-                    )}
+                    <RankedList items={byMode} nameKey="mode" valueKey="amount" valueFormat={fmt} />
                 </Section>
 
                 <Section title="By Patient Type" icon={Users}>
@@ -857,7 +589,7 @@ const CollectionTab = ({ data, isLoading }) => {
                     {byTxn.length > 0 && (
                         <div className="mt-4">
                             <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                                By Transaction Type
+                                By Transaction Category
                             </p>
                             <RankedList
                                 items={byTxn}
@@ -1293,7 +1025,7 @@ const AnalyticsTab = ({ payer, mix, isPayerLoading, isMixLoading }) => (
                     </div>
                 )}
             </Section>
-            <Section title="Patient Mix Trend" icon={Users}>
+            <Section title="Billed Visit Mix" icon={Users}>
                 <PatientMixChart data={mix} isLoading={isMixLoading} />
             </Section>
         </div>
@@ -1302,20 +1034,16 @@ const AnalyticsTab = ({ payer, mix, isPayerLoading, isMixLoading }) => (
 
 // ── Overview Tab ───────────────────────────────────────────────────────────────
 const OverviewTab = ({
-    mis,
     kpi,
     trend,
     payer,
     mix,
-    collection,
     serviceRev,
-    admissions,
-    branch,
     isLoading,
     isTrendLoading,
     isPayerLoading,
     isMixLoading,
-    isAdmLoading,
+    isSvcLoading,
     onDrilldown,
 }) => {
     return (
@@ -1326,6 +1054,7 @@ const OverviewTab = ({
                 payer={payer}
                 patientMix={mix}
                 serviceRevenue={serviceRev}
+                isServiceLoading={isSvcLoading}
                 loading={
                     isLoading ||
                     isTrendLoading ||
@@ -1445,6 +1174,7 @@ export default function Dashboard() {
         isDrLoading,
         isAdmLoading,
         isError,
+        singleBranch,
         refetch,
         dataUpdatedAt,
     } = useDashboard(branch, date, effectiveFrom, tab, advancedFilters);
@@ -1459,20 +1189,16 @@ export default function Dashboard() {
             case "overview":
                 return (
                     <OverviewTab
-                        mis={mis}
                         kpi={kpi}
                         trend={trend}
                         payer={payer}
                         mix={mix}
-                        collection={collection}
                         serviceRev={serviceRev}
-                        admissions={admissions}
-                        branch={branch}
                         isLoading={isLoading}
                         isTrendLoading={isTrendLoading}
                         isPayerLoading={isPayerLoading}
                         isMixLoading={isMixLoading}
-                        isAdmLoading={isAdmLoading}
+                        isSvcLoading={isSvcLoading}
                         onDrilldown={(type, label) => {
                             if (canAny("dashboard.drill_down"))
                                 setDrilldown({ type, label });
@@ -1482,8 +1208,8 @@ export default function Dashboard() {
             case "revenue":
                 return (
                     <div className="space-y-4">
-                        <Section title="Revenue Breakdown" icon={CreditCard}>
-                            <RevenueTable mis={mis} isLoading={isLoading} />
+                        <Section title="MIS Revenue by Report Day and Month to Date" icon={CreditCard}>
+                            <RevenueTable mis={mis} singleBranch={singleBranch} isLoading={isLoading} />
                         </Section>
                         <Section title="Daily Revenue Trend" icon={TrendingUp}>
                             <RevenueTrendChart
@@ -1496,14 +1222,14 @@ export default function Dashboard() {
             case "volume":
                 return (
                     <div className="space-y-4">
-                        <Section title="Volume & MRI Metrics" icon={BarChart3}>
+                        <Section title="MIS Volume by Report Day and Month to Date" icon={BarChart3}>
                             <VolumeGrid
                                 mis={mis}
-                                kpi={kpi}
+                                singleBranch={singleBranch}
                                 isLoading={isLoading}
                             />
                         </Section>
-                        <Section title="Patient Volume Trend" icon={Users}>
+                        <Section title="Billed Visits by Patient Type" icon={Users}>
                             <PatientMixChart
                                 data={mix}
                                 isLoading={isMixLoading}
@@ -1526,7 +1252,7 @@ export default function Dashboard() {
                         title="IP Admissions & Demographics"
                         icon={BedDouble}
                     >
-                        <IPDemographics data={ipDemo} isLoading={isIpLoading} />
+                        <IPDemographics data={ipDemo} admissions={admissions} isLoading={isIpLoading || isAdmLoading} />
                     </Section>
                 );
             case "surgery":
@@ -1618,7 +1344,7 @@ export default function Dashboard() {
                             <EmptyState
                                 icon={RefreshCw}
                                 title="Failed to load report"
-                                description="No data found for the selected branch and date. Try uploading data first."
+                                description="The report request failed for the selected filters."
                                 action={
                                     <button
                                         onClick={() => refetch()}

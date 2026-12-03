@@ -17,6 +17,7 @@ export const CommandCenter = ({
     payer,
     patientMix,
     serviceRevenue,
+    isServiceLoading,
     loading,
     onDrilldown,
 }) => {
@@ -26,10 +27,9 @@ export const CommandCenter = ({
         { key: 'bills', label: 'OP Visits', value: count(kpi?.op_count), icon: Users },
         { key: 'admissions', label: 'IP Admissions', value: count(kpi?.ip_count), icon: BedDouble },
         { key: 'discharges', label: 'IP Discharges', value: count(kpi?.discharge_count), icon: Activity },
-        { key: 'admissions', label: 'Emergency', value: count(kpi?.er_count), icon: HeartPulse },
+        { label: 'ER Visits', value: count(kpi?.er_count), icon: HeartPulse },
         {
-            key: 'admissions',
-            label: 'Bed Occupancy',
+            label: 'Bed Occupancy (Report Day)',
             value: fmtPct(kpi?.bed_occupancy_pct),
             comparison: kpi?.bed_occupancy != null ? `${count(kpi.bed_occupancy)} of ${count(kpi.bed_count)} beds` : null,
             icon: BedDouble,
@@ -47,7 +47,7 @@ export const CommandCenter = ({
                         key={`${card.label}-${index}`}
                         {...card}
                         value={loading ? '—' : card.value}
-                        onClick={onDrilldown ? () => onDrilldown(card.key, card.label) : undefined}
+                        onClick={onDrilldown && card.key ? () => onDrilldown(card.key, card.label) : undefined}
                     />
                 ))}
             </section>
@@ -62,11 +62,11 @@ export const CommandCenter = ({
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <ChartCard title="Patient Trend" description="Distinct visits by patient type" icon={Users}>
+                <ChartCard title="Billed Visit Trend" description="Daily billed visits by patient type" icon={Users}>
                     <PatientMixChartE data={patientMix} isLoading={loading} />
                 </ChartCard>
-                <ChartCard title="Department Performance" description="Revenue and patient activity by department" icon={Activity}>
-                    <DeptRevenueChart data={serviceRevenue} isLoading={loading} />
+                <ChartCard title="Revenue by Treating Department" icon={Activity}>
+                    <DeptRevenueChart data={serviceRevenue} isLoading={isServiceLoading} />
                 </ChartCard>
             </div>
         </div>

@@ -11,6 +11,9 @@ const STALE = 1000 * 60 * 15;
 export const useDashboard = (branch, date, from = null, activeTab = 'overview', filters = {}) => {
     const rangeFrom = from || monthStart(date) || null;
     const base      = !!(branch && date);
+    const selectedBranches = Array.isArray(branch) ? branch : (branch || '').split(',');
+    const singleBranch = selectedBranches.length === 1 && !!selectedBranches[0] && selectedBranches[0] !== 'all';
+    const showMis = singleBranch && ['revenue', 'volume'].includes(activeTab);
     const params    = { branch, from: rangeFrom, to: date, ...filters };
 
     const results = useQueries({
@@ -19,7 +22,7 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
             {
                 queryKey: ['mis', branch, date],
                 queryFn:  () => misApi.show(branch, date).then(r => r.data),
-                enabled:  base,
+                enabled:  base && showMis,
                 staleTime: STALE,
                 retry: 1,
             },
@@ -97,6 +100,18 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
     const [mis, kpi, trend, payer, mix, serviceRev, admissions, ipDemo, surgery, op, collection, doctorPerf] = results;
 
     const d = (r) => (r.data?.success ? r.data.data : null);
+    const activeResult = {
+        overview: kpi,
+        revenue: showMis ? mis : trend,
+        volume: showMis ? mis : mix,
+        analytics: payer,
+        ip: ipDemo,
+        surgery,
+        op,
+        collection,
+        service: serviceRev,
+        doctors: doctorPerf,
+    }[activeTab];
 
     return {
         mis:        d(mis),
@@ -113,7 +128,7 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
         doctorPerf: d(doctorPerf),
 
         // Per-query loading — lets each tab show its own skeleton independently
-        isLoading:     mis.isLoading || kpi.isLoading,
+        isLoading:     activeResult?.isLoading ?? false,
         isTrendLoading: trend.isLoading,
         isPayerLoading: payer.isLoading,
         isMixLoading:   mix.isLoading,
@@ -126,9 +141,10 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
         isAdmLoading:   admissions.isLoading,
         isAnyLoading:   results.some(r => r.isLoading),
 
-        isError:       mis.isError,
-        error:         mis.error,
-        dataUpdatedAt: mis.dataUpdatedAt ?? null,
-        refetch: () => results.forEach(r => r.refetch()),
+        singleBranch,
+        isError:       activeResult?.isError ?? false,
+        error:         activeResult?.error,
+        dataUpdatedAt: activeResult?.dataUpdatedAt ?? null,
+        refetch: () => results.filter(r => r.isEnabled).forEach(r => r.refetch()),
     };
 };

@@ -251,14 +251,16 @@ class AnalyticsService
         return [
             'total' => (clone $base)->count(),
             'by_age_group' => (clone $base)->select(
-                DB::raw("CASE 
-                    WHEN age <= 18 THEN '0-18' 
-                    WHEN age BETWEEN 19 AND 40 THEN '19-40' 
-                    WHEN age BETWEEN 41 AND 60 THEN '41-60' 
-                    ELSE '61+' 
+                DB::raw("CASE
+                    WHEN TRIM(age) REGEXP '^[0-9]+ *M(, *[0-9]+ *D)?$|^[0-9]+ *D$' THEN '0-18'
+                    WHEN age IS NULL OR TRIM(age) NOT REGEXP '^[0-9]+( *Y(, *[0-9]+ *[MD]){0,2})?$' THEN 'Unknown'
+                    WHEN CAST(REGEXP_SUBSTR(TRIM(age), '^[0-9]+') AS UNSIGNED) <= 18 THEN '0-18'
+                    WHEN CAST(REGEXP_SUBSTR(TRIM(age), '^[0-9]+') AS UNSIGNED) <= 40 THEN '19-40'
+                    WHEN CAST(REGEXP_SUBSTR(TRIM(age), '^[0-9]+') AS UNSIGNED) <= 60 THEN '41-60'
+                    ELSE '61+'
                 END as label"),
                 DB::raw('COUNT(*) as count')
-            )->groupBy('label')->get(),
+            )->groupBy('label')->orderBy('label')->get(),
         ];
     }
 
@@ -269,8 +271,7 @@ class AnalyticsService
             ->whereDate('surgery_date', '>=', $from)
             ->whereDate('surgery_date', '<=', $to);
 
-        return [
-            'total' => (clone $base)->count(),
+        return $this->surgeries($branch, $from, $to, $filters) + [
             'by_speciality' => (clone $base)->select('surgeon_speciality', DB::raw('COUNT(*) as count'))
                 ->groupBy('surgeon_speciality')->orderByDesc('count')->get(),
         ];
@@ -283,10 +284,22 @@ class AnalyticsService
             ->whereDate('collection_date', '>=', $from)
             ->whereDate('collection_date', '<=', $to);
 
+        $total = (clone $base)->sum('paid_amount');
+
         return [
-            'total' => (clone $base)->sum('paid_amount'),
+            'total' => $total,
+            'total_collection' => $total,
             'by_payer' => (clone $base)->select('payer_type', DB::raw('SUM(paid_amount) as total'))
                 ->groupBy('payer_type')->get(),
+            'payment_modes' => (clone $base)->selectRaw("COALESCE(NULLIF(TRIM(payment_mode), ''), 'Unknown') as mode, SUM(paid_amount) as amount")
+                ->groupBy('mode')->orderByDesc('amount')->get(),
+            'by_patient_type' => (clone $base)->selectRaw("COALESCE(NULLIF(TRIM(patient_type), ''), 'Unknown') as patient_type_label, SUM(paid_amount) as amount")
+                ->groupBy('patient_type_label')->orderByDesc('amount')->get()
+                ->map(fn ($row) => ['patient_type' => $row->patient_type_label, 'amount' => $row->amount]),
+            'by_category' => (clone $base)->selectRaw("COALESCE(NULLIF(TRIM(transaction_category), ''), 'Unknown') as category, SUM(paid_amount) as amount")
+                ->groupBy('category')->orderByDesc('amount')->get(),
+            'daily_trend' => (clone $base)->selectRaw('DATE(collection_date) as day, SUM(paid_amount) as amount')
+                ->groupBy('day')->orderBy('day')->get(),
         ];
     }
 
@@ -298,10 +311,24 @@ class AnalyticsService
             ->whereDate('bill_date', '<=', $to)
             ->saleStatus();
 
+        $total = (clone $base)->sum('net_amount');
+        $byService = (clone $base)->select('service_type', DB::raw('SUM(net_amount) as total'))
+            ->groupBy('service_type')->orderByDesc('total')->get();
+
         return [
-            'total' => (clone $base)->sum('net_amount'),
-            'by_service' => (clone $base)->select('service_type', DB::raw('SUM(net_amount) as total'))
-                ->groupBy('service_type')->orderByDesc('total')->get(),
+            'total' => $total,
+            'total_revenue' => $total,
+            'total_discount' => (clone $base)->sum('discount_amount'),
+            'by_service' => $byService,
+            'by_service_type' => $byService->map(fn ($row) => ['service_type' => $row->service_type ?: 'Unknown', 'revenue' => $row->total]),
+            'by_patient_type' => (clone $base)->selectRaw('patient_type, SUM(net_amount) as revenue')
+                ->groupBy('patient_type')->orderByDesc('revenue')->get(),
+            'by_department' => (clone $base)->selectRaw('treating_department as department, SUM(net_amount) as revenue')
+                ->whereNotNull('treating_department')->where('treating_department', '!=', '')
+                ->groupBy('treating_department')->orderByDesc('revenue')->get(),
+            'top_items' => (clone $base)->selectRaw('service_item_name, service_type, SUM(net_amount) as revenue, SUM(quantity) as qty')
+                ->whereNotNull('service_item_name')->where('service_item_name', '!=', '')
+                ->groupBy('service_item_name', 'service_type')->orderByDesc('revenue')->limit(12)->get(),
         ];
     }
 
@@ -400,10 +427,25 @@ class AnalyticsService
             ->whereDate('bill_date', '<=', $to)
             ->saleStatus();
 
+        $op = (clone $base)->where('patient_type', 'OP');
+        $visits = "COUNT(DISTINCT branch, COALESCE(NULLIF(TRIM(visit_id), ''), NULLIF(TRIM(uhid), '')))";
+        $groupVisits = static fn (string $field, string $alias) => (clone $op)
+            ->selectRaw("{$field} as {$alias}, {$visits} as visits")
+            ->whereNotNull($field)->where($field, '!=', '')
+            ->groupBy($field)->orderByDesc('visits')->limit(10)->get();
+
         return [
-            'op_count' => (clone $base)->where('patient_type', 'OP')->count(),
+            'op_count' => (clone $op)->count(),
             'ip_count' => (clone $base)->where('patient_type', 'IP')->count(),
             'patients' => (clone $base)->distinct('uhid')->count('uhid'),
+            'total_visits' => (clone $op)->selectRaw("{$visits} as visits")->first()->visits,
+            'unique_patients' => (clone $op)->where('uhid', '!=', '')->distinct('uhid')->count('uhid'),
+            'total_revenue' => (clone $op)->sum('net_amount'),
+            'total_discount' => (clone $op)->sum('discount_amount'),
+            'top_doctors' => $groupVisits('treating_doctor', 'doctor'),
+            'by_dept' => $groupVisits('treating_department', 'dept'),
+            'by_gender' => $groupVisits('gender', 'gender'),
+            'by_payer_type' => $groupVisits('payer_type', 'payer_type'),
         ];
     }
 }

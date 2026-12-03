@@ -114,6 +114,61 @@ class MisApiTest extends TestCase
 
     // ─── Analytics Charts ─────────────────────────────────────────────────────
 
+    public function test_dashboard_analytics_expose_values_from_the_selected_source(): void
+    {
+        BillItem::factory()->forBranch('chromepet')->forDate($this->date)->count(2)->create([
+            'tenant_id' => $this->admin->tenant_id,
+            'status' => 'Sale',
+            'patient_type' => 'OP',
+            'visit_id' => 'DASH-OP-1',
+            'uhid' => 'DASH-U1',
+            'net_amount' => 100,
+            'treating_department' => 'Cardiology',
+            'service_type' => 'Consultation',
+        ]);
+        CashierCollection::factory()->forBranch('chromepet')->forDate($this->date)->create([
+            'tenant_id' => $this->admin->tenant_id,
+            'paid_amount' => 75,
+            'payment_mode' => 'UPI',
+            'patient_type' => 'OP',
+            'transaction_category' => 'Receipt',
+        ]);
+        $scope = ['tenant_id' => $this->admin->tenant_id, 'branch' => 'chromepet'];
+        \App\Models\IpAdmission::create($scope + ['admission_date' => $this->date, 'age' => '28 Y,4 M,2 D']);
+        \App\Models\IpAdmission::create($scope + ['admission_date' => $this->date, 'age' => null]);
+        \App\Models\Surgery::create($scope + [
+            'surgery_date' => $this->date,
+            'performing_surgeon' => 'Test Surgeon',
+            'surgery_department' => 'Surgical Department',
+            'surgery_category' => 'Major',
+        ]);
+
+        $get = fn (string $endpoint) => $this->authed()->getJson(
+            "/api/v1/analytics/{$endpoint}?branch=chromepet&from={$this->date}&to={$this->date}"
+        )->assertOk();
+
+        $op = $get('op-metrics')->assertJsonPath('data.op_count', 2)
+            ->assertJsonPath('data.total_visits', 1)
+            ->assertJsonPath('data.unique_patients', 1);
+        $this->assertEquals(200, $op->json('data.total_revenue'));
+
+        $service = $get('service-revenue')->assertJsonPath('data.by_service_type.0.service_type', 'Consultation')
+            ->assertJsonPath('data.by_department.0.department', 'Cardiology');
+        $this->assertEquals(200, $service->json('data.by_department.0.revenue'));
+
+        $collection = $get('collection')->assertJsonPath('data.payment_modes.0.mode', 'UPI')
+            ->assertJsonPath('data.by_patient_type.0.patient_type', 'OP')
+            ->assertJsonPath('data.by_category.0.category', 'Receipt')
+            ->assertJsonPath('data.daily_trend.0.day', $this->date);
+        $this->assertEquals(75, $collection->json('data.total_collection'));
+
+        $get('ip-demographics')->assertJsonPath('data.by_age_group.0.label', '19-40')
+            ->assertJsonPath('data.by_age_group.1.label', 'Unknown');
+        $get('surgery-detail')->assertJsonPath('data.by_surgeon.0.performing_surgeon', 'Test Surgeon')
+            ->assertJsonPath('data.by_dept.0.surgery_department', 'Surgical Department')
+            ->assertJsonPath('data.by_category.0.surgery_category', 'Major');
+    }
+
     public function test_daily_trend_returns_array(): void
     {
         $this->authed()->getJson("/api/v1/analytics/charts/daily-trend?branch=chromepet&from=2026-06-01&to={$this->date}")

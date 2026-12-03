@@ -2,11 +2,12 @@ import { motion } from 'framer-motion';
 import { CHART_PALETTE } from '../../constants';
 
 export const RankedList = ({ items = [], nameKey, subKey, valueKey, barColor = '#1d4ed8', valueFormat }) => {
-    const max = items[0]?.[valueKey] || 1;
+    const rows = items.slice(0, 10);
+    const max = Math.max(1, ...rows.map(item => Math.abs(Number(item[valueKey]) || 0)));
     return (
         <div className="space-y-2">
-            {items.slice(0, 10).map((item, i) => {
-                const pct = ((item[valueKey] / max) * 100).toFixed(0);
+            {rows.map((item, i) => {
+                const pct = (Math.abs(Number(item[valueKey]) || 0) / max * 100).toFixed(0);
                 const displayVal = valueFormat ? valueFormat(item[valueKey]) : item[valueKey];
                 return (
                     <motion.div
@@ -20,7 +21,7 @@ export const RankedList = ({ items = [], nameKey, subKey, valueKey, barColor = '
                             {i + 1}
                         </div>
                         <div className="flex-1 min-w-0">
-                            <div className="text-[13px] font-600 text-slate-800 truncate">{item[nameKey]}</div>
+                            <div className="text-[13px] font-600 text-slate-800 truncate">{item[nameKey] || 'Unknown'}</div>
                             {subKey && <div className="text-[11px] text-slate-400 truncate">{item[subKey]}</div>}
                             <div className="mt-0.5 h-1 bg-slate-100 rounded-full overflow-hidden">
                                 <motion.div

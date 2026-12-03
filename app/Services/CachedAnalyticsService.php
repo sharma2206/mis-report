@@ -94,7 +94,7 @@ class CachedAnalyticsService extends AnalyticsService
         $bKey = $this->resolveBranchKey($branch);
         $fKey = $this->resolveFilterKey($filters);
 
-        return $this->rememberArray("ip-demo:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->ipDemographics($branch, $from, $to, $filters));
+        return $this->rememberArray("ip-demo-v2:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->ipDemographics($branch, $from, $to, $filters));
     }
 
     public function surgeryDetail($branch, string $from, string $to, array $filters = []): array
@@ -102,7 +102,7 @@ class CachedAnalyticsService extends AnalyticsService
         $bKey = $this->resolveBranchKey($branch);
         $fKey = $this->resolveFilterKey($filters);
 
-        return $this->rememberArray("surg-detail:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->surgeryDetail($branch, $from, $to, $filters));
+        return $this->rememberArray("surg-detail-v2:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->surgeryDetail($branch, $from, $to, $filters));
     }
 
     public function collectionReport($branch, string $from, string $to, array $filters = []): array
@@ -110,7 +110,7 @@ class CachedAnalyticsService extends AnalyticsService
         $bKey = $this->resolveBranchKey($branch);
         $fKey = $this->resolveFilterKey($filters);
 
-        return $this->rememberArray("collection:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->collectionReport($branch, $from, $to, $filters));
+        return $this->rememberArray("collection-v2:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->collectionReport($branch, $from, $to, $filters));
     }
 
     public function serviceRevenue($branch, string $from, string $to, array $filters = []): array
@@ -118,7 +118,7 @@ class CachedAnalyticsService extends AnalyticsService
         $bKey = $this->resolveBranchKey($branch);
         $fKey = $this->resolveFilterKey($filters);
 
-        return $this->rememberArray("svc-rev:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->serviceRevenue($branch, $from, $to, $filters));
+        return $this->rememberArray("svc-rev-v2:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->serviceRevenue($branch, $from, $to, $filters));
     }
 
     public function doctorPerformance($branch, string $from, string $to, array $filters = []): array
@@ -134,7 +134,7 @@ class CachedAnalyticsService extends AnalyticsService
         $bKey = $this->resolveBranchKey($branch);
         $fKey = $this->resolveFilterKey($filters);
 
-        return $this->rememberArray("op-metrics:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->opMetrics($branch, $from, $to, $filters));
+        return $this->rememberArray("op-metrics-v2:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->opMetrics($branch, $from, $to, $filters));
     }
 
     /**

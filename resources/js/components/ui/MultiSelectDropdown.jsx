@@ -12,6 +12,7 @@ export const MultiSelectDropdown = ({
     searchable = false,
     className,
     disabled = false,
+    fitMenu = false,
     defaultLabel = 'All', // What to show when nothing is selected (or when "All" is a valid conceptual state)
 }) => {
     const [open, setOpen] = useState(false);
@@ -92,20 +93,23 @@ export const MultiSelectDropdown = ({
                 : `${selected.length} Selected`;
 
     return (
-        <div className={cn("relative", className)} ref={containerRef}>
+        <div className={cn("relative min-w-0", className)} ref={containerRef}>
             <div className="flex flex-col gap-1">
-                {label && <label className="text-[10px] font-700 uppercase tracking-wider text-slate-500 ml-0.5">{label}</label>}
+                {label && <span className={cn("ml-0.5 text-slate-600", fitMenu ? "text-xs font-semibold" : "text-[10px] font-700 uppercase tracking-wider")}>{label}</span>}
                 <button
                     type="button"
                     disabled={disabled}
+                    aria-expanded={open}
+                    aria-label={fitMenu && label ? `${label}, ${displayValue}` : undefined}
                     onClick={() => setOpen(!open)}
                     className={cn(
-                        "flex items-center justify-between w-full min-w-[140px] px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-left text-[12px] font-600 transition-all focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 disabled:cursor-not-allowed",
+                        "flex w-full min-w-0 items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-left font-600 transition-colors focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-50 disabled:cursor-not-allowed",
+                        fitMenu ? "min-h-10 text-sm" : "text-[12px]",
                         open ? "border-blue-400 ring-2 ring-blue-500/15" : "hover:border-slate-300"
                     )}
                 >
                     <span className="truncate text-slate-700">{displayValue}</span>
-                    <div className="flex items-center gap-1 ml-2">
+                    <div className="ml-2 flex shrink-0 items-center gap-1">
                         {selected.length > 0 && selected.length !== normalizedOptions.length && (
                             <div
                                 onClick={handleClear}
@@ -126,7 +130,10 @@ export const MultiSelectDropdown = ({
                         animate={{ opacity: 1, y: 0, scale: 1 }}
                         exit={{ opacity: 0, y: -4, scale: 0.98 }}
                         transition={{ duration: 0.15 }}
-                        className="absolute z-50 w-[240px] mt-1 bg-white border border-slate-200 rounded-xl shadow-lg overflow-hidden flex flex-col"
+                        className={cn(
+                            "absolute left-0 z-50 mt-1 flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg",
+                            fitMenu ? "w-full" : "w-[240px]",
+                        )}
                     >
                         {searchable && (
                             <div className="p-2 border-b border-slate-100 flex items-center gap-2">

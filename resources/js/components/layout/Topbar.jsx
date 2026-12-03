@@ -26,7 +26,6 @@ import {
 } from "../../store/reportSlice";
 import { misApi } from "../../services/api";
 import { cn } from "../../utils/cn";
-import { DateRangeFilter } from "../ui/DateRangeFilter";
 import { resolvePresetRange, today } from "../../utils/dateHelpers";
 import { triggerDownload } from "../../utils/download";
 import { useBranches } from "../../hooks/useBranches";
@@ -149,7 +148,6 @@ export const Topbar = ({ onPrint, isLoading, dataUpdatedAt }) => {
         setShowBrmPicker(true);
     };
 
-    const handleBranch = (b) => dispatch(setBranch(b));
     const toggleDrop = () => dropRef.current?.classList.toggle("hidden");
 
     const { user, logout } = useAuth();
@@ -166,56 +164,18 @@ export const Topbar = ({ onPrint, isLoading, dataUpdatedAt }) => {
                 borderBottom: "1px solid var(--color-border)",
             }}
         >
-            <div className="flex items-center gap-2.5 px-4 h-[56px]">
+            <div className="flex min-h-14 flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 sm:px-4">
                 <button
                     type="button"
                     onClick={() => dispatch(toggleSidebar())}
                     aria-label="Toggle sidebar"
-                    className="hidden h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-secondary)] md:flex"
+                    className="h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-secondary)] hidden md:flex"
                 >
                     <Menu className="h-4 w-4" />
                 </button>
 
-                {/* Branch selector pills — rendered from API / fallback constant */}
-                <div className="flex gap-1.5 flex-shrink-0">
-                    {branches.map(({ key, label }) => {
-                        const isSelected = Array.isArray(branch)
-                            ? branch.includes(key)
-                            : branch === key;
-                        return (
-                            <button
-                                key={key}
-                                onClick={() => handleBranch(key)}
-                                className={cn(
-                                    "px-3 py-1.5 rounded-md text-[12px] font-600 border transition-colors duration-150 cursor-pointer whitespace-nowrap",
-                                    isSelected
-                                        ? "text-white"
-                                        : "bg-white border-slate-200 text-slate-600 hover:border-slate-300",
-                                )}
-                                style={
-                                    isSelected
-                                        ? {
-                                              background:
-                                                  "var(--color-primary)",
-                                              borderColor:
-                                                  "var(--color-primary)",
-                                          }
-                                        : undefined
-                                }
-                            >
-                                {label}
-                            </button>
-                        );
-                    })}
-                </div>
-
-                <div className="w-px h-5 bg-slate-200 flex-shrink-0" />
-
-                {/* Date Range Filter */}
-                <DateRangeFilter />
-
                 {/* Loading / stale indicator */}
-                <div className="flex items-center ml-2">
+                <div className="flex min-w-0 items-center">
                     {isLoading ? (
                         <div className="flex items-center gap-1.5 text-[12px] text-slate-400">
                             <RefreshCw className="w-3.5 h-3.5 animate-spin" />

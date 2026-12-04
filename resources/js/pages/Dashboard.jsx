@@ -1,3 +1,4 @@
+import { PaginatedRows } from '../components/ui/TablePagination';
 import { useState, useCallback } from "react";
 import { useSelector, useDispatch } from "react-redux";
 import { motion, AnimatePresence } from "framer-motion";
@@ -40,6 +41,7 @@ import { DashboardDrilldown } from "../components/dashboard/DashboardDrilldown";
 import { SourceHealth } from "../components/dashboard/SourceHealth";
 import { usePermissions } from "../hooks/usePermissions";
 import { TableSkeleton, ChartSkeleton } from "../components/ui/Skeleton";
+import DataTable from "../components/ui/DataTable";
 import { EmptyState } from "../components/ui/EmptyState";
 import { RankedList, PayerChips } from "../components/ui/RankedList";
 import { KPIStrip } from "../components/ui/KPIStrip";
@@ -182,73 +184,77 @@ const RevenueTable = ({ mis, isLoading, singleBranch }) => {
     const totFtd = mis.totals?.sales_ftd ?? Object.values(salesFtd).reduce((sum, value) => sum + Number(value ?? 0), 0);
     const totMtd = mis.totals?.sales_mtd ?? Object.values(salesMtd).reduce((sum, value) => sum + Number(value ?? 0), 0);
     return (
-        <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-                <thead>
-                    <tr className="text-left text-[10px] font-700 uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                        <th scope="col" className="pb-2 pr-4 font-700">
-                            Category
-                        </th>
-                        <th
-                            scope="col"
-                            className="pb-2 pr-4 text-right font-700"
-                        >
-                            FTD (₹)
-                        </th>
-                        <th
-                            scope="col"
-                            className="pb-2 pr-4 text-right font-700"
-                        >
-                            Report day (? lakh)
-                        </th>
-                        <th scope="col" className="pb-2 text-right font-700">
-                            Month to date (? lakh)
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {rows.map(({ key, label }) => (
-                        <tr
-                            key={key}
-                            className="border-b border-slate-50 hover:bg-slate-50 transition-colors"
-                        >
-                            <td className="py-2 pr-4 font-500 text-slate-700">
-                                {label}
-                            </td>
-                            <td
-                                className={`py-2 pr-4 text-right font-600 ${cfClass(toLakhs(ftd[key]))}`}
-                            >
-                                {fmtRupee(ftd[key])}
-                            </td>
-                            <td
-                                className={`py-2 pr-4 text-right font-700 ${cfClass(toLakhs(ftd[key]))}`}
-                            >
-                                {fmtL(ftd[key])}
-                            </td>
-                            <td className="py-2 text-right font-600 text-slate-500">
-                                {fmtL(mtd[key])}
-                            </td>
-                        </tr>
-                    ))}
-                    <tr className="font-700 bg-gradient-to-r from-slate-50 to-white border-t-2 border-slate-200">
-                        <td className="py-2.5 pr-4 text-slate-800">Total</td>
-                        <td
-                            className={`py-2.5 pr-4 text-right ${cfClass(toLakhs(totFtd))}`}
-                        >
-                            {fmtRupee(totFtd)}
-                        </td>
-                        <td
-                            className={`py-2.5 pr-4 text-right ${cfClass(toLakhs(totFtd))}`}
-                        >
-                            {fmtL(totFtd)}
-                        </td>
-                        <td className="py-2.5 text-right text-slate-600">
-                            {fmtL(totMtd)}
-                        </td>
-                    </tr>
-                </tbody>
-            </table>
-        </div>
+        <PaginatedRows rows={rows}>
+            {visibleRows => (
+                <div className="overflow-x-auto rounded-lg border border-slate-200" tabIndex={0} role="region" aria-label="Table rows">
+                    <table className="w-full text-[13px]">
+                        <thead className="bg-slate-100">
+                            <tr className="text-left text-[10px] font-700 uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                                <th scope="col" className="pb-2 pr-4 font-700">
+                                    Category
+                                </th>
+                                <th
+                                    scope="col"
+                                    className="pb-2 pr-4 text-right font-700"
+                                >
+                                    FTD (₹)
+                                </th>
+                                <th
+                                    scope="col"
+                                    className="pb-2 pr-4 text-right font-700"
+                                >
+                                    Report day (? lakh)
+                                </th>
+                                <th scope="col" className="pb-2 text-right font-700">
+                                    Month to date (? lakh)
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {visibleRows.map(({ key, label }) => (
+                                <tr
+                                    key={key}
+                                    className="border-b border-slate-100 even:bg-slate-50/70 hover:bg-blue-50/70"
+                                >
+                                    <td className="py-2 pr-4 font-500 text-slate-700">
+                                        {label}
+                                    </td>
+                                    <td
+                                        className={`py-2 pr-4 text-right font-600 ${cfClass(toLakhs(ftd[key]))}`}
+                                    >
+                                        {fmtRupee(ftd[key])}
+                                    </td>
+                                    <td
+                                        className={`py-2 pr-4 text-right font-700 ${cfClass(toLakhs(ftd[key]))}`}
+                                    >
+                                        {fmtL(ftd[key])}
+                                    </td>
+                                    <td className="py-2 text-right font-600 text-slate-500">
+                                        {fmtL(mtd[key])}
+                                    </td>
+                                </tr>
+                            ))}
+                            <tr className="font-700 bg-gradient-to-r from-slate-50 to-white border-t-2 border-slate-200">
+                                <td className="py-2.5 pr-4 text-slate-800">Total</td>
+                                <td
+                                    className={`py-2.5 pr-4 text-right ${cfClass(toLakhs(totFtd))}`}
+                                >
+                                    {fmtRupee(totFtd)}
+                                </td>
+                                <td
+                                    className={`py-2.5 pr-4 text-right ${cfClass(toLakhs(totFtd))}`}
+                                >
+                                    {fmtL(totFtd)}
+                                </td>
+                                <td className="py-2.5 text-right text-slate-600">
+                                    {fmtL(totMtd)}
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </PaginatedRows>
     );
 };
 
@@ -293,49 +299,50 @@ const VolumeGrid = ({ mis, isLoading, singleBranch }) => {
         if (key === "occupancy_pct") return <span>{fmtPct(v)}</span>;
         return <span>{(v ?? 0).toLocaleString()}</span>;
     };
+    const rows = VOLUME_ROWS.filter((r) => ftd[r.key] !== undefined || mtd[r.key] !== undefined);
     return (
-        <div className="overflow-x-auto">
-            <table className="w-full text-[13px]">
-                <thead>
-                    <tr className="text-left text-[10px] font-700 uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                        <th scope="col" className="pb-2 pr-4 font-700">
-                            Metric
-                        </th>
-                        <th
-                            scope="col"
-                            className="pb-2 pr-4 text-right font-700"
-                        >
-                            Report day
-                        </th>
-                        <th scope="col" className="pb-2 text-right font-700">
-                            Month to date
-                        </th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {VOLUME_ROWS.filter(
-                        (r) =>
-                            ftd[r.key] !== undefined ||
-                            mtd[r.key] !== undefined,
-                    ).map(({ key, label }) => (
-                        <tr
-                            key={key}
-                            className="border-b border-slate-50 hover:bg-slate-50 transition-colors"
-                        >
-                            <td className="py-2 pr-4 font-500 text-slate-700">
-                                {label}
-                            </td>
-                            <td className="py-2 pr-4 text-right font-700 text-blue-700">
-                                {fmtCell(key, ftd[key])}
-                            </td>
-                            <td className="py-2 text-right font-600 text-slate-500">
-                                {fmtCell(key, mtd[key])}
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
+        <PaginatedRows rows={rows}>
+            {visibleRows => (
+                <div className="overflow-x-auto rounded-lg border border-slate-200" tabIndex={0} role="region" aria-label="Table rows">
+                    <table className="w-full text-[13px]">
+                        <thead className="bg-slate-100">
+                            <tr className="text-left text-[10px] font-700 uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                                <th scope="col" className="pb-2 pr-4 font-700">
+                                    Metric
+                                </th>
+                                <th
+                                    scope="col"
+                                    className="pb-2 pr-4 text-right font-700"
+                                >
+                                    Report day
+                                </th>
+                                <th scope="col" className="pb-2 text-right font-700">
+                                    Month to date
+                                </th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {visibleRows.map(({ key, label }) => (
+                                <tr
+                                    key={key}
+                                    className="border-b border-slate-100 even:bg-slate-50/70 hover:bg-blue-50/70"
+                                >
+                                    <td className="py-2 pr-4 font-500 text-slate-700">
+                                        {label}
+                                    </td>
+                                    <td className="py-2 pr-4 text-right font-700 text-blue-700">
+                                        {fmtCell(key, ftd[key])}
+                                    </td>
+                                    <td className="py-2 text-right font-600 text-slate-500">
+                                        {fmtCell(key, mtd[key])}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </PaginatedRows>
     );
 };
 
@@ -808,63 +815,29 @@ const ServiceMixTab = ({ data, isLoading }) => {
 
             {topItems.length > 0 && (
                 <Section title="Top Revenue Items" icon={Star}>
-                    <div className="overflow-x-auto">
-                        <table className="w-full text-[12px]">
-                            <thead>
-                                <tr className="text-[10px] font-700 text-slate-400 uppercase text-left border-b border-slate-100">
-                                    <th scope="col" className="pb-1.5 pr-3">
-                                        #
-                                    </th>
-                                    <th scope="col" className="pb-1.5 pr-3">
-                                        Item
-                                    </th>
-                                    <th scope="col" className="pb-1.5 pr-3">
-                                        Type
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        className="pb-1.5 pr-3 text-right"
-                                    >
-                                        Revenue
-                                    </th>
-                                    <th
-                                        scope="col"
-                                        className="pb-1.5 text-right"
-                                    >
-                                        Count
-                                    </th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                                {topItems.slice(0, 12).map((item, i) => (
-                                    <tr
-                                        key={i}
-                                        className="border-b border-slate-50 hover:bg-slate-50 transition-colors"
-                                    >
-                                        <td className="py-1.5 pr-3 text-slate-400 font-600">
-                                            {i + 1}
-                                        </td>
-                                        <td className="py-1.5 pr-3 font-600 text-slate-700 max-w-[200px] truncate">
-                                            {item.service_item_name ||
-                                                item.item_name}
-                                        </td>
-                                        <td className="py-1.5 pr-3 text-slate-500">
-                                            {item.service_type}
-                                        </td>
-                                        <td className="py-1.5 pr-3 text-right font-700 text-blue-700">
-                                            {fmt(
-                                                item.revenue ||
-                                                    item.total_revenue,
-                                            )}
-                                        </td>
-                                        <td className="py-1.5 text-right text-slate-500">
-                                            {item.qty ?? item.count ?? 0}
-                                        </td>
-                                    </tr>
-                                ))}
-                            </tbody>
-                        </table>
-                    </div>
+                    <DataTable
+                        data={topItems}
+                        columns={[
+                            { id: "item", accessorFn: (row) => row.service_item_name || row.item_name, header: "Item", meta: { className: "min-w-44 font-semibold" } },
+                            { accessorKey: "service_type", header: "Type" },
+                            {
+                                id: "revenue",
+                                accessorFn: (row) => Number(row.revenue || row.total_revenue || 0),
+                                header: "Revenue",
+                                cell: ({ getValue }) => fmt(getValue()),
+                                meta: { align: "right" },
+                            },
+                            {
+                                id: "count",
+                                accessorFn: (row) => Number(row.qty ?? row.count ?? 0),
+                                header: "Count",
+                                meta: { align: "right" },
+                            },
+                        ]}
+                        pageSize={12}
+                        initialSorting={[{ id: "revenue", desc: true }]}
+                        emptyText="No items match your search."
+                    />
                 </Section>
             )}
         </div>
@@ -873,7 +846,6 @@ const ServiceMixTab = ({ data, isLoading }) => {
 
 // ── Doctor Performance Tab ─────────────────────────────────────────────────────
 const DoctorPerfTab = ({ data, isLoading }) => {
-    const [sortKey, setSortKey] = useState("total_revenue");
     if (isLoading) return <TableSkeleton rows={10} cols={6} />;
     if (!data)
         return (
@@ -882,18 +854,26 @@ const DoctorPerfTab = ({ data, isLoading }) => {
                 description="Upload bill items with doctor data."
             />
         );
-    const doctors = [...(data.doctors || [])].sort(
-        (a, b) => (b[sortKey] || 0) - (a[sortKey] || 0),
-    );
     const bySpeciality = data.by_speciality || [];
     const fmt = (v) =>
         `₹${Number(v || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
-    const cols = [
-        { key: "total_revenue", label: "Revenue" },
-        { key: "unique_patients", label: "Patients" },
-        { key: "visit_count", label: "Visits" },
-        { key: "ip_admissions", label: "IP Adm." },
-        { key: "surgeries", label: "Surgeries" },
+    const columns = [
+        { id: "doctor", accessorFn: (row) => row.doctor || row.doctor_name, header: "Doctor", meta: { className: "min-w-40 font-semibold" } },
+        { accessorKey: "speciality", header: "Speciality", cell: ({ getValue }) => getValue() || "—", meta: { className: "min-w-28" } },
+        ...[
+            ["total_revenue", "Revenue", fmt],
+            ["unique_patients", "Patients"],
+            ["visit_count", "Visits"],
+            ["ip_admissions", "IP Admissions"],
+            ["surgeries", "Surgeries"],
+            ["avg_los", "Avg LOS", (value) => value ? `${value.toFixed(1)}d` : "—"],
+        ].map(([key, header, format = (value) => value.toLocaleString("en-IN")]) => ({
+            id: key,
+            accessorFn: (row) => Number(row[key] || 0),
+            header,
+            cell: ({ getValue }) => format(getValue()),
+            meta: { align: "right" },
+        })),
     ];
     return (
         <div className="space-y-4">
@@ -908,102 +888,14 @@ const DoctorPerfTab = ({ data, isLoading }) => {
                     />
                 </Section>
             )}
-            <Section
-                title="Doctor Performance"
-                icon={Users}
-                action={
-                    <div className="flex items-center gap-1.5">
-                        <span className="text-[10px] text-slate-400">
-                            Sort:
-                        </span>
-                        <select
-                            value={sortKey}
-                            onChange={(e) => setSortKey(e.target.value)}
-                            aria-label="Sort doctor table by metric"
-                            className="text-[11px] border border-slate-200 rounded-md px-2 py-0.5 text-slate-600 bg-white cursor-pointer outline-none focus:border-blue-400"
-                        >
-                            {cols.map((c) => (
-                                <option key={c.key} value={c.key}>
-                                    {c.label}
-                                </option>
-                            ))}
-                        </select>
-                    </div>
-                }
-            >
-                <div className="overflow-x-auto">
-                    <table className="w-full text-[12px]">
-                        <thead>
-                            <tr className="text-[10px] font-700 text-slate-400 uppercase text-left border-b border-slate-100">
-                                <th scope="col" className="pb-1.5 pr-3">
-                                    #
-                                </th>
-                                <th scope="col" className="pb-1.5 pr-3">
-                                    Doctor
-                                </th>
-                                <th scope="col" className="pb-1.5 pr-3">
-                                    Speciality
-                                </th>
-                                {cols.map((c) => (
-                                    <th
-                                        key={c.key}
-                                        scope="col"
-                                        onClick={() => setSortKey(c.key)}
-                                        aria-sort={
-                                            sortKey === c.key
-                                                ? "descending"
-                                                : "none"
-                                        }
-                                        className={`pb-1.5 pr-3 text-right cursor-pointer hover:text-slate-600 transition-colors ${sortKey === c.key ? "text-blue-600" : ""}`}
-                                    >
-                                        {c.label}
-                                    </th>
-                                ))}
-                                <th scope="col" className="pb-1.5 text-right">
-                                    Avg LOS
-                                </th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {doctors.slice(0, 20).map((d, i) => (
-                                <tr
-                                    key={i}
-                                    className="border-b border-slate-50 hover:bg-slate-50 transition-colors"
-                                >
-                                    <td className="py-1.5 pr-3 text-slate-400 font-600">
-                                        {i + 1}
-                                    </td>
-                                    <td className="py-1.5 pr-3 font-600 text-slate-700 max-w-[160px] truncate">
-                                        {d.doctor || d.doctor_name}
-                                    </td>
-                                    <td className="py-1.5 pr-3 text-slate-500 max-w-[120px] truncate">
-                                        {d.speciality || "—"}
-                                    </td>
-                                    <td className="py-1.5 pr-3 text-right font-700 text-blue-700">
-                                        {fmt(d.total_revenue)}
-                                    </td>
-                                    <td className="py-1.5 pr-3 text-right text-slate-600">
-                                        {d.unique_patients || 0}
-                                    </td>
-                                    <td className="py-1.5 pr-3 text-right text-slate-600">
-                                        {d.visit_count || 0}
-                                    </td>
-                                    <td className="py-1.5 pr-3 text-right text-slate-600">
-                                        {d.ip_admissions || 0}
-                                    </td>
-                                    <td className="py-1.5 pr-3 text-right text-slate-600">
-                                        {d.surgeries || 0}
-                                    </td>
-                                    <td className="py-1.5 text-right text-slate-500">
-                                        {d.avg_los
-                                            ? `${Number(d.avg_los).toFixed(1)}d`
-                                            : "—"}
-                                    </td>
-                                </tr>
-                            ))}
-                        </tbody>
-                    </table>
-                </div>
+            <Section title="Doctor Performance" icon={Users}>
+                <DataTable
+                    data={data.doctors || []}
+                    columns={columns}
+                    pageSize={20}
+                    initialSorting={[{ id: "total_revenue", desc: true }]}
+                    emptyText="No doctors match the selected filters or search."
+                />
             </Section>
         </div>
     );
@@ -1148,6 +1040,7 @@ export default function Dashboard() {
     const advancedFilters = useSelector(selectAdvancedFilterParams);
     const { canAny } = usePermissions();
     const [drilldown, setDrilldown] = useState(null);
+    const closeDrilldown = useCallback(() => setDrilldown(null), []);
 
     const {
         mis,
@@ -1373,7 +1266,7 @@ export default function Dashboard() {
             </main>
             <DashboardDrilldown
                 selection={drilldown}
-                onClose={() => setDrilldown(null)}
+                onClose={closeDrilldown}
                 params={{
                     branch,
                     from: effectiveFrom,

@@ -1,3 +1,4 @@
+import { TablePagination } from '../components/ui/TablePagination';
 import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
@@ -56,8 +57,9 @@ export default function Notifications() {
     const [from,   setFrom]   = useState('');
     const [to,     setTo]     = useState('');
     const [page,   setPage]   = useState(1);
+    const [pageSize, setPageSize] = useState(30);
 
-    const params = { per_page: 30, page };
+    const params = { per_page: pageSize, page };
     if (type)   params.event_type = type;
     if (branch) params.branch     = branch;
     if (from)   params.from       = from;
@@ -190,20 +192,15 @@ export default function Notifications() {
                     )}
                 </div>
 
-                {/* Pagination */}
-                {meta.last_page > 1 && (
-                    <div className="flex items-center justify-center gap-2">
-                        <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}
-                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-[11px] text-slate-600 disabled:opacity-40 hover:bg-slate-50 transition-colors cursor-pointer disabled:cursor-not-allowed">
-                            ← Prev
-                        </button>
-                        <span className="text-[11px] text-slate-500">Page {meta.current_page} of {meta.last_page}</span>
-                        <button disabled={page >= meta.last_page} onClick={() => setPage(p => p + 1)}
-                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-[11px] text-slate-600 disabled:opacity-40 hover:bg-slate-50 transition-colors cursor-pointer disabled:cursor-not-allowed">
-                            Next →
-                        </button>
-                    </div>
-                )}
+                <TablePagination
+                    page={meta.current_page ?? page}
+                    pageCount={meta.last_page ?? 1}
+                    pageSize={pageSize}
+                    total={meta.total}
+                    updating={q.isPending || q.isPlaceholderData}
+                    onPageChange={setPage}
+                    onPageSizeChange={size => { setPageSize(size); setPage(1); }}
+                />
             </main>
         </AppLayout>
     );

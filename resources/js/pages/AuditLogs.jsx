@@ -7,7 +7,6 @@ import { ClipboardList, Search, RefreshCw, Filter } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import DataTable from '../components/ui/DataTable';
 import { TableSkeleton } from '../components/ui/Skeleton';
-import { EmptyState } from '../components/ui/EmptyState';
 import { selectToken } from '../store/authSlice';
 import { auditLogsApi } from '../services/api';
 import { today } from '../utils/dateHelpers';
@@ -96,8 +95,9 @@ export default function AuditLogs() {
     const [from,     setFrom]     = useState('');
     const [to,       setTo]       = useState('');
     const [page,     setPage]     = useState(1);
+    const [pageSize, setPageSize] = useState(50);
 
-    const params = { per_page: 50, page };
+    const params = { per_page: pageSize, page };
     if (search) params.event  = search;
     if (branch) params.branch = branch;
     if (from)   params.from   = from;
@@ -169,14 +169,6 @@ export default function AuditLogs() {
                     )}
                 </div>
 
-                {/* Stat line */}
-                {meta.total > 0 && (
-                    <p className="text-[11px] text-slate-400 px-1">
-                        Showing {logs.length} of {meta.total.toLocaleString()} events
-                        {meta.last_page > 1 && ` · Page ${meta.current_page} / ${meta.last_page}`}
-                    </p>
-                )}
-
                 {/* Table */}
                 <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
                     <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-100 bg-gradient-to-r from-slate-50/60 to-white">
@@ -186,28 +178,26 @@ export default function AuditLogs() {
                         <span className="text-[12px] font-700 text-slate-700 flex-1">Event Log</span>
                     </div>
                     <div className="p-4">
-                        {q.isLoading ? <TableSkeleton rows={12} cols={6} /> : logs.length === 0 ? (
-                            <EmptyState icon={ClipboardList} title="No audit events" description="No events match the current filters." />
-                        ) : (
-                            <DataTable data={logs} columns={COLS} pageSize={50} emptyText="No events found." />
+                        {q.isLoading ? <TableSkeleton rows={12} cols={6} /> : (
+                            <DataTable
+                                data={logs}
+                                columns={COLS}
+                                pageSize={meta.per_page ?? pageSize}
+                                searchable={false}
+                                updating={q.isPlaceholderData}
+                                emptyText="No events match the current filters."
+                                server={{
+                                    page: meta.current_page ?? page,
+                                    pageCount: meta.last_page ?? 1,
+                                    total: meta.total ?? 0,
+                                    onPageChange: setPage,
+                                    onPageSizeChange: size => { setPageSize(size); setPage(1); },
+                                }}
+                            />
                         )}
                     </div>
                 </div>
 
-                {/* Pagination */}
-                {meta.last_page > 1 && (
-                    <div className="flex items-center justify-center gap-2">
-                        <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}
-                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-[11px] text-slate-600 disabled:opacity-40 hover:bg-slate-50 transition-colors cursor-pointer disabled:cursor-not-allowed">
-                            ← Prev
-                        </button>
-                        <span className="text-[11px] text-slate-500">Page {meta.current_page} of {meta.last_page}</span>
-                        <button disabled={page >= meta.last_page} onClick={() => setPage(p => p + 1)}
-                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-[11px] text-slate-600 disabled:opacity-40 hover:bg-slate-50 transition-colors cursor-pointer disabled:cursor-not-allowed">
-                            Next →
-                        </button>
-                    </div>
-                )}
             </main>
         </AppLayout>
     );

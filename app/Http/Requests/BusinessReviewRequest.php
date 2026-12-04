@@ -35,7 +35,13 @@ class BusinessReviewRequest extends FormRequest
             'branch' => 'nullable|string|max:100', 'department' => 'nullable|string|max:80',
             'speciality' => 'nullable|string|max:100', 'patient_category' => 'nullable|in:OP,IP,ER',
             'revenue_category' => 'nullable|string|max:100', 'entity' => 'nullable|string|max:100',
+            'per_page' => 'sometimes|integer|min:1|max:100',
         ];
+    }
+
+    public function perPage(): int
+    {
+        return (int) $this->validated('per_page', 50);
     }
 
     public function scope(): array

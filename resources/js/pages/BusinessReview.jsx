@@ -37,6 +37,7 @@ export default function BusinessReview() {
     const to = useSelector(selectGlobalTo);
     const filters = { from, to, ...Object.fromEntries(params) };
     const [page, setPage] = useState(1),
+        [pageSize, setPageSize] = useState(50),
         [exporting, setExporting] = useState(""),
         [error, setError] = useState("");
     const { can } = usePermissions(),
@@ -55,12 +56,12 @@ export default function BusinessReview() {
         queryFn: () => branchesApi.list().then((r) => r.data.data),
     });
     const report = useQuery({
-        queryKey: ["business-review", identity, section, filters, page],
+        queryKey: ["business-review", identity, section, filters, page, pageSize],
         enabled: !!modules[section],
         staleTime: 0,
         queryFn: () =>
             client
-                .get(base + section, { params: { ...filters, page } })
+                .get(base + section, { params: { ...filters, page, per_page: pageSize } })
                 .then((r) => r.data.data || r.data),
     });
     const refresh = () =>
@@ -248,8 +249,9 @@ export default function BusinessReview() {
                                 filters={filters}
                                 can={can}
                                 refresh={refresh}
-                                page={page}
-                                setPage={setPage}
+                                pageSize={pageSize}
+                                onPageChange={setPage}
+                                onPageSizeChange={size => { setPageSize(size); setPage(1); }}
                                 identity={identity}
                             />
                         )}

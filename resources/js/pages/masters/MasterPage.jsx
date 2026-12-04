@@ -2,6 +2,8 @@ import { useState } from "react";
 import { setCredentials } from "../../store/authSlice";
 import { useDispatch, useSelector } from "react-redux";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import DataTable from "../../components/ui/DataTable";
+import { TablePagination } from "../../components/ui/TablePagination";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import toast from "react-hot-toast";
@@ -110,10 +112,19 @@ function ImportForm({ url, fields, onDone }) {
         <code className="block break-words text-xs">{[...fields.map(([key]) => key), "is_active"].join(", ")}</code>
         <p className="text-xs">Use 1 for active and 0 for inactive. Reference related records by ID. Separate permission IDs with a vertical bar.</p>
         <input type="file" aria-label="Import file" accept=".csv,.xlsx" disabled={mutation.isPending} onChange={e => {setFile(e.target.files[0]); setPreview(null);}}/>
-        {preview && <div className="max-h-64 overflow-auto"><p>{preview.rows.length} records · {preview.invalid} invalid</p>
-            <table className="mt-2 w-full text-left text-xs"><thead><tr><th>Row</th><th>Values</th><th>Validation</th></tr></thead><tbody>
-                {preview.rows.map(r => <tr className="border-t" key={r.row}><td>{r.row}</td><td className="py-2">{Object.values(r.data).join(" · ")}</td><td>{r.errors.join(" ") || "Ready"}</td></tr>)}
-            </tbody></table></div>}
+        {preview && <div className="space-y-2">
+            <p>{preview.invalid} invalid</p>
+            <DataTable
+                data={preview.rows}
+                searchable={false}
+                pageSize={10}
+                columns={[
+                    { accessorKey: "row", header: "Row" },
+                    { id: "values", header: "Values", accessorFn: row => Object.values(row.data).join(" · ") },
+                    { id: "validation", header: "Validation", accessorFn: row => row.errors.join(" ") || "Ready" },
+                ]}
+            />
+        </div>}
         <Button variant="primary" loading={mutation.isPending} disabled={!file || !!preview?.invalid} onClick={() => mutation.mutate(!!preview)}>{preview ? "Confirm import" : "Preview file"}</Button>
     </div>;
 }
@@ -126,7 +137,7 @@ export function MasterPage({ kind, fields, Form }) {
     const allowed = action => can(access(kind, action)) && (kind !== "permissions" || ["view","export"].includes(action) || can("system.admin"));
     const dispatch = useDispatch();
     const client = useQueryClient();
-    const [filters, setFilters] = useState({ page: 1, sort: "name", direction: "asc" });
+    const [filters, setFilters] = useState({ page: 1, per_page: 20, sort: "name", direction: "asc" });
     const [modal, setModal] = useState(null);
     const cache = ["admin-masters", user?.tenant_id, user?.id, kind];
     const list = useQuery({ queryKey: [...cache, filters], queryFn: () => request(url, { params: filters }) });
@@ -192,10 +203,18 @@ export function MasterPage({ kind, fields, Form }) {
                 </div></td></tr>;
         })}</tbody></table></div>
         {list.isPending || list.isError || !list.data?.data.length ? <p className="p-6 text-center text-sm">{list.isPending ? "Loading records…" : list.isError ? errorText(list.error) : "No matching records"}</p> : null}
-        <div className="flex items-center justify-between gap-2 p-4 text-sm"><span>{list.data?.total ?? 0} records</span><div className="flex items-center gap-2">
-            <Button size="sm" disabled={filters.page === 1} onClick={() => setFilters({...filters,page:filters.page-1})}>Previous</Button>
-            <span>{filters.page} / {list.data?.last_page || 1}</span><Button size="sm" disabled={!list.data || filters.page >= list.data.last_page} onClick={() => setFilters({...filters,page:filters.page+1})}>Next</Button>
-        </div></div>
+        <div className="p-4">
+            <TablePagination
+                page={list.data?.current_page ?? filters.page}
+                pageCount={list.data?.last_page ?? 1}
+                pageSize={filters.per_page}
+                total={list.data?.total}
+                rowCount={list.data?.data.length ?? 0}
+                updating={list.isPending}
+                onPageChange={page => setFilters(current => ({ ...current, page }))}
+                onPageSizeChange={per_page => setFilters(current => ({ ...current, per_page, page: 1 }))}
+            />
+        </div>
     </section>
     {modal && <Dialog title={({create:"Add",edit:"Edit",delete:"Delete",status:record?.is_active ? "Deactivate" : "Activate",view:"View",import:"Import"})[modal.type] + " " + masters[kind].toLowerCase()} onClose={close}>
         {modal.type === "import" ? <ImportForm url={url} fields={fields} onDone={done}/> :

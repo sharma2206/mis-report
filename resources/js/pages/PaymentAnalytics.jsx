@@ -1,3 +1,4 @@
+import { PaginatedRows } from '../components/ui/TablePagination';
 /**
  * PaymentAnalytics — Cash/UPI/Card/Insurance/Corporate split, trends, multi-mode analysis.
  */
@@ -443,58 +444,62 @@ export default function PaymentAnalytics() {
                         title="Transaction Category Breakdown"
                         icon={Wallet}
                     >
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-[12px]">
-                                <thead>
-                                    <tr className="border-b border-slate-200">
-                                        <th className="text-left py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
-                                            Category
-                                        </th>
-                                        <th className="text-right py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
-                                            Amount
-                                        </th>
-                                        <th className="text-right py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
-                                            Share
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-50">
-                                    {byTxn.map((r, i) => (
-                                        <tr
-                                            key={r.category ?? i}
-                                            className="hover:bg-slate-50 transition-colors"
-                                        >
-                                            <td className="py-2 px-3">
-                                                <div className="flex items-center gap-2">
-                                                    <div
-                                                        className="w-2 h-2 rounded-full flex-shrink-0"
-                                                        style={{
-                                                            background:
-                                                                PAL[
-                                                                    i %
-                                                                        PAL.length
-                                                                ],
-                                                        }}
-                                                    />
-                                                    <span className="font-600 text-slate-700">
-                                                        {r.category}
-                                                    </span>
-                                                </div>
-                                            </td>
-                                            <td className="py-2 px-3 text-right font-700 text-slate-800 tabular-nums">
-                                                {fmtRupee(r.amount ?? r.total)}
-                                            </td>
-                                            <td className="py-2 px-3 text-right font-600 text-slate-500">
-                                                {fmtPctN(
-                                                    r.amount ?? r.total,
-                                                    total,
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <PaginatedRows rows={byTxn}>
+                            {(visibleRows, start) => (
+                                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table rows">
+                                    <table className="w-full text-[12px]">
+                                        <thead className="bg-slate-100">
+                                            <tr className="border-b border-slate-200">
+                                                <th className="text-left py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
+                                                    Category
+                                                </th>
+                                                <th className="text-right py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
+                                                    Amount
+                                                </th>
+                                                <th className="text-right py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
+                                                    Share
+                                                </th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-50">
+                                            {visibleRows.map((r, i) => (
+                                                <tr
+                                                    key={r.category ?? (start + i)}
+                                                    className="even:bg-slate-50/70 hover:bg-blue-50/70 transition-colors"
+                                                >
+                                                    <td className="py-2 px-3">
+                                                        <div className="flex items-center gap-2">
+                                                            <div
+                                                                className="w-2 h-2 rounded-full flex-shrink-0"
+                                                                style={{
+                                                                    background:
+                                                                        PAL[
+                                                                            (start + i) %
+                                                                                PAL.length
+                                                                        ],
+                                                                }}
+                                                            />
+                                                            <span className="font-600 text-slate-700">
+                                                                {r.category}
+                                                            </span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="py-2 px-3 text-right font-700 text-slate-800 tabular-nums">
+                                                        {fmtRupee(r.amount ?? r.total)}
+                                                    </td>
+                                                    <td className="py-2 px-3 text-right font-600 text-slate-500">
+                                                        {fmtPctN(
+                                                            r.amount ?? r.total,
+                                                            total,
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </PaginatedRows>
                     </Section>
                 )}
             </main>

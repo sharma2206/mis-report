@@ -26,7 +26,7 @@ class BusinessReviewController extends Controller
             $report['period_note'] = 'The August group revenue control differs between slides 6 and 29. Compare the approved publication revision before sign-off.';
         }
         if ($section === 'targets') {
-            $report['revisions'] = $targets->history($scope)->paginate(50);
+            $report['revisions'] = $targets->history($scope)->paginate($r->perPage());
             $report['target_metrics'] = TargetAchievementService::METRICS;
         }
 
@@ -49,7 +49,7 @@ class BusinessReviewController extends Controller
                 'approval_status' => 'Pending'];
         }
 
-        return ['rows' => $s->records($f)->select('*')->selectRaw('source_value - reference_value AS variance')->orderBy('period_from')->orderBy('metric')->paginate(50),
+        return ['rows' => $s->records($f)->select('*')->selectRaw('source_value - reference_value AS variance')->orderBy('period_from')->orderBy('metric')->paginate($r->perPage()),
             'live' => $live, 'published_differences' => $s->publishedDifferences($f), 'branches' => $f['branches'], 'statuses' => $s::STATUSES];
     }
 
@@ -67,7 +67,7 @@ class BusinessReviewController extends Controller
         $metric = $r->validate(['metric' => ['nullable', Rule::in(ReviewMetrics::INPUTS)]])['metric'] ?? null;
 
         return $q->when($metric, fn ($q, $v) => $q->where('s.metric', $v))->select('b.day', 'b.branch_id', 'b.revision', 's.source_record', 's.metric', 's.value', 's.department', 's.speciality')
-            ->orderBy('b.day')->orderBy('s.id')->paginate(50);
+            ->orderBy('b.day')->orderBy('s.id')->paginate($r->perPage());
     }
 
     public function review(Request $r, int $id, ReportingReconciliationService $s)

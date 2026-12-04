@@ -21,7 +21,7 @@ class BusinessReviewMappingController extends Controller
 
         return DB::table($table)->where('tenant_id', $scope['tenant'])->whereIn('branch_id', array_keys($scope['branches']))
             ->select('branch_id', "$source as source", "$label as label", 'effective_from', 'effective_to', 'approved_by')
-            ->orderByDesc('effective_from')->orderBy('id')->paginate(50);
+            ->orderByDesc('effective_from')->orderBy('id')->paginate($request->perPage());
     }
 
     public function store(BusinessReviewRequest $request, string $kind)

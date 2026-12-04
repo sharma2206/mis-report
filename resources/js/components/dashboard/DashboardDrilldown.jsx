@@ -100,18 +100,36 @@ const currency = new Intl.NumberFormat("en-IN", {
     maximumFractionDigits: 0,
 });
 
-export const DashboardDrilldown = ({ selection, onClose, params }) => {
-    const [page, setPage] = useState(1);
-    const type = selection?.type;
+const PAGE_SIZE = 25;
 
-    const { data, isLoading, isError } = useQuery({
-        queryKey: ["dashboard-drilldown", type, params, page],
+export const DashboardDrilldown = ({ selection, onClose, params }) => (
+    <DrilldownDrawer
+        open={!!selection}
+        title={selection?.label || "Metric details"}
+        description="Records use the same branches, dates, and dimensions as the dashboard metric."
+        onClose={onClose}
+    >
+        {selection && (
+            <DrilldownRecords
+                key={JSON.stringify([selection.type, params])}
+                type={selection.type}
+                params={params}
+            />
+        )}
+    </DrilldownDrawer>
+);
+
+function DrilldownRecords({ type, params }) {
+    const [page, setPage] = useState(1);
+    const [pageSize, setPageSize] = useState(PAGE_SIZE);
+
+    const { data, isLoading, isError, isPlaceholderData } = useQuery({
+        queryKey: ["dashboard-drilldown", type, params, page, pageSize],
         queryFn: () =>
             analyticsApi
-                .drilldown(type, { ...params, page, limit: 25 })
+                .drilldown(type, { ...params, page, limit: pageSize })
                 .then((r) => r.data),
-        enabled: !!type,
-        keepPreviousData: true,
+        placeholderData: (previousData) => previousData,
     });
 
     const pagination = data?.success ? data.data : null;
@@ -137,15 +155,7 @@ export const DashboardDrilldown = ({ selection, onClose, params }) => {
     );
 
     return (
-        <DrilldownDrawer
-            open={!!selection}
-            title={selection?.label || "Metric details"}
-            description="Records use the same branches, dates, and dimensions as the dashboard metric."
-            onClose={() => {
-                setPage(1);
-                onClose();
-            }}
-        >
+        <>
             {isError ? (
                 <div
                     className="rounded-md border p-4 text-[12px]"
@@ -162,16 +172,23 @@ export const DashboardDrilldown = ({ selection, onClose, params }) => {
                 <DataTable
                     data={rows}
                     columns={columns}
+                    pageSize={pagination?.per_page ?? pageSize}
                     searchable={false}
                     loading={isLoading}
+                    updating={isPlaceholderData}
                     emptyText="No records match the applied filters."
                     server={{
+                        page: pagination?.current_page ?? page,
                         total: pagination?.total || 0,
                         pageCount: pagination?.last_page || 1,
                         onPageChange: setPage,
+                        onPageSizeChange: (size) => {
+                            setPageSize(size);
+                            setPage(1);
+                        },
                     }}
                 />
             )}
-        </DrilldownDrawer>
+        </>
     );
-};
+}

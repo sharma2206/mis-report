@@ -45,6 +45,9 @@ export function ReviewTable({
     rows,
     empty = "No records for this period.",
     onSelect,
+    server,
+    pageSize = 10,
+    updating = false,
 }) {
     const keys = Object.keys(rows[0] || {}).filter(
         (k) => !["tenant_id", "created_at", "updated_at"].includes(k),
@@ -72,7 +75,10 @@ export function ReviewTable({
             data={rows}
             columns={columns}
             emptyText={empty}
-            pageSize={10}
+            pageSize={pageSize}
+            server={server}
+            searchable={!server}
+            updating={updating}
         />
     );
 }
@@ -141,13 +147,14 @@ export function ReviewReports({ report, section, filters, identity }) {
     const [metric, setMetric] = useState("");
     const [showEvidence, setShowEvidence] = useState(false),
         [evidencePage, setEvidencePage] = useState(1);
+    const [evidencePageSize, setEvidencePageSize] = useState(50);
     const evidence = useQuery({
-        queryKey: ["brm-evidence", identity, filters, evidencePage],
+        queryKey: ["brm-evidence", identity, filters, evidencePage, evidencePageSize],
         enabled: showEvidence,
         queryFn: () =>
             client
                 .get("/business-review/evidence", {
-                    params: { ...filters, page: evidencePage },
+                    params: { ...filters, page: evidencePage, per_page: evidencePageSize },
                 })
                 .then((r) => r.data),
     });
@@ -289,40 +296,21 @@ export function ReviewReports({ report, section, filters, identity }) {
                     ) : evidence.isPending ? (
                         <p role="status">Loading entries…</p>
                     ) : (
-                        <>
-                            <ReviewTable
-                                rows={evidence.data.data}
-                                empty="No verified entries for this scope."
-                            />
-                            {evidence.data.last_page > 1 && (
-                                <div>
-                                    <button
-                                        disabled={evidencePage === 1}
-                                        onClick={() =>
-                                            setEvidencePage(evidencePage - 1)
-                                        }
-                                    >
-                                        Previous batch entries
-                                    </button>
-                                    {" " +
-                                        evidencePage +
-                                        " / " +
-                                        evidence.data.last_page +
-                                        " "}
-                                    <button
-                                        disabled={
-                                            evidencePage >=
-                                            evidence.data.last_page
-                                        }
-                                        onClick={() =>
-                                            setEvidencePage(evidencePage + 1)
-                                        }
-                                    >
-                                        Next batch entries
-                                    </button>
-                                </div>
-                            )}
-                        </>
+                        <ReviewTable
+                            rows={evidence.data.data}
+                            empty="No verified entries for this scope."
+                            pageSize={evidence.data.per_page ?? evidencePageSize}
+                            server={{
+                                page: evidence.data.current_page ?? evidencePage,
+                                pageCount: evidence.data.last_page,
+                                total: evidence.data.total,
+                                onPageChange: setEvidencePage,
+                                onPageSizeChange: size => {
+                                    setEvidencePageSize(size);
+                                    setEvidencePage(1);
+                                },
+                            }}
+                        />
                     ))}
             </details>
             {detail && (

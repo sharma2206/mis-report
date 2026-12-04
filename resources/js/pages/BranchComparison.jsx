@@ -1,3 +1,4 @@
+import { PaginatedRows } from '../components/ui/TablePagination';
 /**
  * BranchComparison — Side-by-side executive comparison of all branches.
  * Shows: Revenue, OP, IP, ER, Collection, Bed Occupancy, Surgeries ranking.
@@ -382,51 +383,55 @@ export default function BranchComparison() {
                             {[1, 2, 3].map(i => <div key={i} className="h-10 bg-slate-100 rounded-lg" />)}
                         </div>
                     ) : (
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-[12px]">
-                                <thead>
-                                    <tr className="border-b border-slate-200">
-                                        <th className="text-left py-2 px-3 font-700 text-slate-500 text-[10px] uppercase tracking-wider">Branch</th>
-                                        {metrics.map(m => (
-                                            <th key={m.key} className="text-right py-2 px-3 font-700 text-slate-500 text-[10px] uppercase tracking-wider whitespace-nowrap">{m.label}</th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-50">
-                                    {branchKeys.map((b, bi) => (
-                                        <tr key={b} className="hover:bg-slate-50 transition-colors">
-                                            <td className="py-2.5 px-3">
-                                                <div className="flex items-center gap-2">
-                                                    <div className="w-5 h-5 rounded-full flex items-center justify-center text-white text-[9px] font-700"
-                                                        style={{ background: PAL[bi % PAL.length] }}>
-                                                        {b.charAt(0).toUpperCase()}
-                                                    </div>
-                                                    <span className="font-700 text-slate-700 capitalize">{b}</span>
-                                                    {winner === b && <Trophy className="w-3.5 h-3.5 text-amber-500" />}
-                                                </div>
-                                            </td>
-                                            {metrics.map(({ key, format }) => {
-                                                const data    = getMetricData(key);
-                                                const val     = data[b]?.current ?? 0;
-                                                const rankMap = getRanking(data);
-                                                const r       = rankMap[b];
-                                                const fmt     = format === 'rupee' ? fmtL : fmtCount;
-                                                return (
-                                                    <td key={key} className="py-2.5 px-3 text-right">
-                                                        <span className={cn(
-                                                            'font-700 tabular-nums',
-                                                            r === 1 ? 'text-amber-700' : r === branchKeys.length ? 'text-red-600' : 'text-slate-700',
-                                                        )}>
-                                                            {fmt(val)}
-                                                        </span>
+                        <PaginatedRows rows={branchKeys}>
+                            {(visibleRows, start) => (
+                                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table rows">
+                                    <table className="w-full text-[12px]">
+                                        <thead className="bg-slate-100">
+                                            <tr className="border-b border-slate-200">
+                                                <th className="text-left py-2 px-3 font-700 text-slate-500 text-[10px] uppercase tracking-wider">Branch</th>
+                                                {metrics.map(m => (
+                                                    <th key={m.key} className="text-right py-2 px-3 font-700 text-slate-500 text-[10px] uppercase tracking-wider whitespace-nowrap">{m.label}</th>
+                                                ))}
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-50">
+                                            {visibleRows.map((b, bi) => (
+                                                <tr key={b} className="even:bg-slate-50/70 hover:bg-blue-50/70 transition-colors">
+                                                    <td className="py-2.5 px-3">
+                                                        <div className="flex items-center gap-2">
+                                                            <div className="w-5 h-5 rounded-full flex items-center justify-center text-white text-[9px] font-700"
+                                                                style={{ background: PAL[(start + bi) % PAL.length] }}>
+                                                                {b.charAt(0).toUpperCase()}
+                                                            </div>
+                                                            <span className="font-700 text-slate-700 capitalize">{b}</span>
+                                                            {winner === b && <Trophy className="w-3.5 h-3.5 text-amber-500" />}
+                                                        </div>
                                                     </td>
-                                                );
-                                            })}
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                                                    {metrics.map(({ key, format }) => {
+                                                        const data    = getMetricData(key);
+                                                        const val     = data[b]?.current ?? 0;
+                                                        const rankMap = getRanking(data);
+                                                        const r       = rankMap[b];
+                                                        const fmt     = format === 'rupee' ? fmtL : fmtCount;
+                                                        return (
+                                                            <td key={key} className="py-2.5 px-3 text-right">
+                                                                <span className={cn(
+                                                                    'font-700 tabular-nums',
+                                                                    r === 1 ? 'text-amber-700' : r === branchKeys.length ? 'text-red-600' : 'text-slate-700',
+                                                                )}>
+                                                                    {fmt(val)}
+                                                                </span>
+                                                            </td>
+                                                        );
+                                                    })}
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </PaginatedRows>
                     )}
                 </Section>
             </main>

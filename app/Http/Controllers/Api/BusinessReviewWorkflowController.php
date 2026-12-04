@@ -90,14 +90,14 @@ class BusinessReviewWorkflowController extends Controller
             ->selectRaw('COUNT(*) as actions')->groupBy('m.branch_id', 'owner.id', 'owner.name')->get()
             ->map(fn ($row) => ['branch' => $f['branches'][$row->branch_id], 'owner' => $row->owner, 'actions' => $row->actions]);
 
-        return ['rows' => $query->orderBy('a.due_date')->paginate(50), 'summary' => $summary, 'meetings' => $s->meetings($f)->whereBetween('m.meeting_date', [$f['from'], $f['to']])->orderByDesc('meeting_date')->get(),
+        return ['rows' => $query->orderBy('a.due_date')->paginate($r->perPage()), 'summary' => $summary, 'meetings' => $s->meetings($f)->whereBetween('m.meeting_date', [$f['from'], $f['to']])->orderByDesc('meeting_date')->get(),
             'branches' => $f['branches'], 'statuses' => BrmActionService::STATUSES];
     }
 
     public function history(Request $r, int $id, BrmActionService $s)
     {
         $s->actions($r->scope())->where('a.id', $id)->firstOrFail();
-        $updates = DB::table('brm_action_updates')->where('action_id', $id)->orderByDesc('id')->paginate(50);
+        $updates = DB::table('brm_action_updates')->where('action_id', $id)->orderByDesc('id')->paginate($r->perPage());
         $files = DB::table('brm_attachments')->whereIn('update_id', $updates->pluck('id'))->get(['id', 'name', 'update_id']);
 
         return ['updates' => $updates, 'attachments' => $files];

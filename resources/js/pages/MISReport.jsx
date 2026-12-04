@@ -1,3 +1,4 @@
+import { PaginatedRows } from '../components/ui/TablePagination';
 import { useState, useCallback, useRef } from "react";
 import { useSelector } from "react-redux";
 import { useQuery } from "@tanstack/react-query";
@@ -282,89 +283,93 @@ const RevenueSection = ({ sales, isLoading }) => {
             />
 
             {/* Table */}
-            <div className="overflow-x-auto">
-                <table className="w-full text-[12px]">
-                    <thead>
-                        <tr className="text-left text-[10px] font-700 uppercase tracking-wider text-slate-400 border-b-2 border-slate-100">
-                            <th className="pb-2 font-700">Category</th>
-                            <th className="pb-2 text-right font-700">
-                                FTD (₹)
-                            </th>
-                            <th className="pb-2 text-right font-700">
-                                FTD (L)
-                            </th>
-                            <th className="pb-2 text-right font-700">
-                                MTD (L)
-                            </th>
-                            <th className="pb-2 text-right font-700 hidden sm:table-cell">
-                                MTD %
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {rows.map(({ key, label, color }) => {
-                            const ftdPct =
-                                totalMtd > 0
-                                    ? (
-                                          ((mtd[key] || 0) / totalMtd) *
-                                          100
-                                      ).toFixed(1)
-                                    : "—";
-                            return (
-                                <tr
-                                    key={key}
-                                    className="border-b border-slate-50 hover:bg-slate-50 transition-colors group"
-                                >
-                                    <td className="py-2 font-500 text-slate-700 flex items-center gap-2">
-                                        <span
-                                            className="w-2 h-2 rounded-full flex-shrink-0"
-                                            style={{ background: color }}
-                                        />
-                                        {label}
+            <PaginatedRows rows={rows}>
+                {visibleRows => (
+                    <div className="overflow-x-auto rounded-lg border border-slate-200" tabIndex={0} role="region" aria-label="Table rows">
+                        <table className="w-full text-[12px]">
+                            <thead className="bg-slate-100">
+                                <tr className="text-left text-[10px] font-700 uppercase tracking-wider text-slate-400 border-b-2 border-slate-100">
+                                    <th className="pb-2 font-700">Category</th>
+                                    <th className="pb-2 text-right font-700">
+                                        FTD (₹)
+                                    </th>
+                                    <th className="pb-2 text-right font-700">
+                                        FTD (L)
+                                    </th>
+                                    <th className="pb-2 text-right font-700">
+                                        MTD (L)
+                                    </th>
+                                    <th className="pb-2 text-right font-700 hidden sm:table-cell">
+                                        MTD %
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {visibleRows.map(({ key, label, color }) => {
+                                    const ftdPct =
+                                        totalMtd > 0
+                                            ? (
+                                                  ((mtd[key] || 0) / totalMtd) *
+                                                  100
+                                              ).toFixed(1)
+                                            : "—";
+                                    return (
+                                        <tr
+                                            key={key}
+                                            className="border-b border-slate-100 even:bg-slate-50/70 hover:bg-blue-50/70 group"
+                                        >
+                                            <td className="py-2 font-500 text-slate-700 flex items-center gap-2">
+                                                <span
+                                                    className="w-2 h-2 rounded-full flex-shrink-0"
+                                                    style={{ background: color }}
+                                                />
+                                                {label}
+                                            </td>
+                                            <td
+                                                className={`py-2 text-right font-600 tabular-nums ${cfClass(toLakhs(ftd[key]))}`}
+                                            >
+                                                {fmtRupee(ftd[key])}
+                                            </td>
+                                            <td
+                                                className={`py-2 text-right font-700 tabular-nums ${cfClass(toLakhs(ftd[key]))}`}
+                                            >
+                                                {fmtL(ftd[key])}
+                                            </td>
+                                            <td className="py-2 text-right font-600 text-slate-500 tabular-nums">
+                                                {fmtL(mtd[key])}
+                                            </td>
+                                            <td className="py-2 text-right text-slate-400 tabular-nums hidden sm:table-cell">
+                                                {ftdPct}%
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                                <tr className="font-700 bg-slate-50 border-t-2 border-slate-200 text-[13px]">
+                                    <td className="py-2.5 text-slate-800">
+                                        Total Revenue
                                     </td>
                                     <td
-                                        className={`py-2 text-right font-600 tabular-nums ${cfClass(toLakhs(ftd[key]))}`}
+                                        className={`py-2.5 text-right tabular-nums ${cfClass(toLakhs(totalFtd))}`}
                                     >
-                                        {fmtRupee(ftd[key])}
+                                        {fmtRupee(totalFtd)}
                                     </td>
                                     <td
-                                        className={`py-2 text-right font-700 tabular-nums ${cfClass(toLakhs(ftd[key]))}`}
+                                        className={`py-2.5 text-right tabular-nums ${cfClass(toLakhs(totalFtd))}`}
                                     >
-                                        {fmtL(ftd[key])}
+                                        {fmtL(totalFtd)}
                                     </td>
-                                    <td className="py-2 text-right font-600 text-slate-500 tabular-nums">
-                                        {fmtL(mtd[key])}
+                                    <td className="py-2.5 text-right text-slate-600 tabular-nums">
+                                        {fmtL(totalMtd)}
                                     </td>
-                                    <td className="py-2 text-right text-slate-400 tabular-nums hidden sm:table-cell">
-                                        {ftdPct}%
+                                    <td className="py-2.5 text-right text-slate-500 tabular-nums hidden sm:table-cell">
+                                        100%
                                     </td>
                                 </tr>
-                            );
-                        })}
-                        <tr className="font-700 bg-slate-50 border-t-2 border-slate-200 text-[13px]">
-                            <td className="py-2.5 text-slate-800">
-                                Total Revenue
-                            </td>
-                            <td
-                                className={`py-2.5 text-right tabular-nums ${cfClass(toLakhs(totalFtd))}`}
-                            >
-                                {fmtRupee(totalFtd)}
-                            </td>
-                            <td
-                                className={`py-2.5 text-right tabular-nums ${cfClass(toLakhs(totalFtd))}`}
-                            >
-                                {fmtL(totalFtd)}
-                            </td>
-                            <td className="py-2.5 text-right text-slate-600 tabular-nums">
-                                {fmtL(totalMtd)}
-                            </td>
-                            <td className="py-2.5 text-right text-slate-500 tabular-nums hidden sm:table-cell">
-                                100%
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </PaginatedRows>
         </div>
     );
 };
@@ -423,63 +428,67 @@ const CollectionSection = ({ collection, isLoading }) => {
                         ))}
                 </div>
             )}
-            <div className="overflow-x-auto">
-                <table className="w-full text-[12px]">
-                    <thead>
-                        <tr className="text-left text-[10px] font-700 uppercase tracking-wider text-slate-400 border-b-2 border-slate-100">
-                            <th className="pb-2 font-700">Mode</th>
-                            <th className="pb-2 text-right font-700">
-                                FTD (₹)
-                            </th>
-                            <th className="pb-2 text-right font-700">
-                                FTD (L)
-                            </th>
-                            <th className="pb-2 text-right font-700">
-                                MTD (L)
-                            </th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {rows.map(({ key, label, color }) => (
-                            <tr
-                                key={key}
-                                className="border-b border-slate-50 hover:bg-slate-50 transition-colors"
-                            >
-                                <td className="py-2 font-500 text-slate-700 flex items-center gap-2">
-                                    <span
-                                        className="w-2 h-2 rounded-full flex-shrink-0"
-                                        style={{ background: color }}
-                                    />
-                                    {label}
-                                </td>
-                                <td className="py-2 text-right font-600 text-slate-700 tabular-nums">
-                                    {fmtRupee(ftd[key])}
-                                </td>
-                                <td className="py-2 text-right font-700 text-slate-700 tabular-nums">
-                                    {fmtL(ftd[key])}
-                                </td>
-                                <td className="py-2 text-right text-slate-500 font-600 tabular-nums">
-                                    {fmtL(mtd[key])}
-                                </td>
-                            </tr>
-                        ))}
-                        <tr className="font-700 bg-slate-50 border-t-2 border-slate-200 text-[13px]">
-                            <td className="py-2.5 text-slate-800">
-                                Total Collection
-                            </td>
-                            <td className="py-2.5 text-right text-blue-700 tabular-nums">
-                                {fmtRupee(totalFtd)}
-                            </td>
-                            <td className="py-2.5 text-right text-blue-700 tabular-nums">
-                                {fmtL(totalFtd)}
-                            </td>
-                            <td className="py-2.5 text-right text-slate-600 tabular-nums">
-                                {fmtL(totalMtd)}
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
+            <PaginatedRows rows={rows}>
+                {visibleRows => (
+                    <div className="overflow-x-auto rounded-lg border border-slate-200" tabIndex={0} role="region" aria-label="Table rows">
+                        <table className="w-full text-[12px]">
+                            <thead className="bg-slate-100">
+                                <tr className="text-left text-[10px] font-700 uppercase tracking-wider text-slate-400 border-b-2 border-slate-100">
+                                    <th className="pb-2 font-700">Mode</th>
+                                    <th className="pb-2 text-right font-700">
+                                        FTD (₹)
+                                    </th>
+                                    <th className="pb-2 text-right font-700">
+                                        FTD (L)
+                                    </th>
+                                    <th className="pb-2 text-right font-700">
+                                        MTD (L)
+                                    </th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {visibleRows.map(({ key, label, color }) => (
+                                    <tr
+                                        key={key}
+                                        className="border-b border-slate-100 even:bg-slate-50/70 hover:bg-blue-50/70"
+                                    >
+                                        <td className="py-2 font-500 text-slate-700 flex items-center gap-2">
+                                            <span
+                                                className="w-2 h-2 rounded-full flex-shrink-0"
+                                                style={{ background: color }}
+                                            />
+                                            {label}
+                                        </td>
+                                        <td className="py-2 text-right font-600 text-slate-700 tabular-nums">
+                                            {fmtRupee(ftd[key])}
+                                        </td>
+                                        <td className="py-2 text-right font-700 text-slate-700 tabular-nums">
+                                            {fmtL(ftd[key])}
+                                        </td>
+                                        <td className="py-2 text-right text-slate-500 font-600 tabular-nums">
+                                            {fmtL(mtd[key])}
+                                        </td>
+                                    </tr>
+                                ))}
+                                <tr className="font-700 bg-slate-50 border-t-2 border-slate-200 text-[13px]">
+                                    <td className="py-2.5 text-slate-800">
+                                        Total Collection
+                                    </td>
+                                    <td className="py-2.5 text-right text-blue-700 tabular-nums">
+                                        {fmtRupee(totalFtd)}
+                                    </td>
+                                    <td className="py-2.5 text-right text-blue-700 tabular-nums">
+                                        {fmtL(totalFtd)}
+                                    </td>
+                                    <td className="py-2.5 text-right text-slate-600 tabular-nums">
+                                        {fmtL(totalMtd)}
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                )}
+            </PaginatedRows>
         </div>
     );
 };
@@ -503,43 +512,47 @@ const VolumeSection = ({ volume, isLoading }) => {
         (r) => ftd[r.key] !== undefined || mtd[r.key] !== undefined,
     );
     return (
-        <div className="overflow-x-auto">
-            <table className="w-full text-[12px]">
-                <thead>
-                    <tr className="text-left text-[10px] font-700 uppercase tracking-wider text-slate-400 border-b-2 border-slate-100">
-                        <th className="pb-2 font-700">Metric</th>
-                        <th className="pb-2 text-right font-700">FTD</th>
-                        <th className="pb-2 text-right font-700">MTD</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {rows.map(({ key, label, format }) => (
-                        <tr
-                            key={key}
-                            className="border-b border-slate-50 hover:bg-slate-50 transition-colors"
-                        >
-                            <td className="py-2.5 font-500 text-slate-700">
-                                {label}
-                            </td>
-                            <td className="py-2.5 text-right font-700 text-blue-700 tabular-nums">
-                                {format === "pct"
-                                    ? fmtPct(ftd[key])
-                                    : (Number(ftd[key]) || 0).toLocaleString(
-                                          "en-IN",
-                                      )}
-                            </td>
-                            <td className="py-2.5 text-right text-slate-500 font-600 tabular-nums">
-                                {format === "pct"
-                                    ? fmtPct(mtd[key])
-                                    : (Number(mtd[key]) || 0).toLocaleString(
-                                          "en-IN",
-                                      )}
-                            </td>
-                        </tr>
-                    ))}
-                </tbody>
-            </table>
-        </div>
+        <PaginatedRows rows={rows}>
+            {visibleRows => (
+                <div className="overflow-x-auto rounded-lg border border-slate-200" tabIndex={0} role="region" aria-label="Table rows">
+                    <table className="w-full text-[12px]">
+                        <thead className="bg-slate-100">
+                            <tr className="text-left text-[10px] font-700 uppercase tracking-wider text-slate-400 border-b-2 border-slate-100">
+                                <th className="pb-2 font-700">Metric</th>
+                                <th className="pb-2 text-right font-700">FTD</th>
+                                <th className="pb-2 text-right font-700">MTD</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {visibleRows.map(({ key, label, format }) => (
+                                <tr
+                                    key={key}
+                                    className="border-b border-slate-100 even:bg-slate-50/70 hover:bg-blue-50/70"
+                                >
+                                    <td className="py-2.5 font-500 text-slate-700">
+                                        {label}
+                                    </td>
+                                    <td className="py-2.5 text-right font-700 text-blue-700 tabular-nums">
+                                        {format === "pct"
+                                            ? fmtPct(ftd[key])
+                                            : (Number(ftd[key]) || 0).toLocaleString(
+                                                  "en-IN",
+                                              )}
+                                    </td>
+                                    <td className="py-2.5 text-right text-slate-500 font-600 tabular-nums">
+                                        {format === "pct"
+                                            ? fmtPct(mtd[key])
+                                            : (Number(mtd[key]) || 0).toLocaleString(
+                                                  "en-IN",
+                                              )}
+                                    </td>
+                                </tr>
+                            ))}
+                        </tbody>
+                    </table>
+                </div>
+            )}
+        </PaginatedRows>
     );
 };
 

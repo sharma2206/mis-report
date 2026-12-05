@@ -7,7 +7,7 @@ import { TablePagination } from "../../components/ui/TablePagination";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import toast from "react-hot-toast";
-import { ArrowDownUp, Plus, Search } from "lucide-react";
+import { ArrowDownUp, Eye, Pencil, Plus, Power, Search, Trash2 } from "lucide-react";
 import api from "../../services/api";
 import { AppLayout } from "../../components/layout/AppLayout";
 import { Button } from "../../components/ui/Button";
@@ -51,13 +51,14 @@ export function MasterForm({ kind, fields, record, options, onSave, onClose }) {
     const { can } = usePermissions();
     const defaults = Object.fromEntries(fields.map(([key,, type]) => [key,
         key === "permission_ids" ? record?.permissions.map(p => p.id) || [] :
-        record?.[key] ?? (options[type]?.length === 1 ? options[type][0].id : "")]));
+        record?.[key] ?? (type === "number" ? 0 : options[type]?.length === 1 ? options[type][0].id : "")]));
     const { register, watch, setValue, handleSubmit, setError, formState: { errors, isSubmitting } } =
         useForm({ defaultValues: { ...defaults, is_active: record ? String(Number(record.is_active)) : "1" } });
     async function submit(data) {
         const shape = Object.fromEntries(fields.map(([key,, type]) => {
             if (type === "permissions") return [key, z.array(z.number())];
             if (type === "email") return [key, z.union([z.email(), z.literal("")])];
+            if (type === "number") return [key, z.number().int().min(0).max(2147483647)];
             let rule = z.coerce.string().trim().max(255);
             if (["name","key","slug","code","module","action","department_id","hospital_id"].includes(key)) rule = rule.min(1, "This field is required.");
             return [key, rule];
@@ -76,7 +77,7 @@ export function MasterForm({ kind, fields, record, options, onSave, onClose }) {
     return <form onSubmit={handleSubmit(submit)} noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
             {fields.map(([key, label, type]) => {
-                const props = { id: "master-" + key, className: input, ...register(key) };
+                const props = { id: "master-" + key, className: input, ...register(key, { valueAsNumber: type === "number" }) };
                 const locked = record && (key === "key" || (record.is_system && ["slug","name"].includes(key)) || (kind === "permissions" && !record.created_by && ["slug","module","action"].includes(key)));
                 return <div key={key} className={["textarea","permissions"].includes(type) ? "sm:col-span-2" : ""}>
                     <label htmlFor={props.id} className="mb-1 block text-sm font-medium">{label}</label>
@@ -129,7 +130,7 @@ function ImportForm({ url, fields, onDone }) {
     </div>;
 }
 
-export function MasterPage({ kind, fields, Form }) {
+export function MasterPage({ kind, fields, tableFields, Form }) {
     const url = endpoint(kind);
     const title = masters[kind] + " Master";
     const user = useSelector(s => s.auth.user);
@@ -164,14 +165,14 @@ export function MasterPage({ kind, fields, Form }) {
     const filter = (key, value) => setFilters(last => ({ ...last, page: 1, [key]: value || undefined }));
     const code = fields[0][0];
     const sort = key => setFilters(last => ({ ...last, page: 1, sort: key, direction: last.sort === key && last.direction === "asc" ? "desc" : "asc" }));
-    const columns = [fields[0],fields[1], ...fields.filter(([k]) => ["city","module","department_id","description"].includes(k)).slice(0,1)];
+    const columns = tableFields ?? [fields[0],fields[1], ...fields.filter(([k]) => ["city","module","department_id","description"].includes(k)).slice(0,1)];
     const values = options.data || {};
     const display = (row, key, type) => {
         if (key === "permission_ids") return row.permissions.map(p => p.name).join(", ") || "—";
         if (key === "department_id") return row.department?.name || row.department_id;
         if (key === "is_active") return active(row.is_active);
-        if (type === "hospitals") return values.hospitals?.find(h => h.id === row[key])?.name || row[key];
-        return row[key] || "—";
+        if (type === "hospitals") return row.hospital?.name ?? values.hospitals?.find(h => h.id === row[key])?.name ?? row[key] ?? "—";
+        return row[key] === "" ? "—" : row[key] ?? "—";
     };
     const related = fields.find(([, , type]) => ["departments","hospitals"].includes(type));
     const download = format => triggerDownload(() => api.get(url + "/export", { baseURL: "/", params: { ...filters, format }, responseType: "blob" }),
@@ -194,12 +195,19 @@ export function MasterPage({ kind, fields, Form }) {
             {[...columns, ["is_active","Status"]].map(([key,label]) => <th key={key} className="px-4 py-3"><button className="inline-flex items-center gap-1" onClick={() => sort(key)}>{label}<ArrowDownUp size={12}/></button></th>)}<th className="px-4">Actions</th>
         </tr></thead><tbody>{list.data?.data.map(row => {
             const locked = kind === "roles" && ((row.is_system && row.slug === "system_administrator") || (!row.tenant_id && !can("system.admin")));
-            return <tr key={row.id} className="border-b border-[var(--color-border)]">{columns.map(([key,,type]) => <td key={key} className="px-4 py-3">{display(row,key,type)}</td>)}
+            const rowAction = (label, type, icon, variant = "secondary") => (
+                <Button type="button" size="icon" variant={variant} icon={icon}
+                    className="focus-visible:ring-2 focus-visible:ring-[var(--color-primary)]"
+                    title={label} aria-label={`${label} ${row.name}`}
+                    onClick={() => setModal({ type, id: row.id })} />
+            );
+            return <tr key={row.id} className="border-b border-[var(--color-border)] hover:bg-[var(--color-surface-secondary)]">{columns.map(([key,,type,render]) => <td key={key} className="px-4 py-3">{render ? render(row) : display(row,key,type)}</td>)}
                 <td className="px-4"><span className={"rounded-full px-2 py-1 text-xs " + (row.is_active ? "bg-emerald-100 text-emerald-800" : "bg-slate-100 text-slate-600")}>{active(row.is_active)}</span></td>
-                <td className="px-4"><div className="flex gap-3 whitespace-nowrap text-xs font-medium text-blue-600">
-                    <button onClick={() => setModal({ type: "view", id: row.id })}>View</button>
-                    {!locked && allowed("edit") && <><button onClick={() => setModal({ type: "edit", id: row.id })}>Edit</button>{!row.is_system && <button onClick={() => setModal({ type: "status", id: row.id })}>{row.is_active ? "Deactivate" : "Activate"}</button>}</>}
-                    {!locked && !row.is_system && allowed("delete") && (kind !== "permissions" || row.created_by) ? <button className="text-red-600" onClick={() => setModal({ type: "delete", id: row.id })}>Delete</button> : null}
+                <td className="px-4"><div className="flex gap-1.5">
+                    {rowAction("View", "view", Eye)}
+                    {!locked && allowed("edit") && rowAction("Edit", "edit", Pencil)}
+                    {!locked && !row.is_system && allowed("edit") && rowAction(row.is_active ? "Deactivate" : "Activate", "status", Power, row.is_active ? "secondary" : "success")}
+                    {!locked && !row.is_system && allowed("delete") && (kind !== "permissions" || row.created_by) && rowAction("Delete", "delete", Trash2, "danger")}
                 </div></td></tr>;
         })}</tbody></table></div>
         {list.isPending || list.isError || !list.data?.data.length ? <p className="p-6 text-center text-sm">{list.isPending ? "Loading records…" : list.isError ? errorText(list.error) : "No matching records"}</p> : null}

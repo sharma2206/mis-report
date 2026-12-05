@@ -41,6 +41,9 @@ class MasterService
         if ($master === 'sub-departments') {
             $query->with('department:id,name');
         }
+        if ($master === 'branches') {
+            $query->with('hospital:id,name');
+        }
 
         return $query;
     }
@@ -72,7 +75,7 @@ class MasterService
     public function fields(string $master): array
     {
         return array_merge([self::codeField($master), 'name'], match ($master) {
-            'branches' => ['hospital_id', 'address', 'city', 'state', 'contact_number', 'email'],
+            'branches' => ['hospital_id', 'bed_count', 'address', 'city', 'state', 'contact_number', 'email'],
             'sub-departments' => ['department_id', 'description'],
             'roles' => ['description', 'permission_ids'],
             'permissions' => ['module', 'action', 'description'],

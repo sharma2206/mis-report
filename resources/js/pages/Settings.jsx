@@ -1,117 +1,166 @@
-import axios from 'axios';
-import { useSelector } from 'react-redux';
-import { Navigate } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
-import { Settings2, RefreshCw, Server, GitBranch, Shield, Clock, CheckCircle, XCircle, Loader2 } from 'lucide-react';
-import { AppLayout } from '../components/layout/AppLayout';
-import { useBranches } from '../hooks/useBranches';
-import { usePermissions } from '../hooks/usePermissions';
-import BranchManager from '../components/BranchManager';
-import { Section } from '../components/ui/Section';
-import { selectToken } from '../store/authSlice';
-import { cn } from '../utils/cn';
+﻿import axios from "axios";
+import { useDispatch, useSelector } from "react-redux";
+import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import {
+    Activity, ArrowUpRight, Building2, Clock, FileText,
+    Moon, RefreshCw, Shield, Sun, UserRound, Users,
+} from "lucide-react";
+import { AppLayout } from "../components/layout/AppLayout";
+import { Button } from "../components/ui/Button";
+import { DateRangeFilter } from "../components/ui/DateRangeFilter";
+import { PageHeader } from "../components/ui/PageHeader";
+import { usePermissions } from "../hooks/usePermissions";
+import { selectUser } from "../store/authSlice";
+import { selectDarkMode, setDarkMode } from "../store/reportSlice";
+import { access } from "./masters/catalog";
 
-const Row = ({ label, value, status }) => (
-    <div className="flex items-center justify-between py-2 border-b border-slate-50 last:border-0">
-        <span className="text-[11px] text-slate-500">{label}</span>
-        <div className="flex items-center gap-1.5">
-            {status === 'ok'    && <CheckCircle className="w-3.5 h-3.5 text-green-500" />}
-            {status === 'error' && <XCircle     className="w-3.5 h-3.5 text-red-500"   />}
-            <span className="text-[11px] font-600 text-slate-700">{value ?? '—'}</span>
+const administration = [
+    { label: "Branch Master", description: "Manage locations and bed capacity", path: "/admin/branches", permission: access("branches", "view"), icon: Building2 },
+    { label: "Users", description: "Manage user accounts", path: "/users", permission: "users.view", icon: Users },
+    { label: "Roles", description: "Review roles and permissions", path: "/roles", permission: "roles.view", icon: Shield },
+    { label: "Scheduler", description: "Review report schedules and recent activity", path: "/scheduler", permission: "scheduler.view", icon: Clock },
+    { label: "Audit Logs", description: "Review recorded account and report activity", path: "/audit-logs", permission: "audit_logs.view", icon: FileText },
+];
+
+function SettingsPanel({ title, icon: Icon, children, action }) {
+    return (
+        <section className="rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)]">
+            <header className="flex flex-wrap items-center gap-3 border-b border-[var(--color-border)] px-5 py-4">
+                <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-[var(--color-surface-secondary)] text-[var(--color-primary)]">
+                    <Icon className="size-4" aria-hidden="true" />
+                </span>
+                <h2 className="grow text-sm font-semibold">{title}</h2>
+                {action}
+            </header>
+            {children}
+        </section>
+    );
+}
+
+function Detail({ label, children }) {
+    return (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-3">
+            <dt className="text-sm text-[var(--color-text-secondary)]">{label}</dt>
+            <dd className="min-w-0 break-words text-sm font-medium">{children || "—"}</dd>
         </div>
-    </div>
-);
+    );
+}
 
-const BRANCH_COLORS = ['bg-blue-100 text-blue-700', 'bg-violet-100 text-violet-700'];
-
-export default function Settings() {
-    const token = useSelector(selectToken);
-    const { branches } = useBranches();
-    const { canAll } = usePermissions();
-
-    const healthQ = useQuery({
-        queryKey: ['health-check'],
-        queryFn:  () => axios.get('/api/health', { withCredentials: true }).then(r => r.data),
-        refetchInterval: 60_000,
-    });
-
-    if (!token) return <Navigate to="/login" replace />;
-
-    const health = healthQ.data ?? {};
+function ServiceStatus({ value, success, failure }) {
+    if (value !== "ok" && value !== "error") return "Unknown";
+    const healthy = value === "ok";
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center flex-shrink-0">
-                    <Settings2 className="w-3.5 h-3.5 text-slate-600" />
-                </div>
-                <div className="flex-1">
-                    <h1 className="text-[15px] font-700 text-slate-800">System Settings</h1>
-                    <p className="text-[11px] text-slate-400">Configuration overview &amp; system health</p>
-                </div>
-                <button onClick={() => healthQ.refetch()}
-                    className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">
-                    <RefreshCw className={cn('w-3.5 h-3.5', healthQ.isFetching && 'animate-spin text-slate-500')} />
-                </button>
-            </div>
-        }>
-            <main className="flex-1 overflow-y-auto p-4 space-y-4">
+        <span className={`inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs ${healthy ? "bg-emerald-100 text-emerald-800" : "bg-red-100 text-red-800"}`}>
+            <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
+            {healthy ? success : failure}
+        </span>
+    );
+}
 
-                {/* System health */}
-                <Section title="System Health" icon={Server}>
-                    {healthQ.isLoading ? (
-                        <div className="flex items-center gap-2 text-[11px] text-slate-400">
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" /> Checking…
+export default function Settings() {
+    const dispatch = useDispatch();
+    const user = useSelector(selectUser);
+    const darkMode = useSelector(selectDarkMode);
+    const { can } = usePermissions();
+    const tools = administration.filter(({ permission }) => can(permission));
+    const health = useQuery({
+        queryKey: ["health-check"],
+        queryFn: async ({ signal }) => (await axios.get("/api/health", { signal, timeout: 10000 })).data,
+        retry: false,
+    });
+
+    const roles = (user?.roles ?? []).filter((role) => role.is_active !== false).map((role) => role.name ?? role.slug).filter(Boolean);
+    const checkedAt = health.data?.timestamp ? new Date(health.data.timestamp) : null;
+
+    return (
+        <AppLayout topbar={<PageHeader title="System Settings" description="Manage your preferences and check system availability." />}>
+            <main className="mx-auto grid w-full max-w-6xl items-start gap-5 p-4 sm:p-6 lg:grid-cols-2">
+                <div className="grid gap-5">
+                    <SettingsPanel title="Preferences" icon={Sun}>
+                        <div className="divide-y divide-[var(--color-border)] px-5">
+                            <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+                                <div>
+                                    <p className="text-sm font-medium">Appearance</p>
+                                    <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">Saved in this browser</p>
+                                </div>
+                                <div role="group" aria-label="Appearance" className="flex gap-1 rounded-lg bg-[var(--color-surface-secondary)] p-1">
+                                    {[{ label: "Light", dark: false, icon: Sun }, { label: "Dark", dark: true, icon: Moon }].map(({ label, dark, icon: Icon }) => (
+                                        <button key={label} type="button" aria-pressed={darkMode === dark}
+                                            onClick={() => dispatch(setDarkMode(dark))}
+                                            className="focus-ring inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-[var(--color-text-secondary)] aria-pressed:bg-[var(--color-surface)] aria-pressed:font-semibold aria-pressed:text-[var(--color-primary)] aria-pressed:shadow-sm">
+                                            <Icon className="size-4" aria-hidden="true" />
+                                            {label}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                            <div className="flex flex-wrap items-center justify-between gap-3 py-4">
+                                <div>
+                                    <p className="text-sm font-medium">Report period</p>
+                                    <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">Applies to pages that use the global date filter</p>
+                                </div>
+                                <DateRangeFilter className="ml-auto" />
+                            </div>
                         </div>
-                    ) : (
-                        <div>
-                            <Row label="API Status"       value={health.status === 'ok' ? 'Operational' : 'Degraded'} status={health.status === 'ok' ? 'ok' : 'error'} />
-                            <Row label="Database"         value={health.db === 'ok' ? 'Connected' : 'Error'} status={health.db === 'ok' ? 'ok' : 'error'} />
-                            <Row label="Last checked"     value={health.timestamp ? new Date(health.timestamp).toLocaleTimeString('en-IN') : '—'} />
+                    </SettingsPanel>
+
+                    <SettingsPanel title="Signed-in account" icon={UserRound}>
+                        <dl className="divide-y divide-[var(--color-border)] px-5 py-1">
+                            <Detail label="Name">{user?.name}</Detail>
+                            <Detail label="Email">{user?.email}</Detail>
+                            <Detail label="Roles">{roles.join(", ") || user?.role}</Detail>
+                            {user?.profile?.designation && <Detail label="Designation">{user.profile.designation}</Detail>}
+                            {user?.default_branch && <Detail label="Default branch">{user.default_branch}</Detail>}
+                        </dl>
+                    </SettingsPanel>
+                </div>
+
+                <div className="grid gap-5">
+                    <SettingsPanel title="System health" icon={Activity} action={
+                        <Button type="button" size="sm" icon={RefreshCw} disabled={health.isFetching} onClick={() => health.refetch()}>
+                            Refresh
+                        </Button>
+                    }>
+                        <div className="px-5 py-1" aria-busy={health.isFetching}>
+                            {health.isFetching && <p role="status" className="py-3 text-sm text-[var(--color-text-secondary)]">Checking system health…</p>}
+                            {!health.isFetching && health.isError && (
+                                <p role="alert" className="py-3 text-sm text-[var(--color-danger)]">Could not verify system health. Use Refresh to try again.</p>
+                            )}
+                            {!health.isFetching && !health.isError && (
+                                <dl className="divide-y divide-[var(--color-border)]">
+                                    <Detail label="API"><ServiceStatus value={health.data?.status} success="Operational" failure="Degraded" /></Detail>
+                                    <Detail label="Database"><ServiceStatus value={health.data?.db} success="Connected" failure="Unavailable" /></Detail>
+                                    <Detail label="Last checked">
+                                        {checkedAt && !Number.isNaN(checkedAt.getTime()) && <time dateTime={health.data.timestamp}>
+                                            {checkedAt.toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })}
+                                        </time>}
+                                    </Detail>
+                                </dl>
+                            )}
                         </div>
+                    </SettingsPanel>
+
+                    {tools.length > 0 && (
+                        <SettingsPanel title="Administration" icon={Shield}>
+                            <ul className="divide-y divide-[var(--color-border)] px-3 py-1">
+                                {tools.map(({ label, description, path, icon: Icon }) => (
+                                    <li key={path}>
+                                        <Link to={path} className="focus-ring flex items-center gap-3 rounded-lg px-2 py-3 hover:bg-[var(--color-surface-secondary)]">
+                                            <Icon className="size-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                                            <span className="grow">
+                                                <span className="block text-sm font-medium">{label}</span>
+                                                <span className="block text-xs text-[var(--color-text-secondary)]">{description}</span>
+                                            </span>
+                                            <ArrowUpRight className="size-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                                        </Link>
+                                    </li>
+                                ))}
+                            </ul>
+                        </SettingsPanel>
                     )}
-                </Section>
-
-                {/* Branch configuration */}
-                <Section title="Branches" icon={GitBranch}>
-                    {canAll('system.admin', 'branch.global_access') ? <BranchManager /> : <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        {branches.map((b, i) => (
-                            <motion.div key={b.key} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.06 }}
-                                className="border border-slate-200 rounded-xl p-4">
-                                <div className="flex items-center gap-3 mb-3">
-                                    <span className={cn('text-[10px] font-700 uppercase px-2 py-0.5 rounded-full', BRANCH_COLORS[i % BRANCH_COLORS.length])}>{b.key}</span>
-                                    <span className="text-[13px] font-700 text-slate-800">{b.label}</span>
-                                </div>
-                                <div className="space-y-1.5">
-                                    <Row label="Hospital name" value={`${b.label} Hospital`} />
-                                    <Row label="Bed capacity"  value={`${b.beds} beds`} />
-                                    <Row label="Status"        value="Active" status="ok" />
-                                </div>
-                            </motion.div>
-                        ))}
-                    </div>}
-                </Section>
-
-                {/* Authentication */}
-                <Section title="Authentication" icon={Shield}>
-                    <Row label="Method"           value="Laravel Sanctum (SPA cookie)" />
-                    <Row label="Session guard"    value="auth:sanctum" />
-                    <Row label="Permission layer" value="Spatie Laravel Permission" />
-                    <Row label="CSRF protection"  value="Enabled" status="ok" />
-                </Section>
-
-                {/* Scheduler */}
-                <Section title="Task Scheduler" icon={Clock}>
-                    <Row label="Laravel scheduler" value="routes/console.php" />
-                    <Row label="Queue driver"       value="database" />
-                    <Row label="MIS Daily"          value="07:00 daily" />
-                    <Row label="MIS Weekly"         value="Monday 08:00" />
-                    <Row label="MIS Monthly"        value="1st of month 08:00" />
-                    <Row label="BRM Weekly"         value="Monday 08:30" />
-                    <Row label="BRM Monthly"        value="Last day of month 22:00" />
-                </Section>
-
+                </div>
             </main>
         </AppLayout>
     );

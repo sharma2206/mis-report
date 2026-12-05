@@ -3,6 +3,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import DepartmentMaster from "../pages/masters/DepartmentMaster";
 import RoleMaster from "../pages/masters/RoleMaster";
+import BranchMaster from "../pages/masters/BranchMaster";
 import api from "../services/api";
 
 const permissions = vi.hoisted(() => new Set());
@@ -12,8 +13,11 @@ vi.mock("../components/layout/AppLayout", () => ({AppLayout: ({children}) => <ma
 vi.mock("../services/api", () => ({default: {request: vi.fn(), get: vi.fn()}}));
 afterEach(() => {permissions.clear(); vi.resetAllMocks();});
 
-function open(Page, options = {}) {
-    api.request.mockImplementation(async ({url}) => ({data: url.endsWith("/options") ? options : {data: [], last_page: 1, total: 0}}));
+function open(Page, options = {}, records = []) {
+    api.request.mockImplementation(async ({url}) => ({
+        data: url.endsWith("/options") ? options
+            : records.find(record => url.endsWith(`/${record.id}`)) ?? {data: records, last_page: 1, total: records.length},
+    }));
     api.get.mockResolvedValue({data: {data: {id: 1}}});
     render(<QueryClientProvider client={new QueryClient()}><Page /></QueryClientProvider>);
 }
@@ -22,6 +26,26 @@ it("shows read-only records to a viewer", async () => {
     open(DepartmentMaster);
     expect(await screen.findByText("No matching records")).toBeInTheDocument();
     expect(screen.queryByRole("button", {name:"Add new"})).toBeNull();
+});
+
+it("shows branch details including zero beds and offers only permitted row actions", async () => {
+    const branch = {
+        id: 3, key: "west", name: "West Branch", is_active: true, bed_count: 0,
+        hospital: { id: 4, name: "Central Hospital" }, city: "Chennai", state: "Tamil Nadu",
+        address: "West Campus", contact_number: "5550100", email: "west@example.test",
+    };
+    permissions.add("master_branches.edit");
+    open(BranchMaster, {hospitals: [branch.hospital]}, [branch]);
+
+    expect(await screen.findByRole("cell", {name: "Central Hospital"})).toBeInTheDocument();
+    expect(screen.getByRole("cell", {name: "0"})).toBeInTheDocument();
+    expect(screen.getByText("West Campus")).toBeInTheDocument();
+    expect(screen.getByText("west@example.test")).toBeInTheDocument();
+    expect(screen.getByRole("button", {name: "Deactivate West Branch"})).toBeEnabled();
+    expect(screen.queryByRole("button", {name: "Delete West Branch"})).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", {name: "Edit West Branch"}));
+    expect(await screen.findByRole("spinbutton", {name: "Bed count"})).toHaveValue(0);
 });
 
 it("validates required fields and posts a department to its master endpoint", async () => {

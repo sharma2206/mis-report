@@ -51,20 +51,16 @@ class BranchController extends Controller
         $tenant = TenantContext::id();
         $branch = $id === null ? null : $this->branches()->findOrFail($id);
         $rules = [
-            'name' => ['required', 'string', 'max:255'],
-            'bed_count' => ['required', 'integer', 'min:0', 'max:2147483647'],
-            'is_active' => ['required', 'boolean'],
-            'hospital_id' => ['required', 'integer', Rule::exists('hospitals', 'id')->where('tenant_id', $tenant)],
-            'key' => $branch ? ['prohibited'] : [
-                'required', 'string', 'max:50', 'regex:/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/', 'not_in:all',
-                Rule::unique('branches', 'key')->where('tenant_id', $tenant),
-            ],
+            'name'          => ['required', 'string', 'max:255'],
+            'bed_count'     => ['required', 'integer', 'min:0', 'max:2147483647'],
+            'is_active'     => ['required', 'boolean'],
+            'hospital_id'   => ['required', 'integer', Rule::exists('hospitals', 'id')->where('tenant_id', $tenant)],
+            'key'           => $branch ? ['prohibited'] : ['required', 'string', Rule::unique('branches', 'key')->where('tenant_id', $tenant),],
         ];
         $data = $request->validate($rules);
         if ($branch) {
             unset($data['key']);
             $branch->update($data);
-
             return $branch;
         }
 

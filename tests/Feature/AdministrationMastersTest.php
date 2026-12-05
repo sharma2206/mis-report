@@ -55,6 +55,29 @@ class AdministrationMastersTest extends TestCase
         $this->actingAs($viewer)->getJson('/api/admin/departments')->assertForbidden();
     }
 
+    public function test_branch_master_lists_hospital_and_saved_details(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $hospital = Hospital::where('tenant_id', $admin->tenant_id)->firstOrFail();
+        $branch = $this->actingAs($admin)->postJson('/api/admin/branches', [
+            'key' => 'west-campus',
+            'name' => 'West Campus',
+            'hospital_id' => $hospital->id,
+            'bed_count' => 22,
+            'city' => 'Chennai',
+            'email' => 'west@example.test',
+            'is_active' => true,
+        ])->assertCreated()->json();
+
+        $this->getJson('/api/admin/branches?search=west-campus&sort=bed_count')
+            ->assertOk()
+            ->assertJsonPath('data.0.id', $branch['id'])
+            ->assertJsonPath('data.0.hospital.name', $hospital->name)
+            ->assertJsonPath('data.0.bed_count', 22)
+            ->assertJsonPath('data.0.city', 'Chennai')
+            ->assertJsonPath('data.0.email', 'west@example.test');
+    }
+
     public function test_tenant_and_permission_boundaries(): void
     {
         $admin = User::factory()->admin()->create();

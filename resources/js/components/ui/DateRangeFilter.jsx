@@ -75,6 +75,8 @@ export const DateRangeFilter = ({ className }) => {
             {/* ── Trigger button ───────────────────────────────────────────── */}
             <button
                 ref={triggerRef}
+                type="button"
+                aria-expanded={open}
                 onClick={() => setOpen(o => !o)}
                 className={cn(
                     'flex items-center gap-2 px-3 py-1.5 rounded-lg border text-[12px] font-500',
@@ -97,7 +99,7 @@ export const DateRangeFilter = ({ className }) => {
             {open && (
                 <div
                     ref={panelRef}
-                    className="absolute top-full mt-1.5 right-0 z-50 bg-white border border-slate-200 rounded-xl shadow-xl w-72 p-3 space-y-3"
+                    className="absolute top-full mt-1.5 right-0 z-50 bg-white border border-slate-200 rounded-xl shadow-xl w-72 max-w-[calc(100vw-5rem)] p-3 space-y-3"
                 >
                     {/* Preset grid */}
                     <div>

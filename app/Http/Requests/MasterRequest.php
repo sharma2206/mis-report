@@ -32,6 +32,7 @@ class MasterRequest extends FormRequest
             $rules['key'][] = 'regex:/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/';
             $rules['key'][] = 'not_in:all';
             $rules['hospital_id'] = ['required', 'integer', Rule::exists('hospitals', 'id')->where('tenant_id', $tenant)];
+            $rules['bed_count'] = ['sometimes', 'integer', 'min:0', 'max:2147483647'];
             foreach (['address', 'city', 'state'] as $field) {
                 $rules[$field] = ['nullable', 'string', 'max:255'];
             }

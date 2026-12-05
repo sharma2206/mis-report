@@ -1,454 +1,230 @@
-import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { motion } from "framer-motion";
-import {
-    TrendingUp,
-    Banknote,
-    DollarSign,
-    Activity,
-    Stethoscope,
-    Building2,
-    Scissors,
-    Pill,
-    FileText,
-    Clock,
-    Star,
-    ArrowRight,
-    Search,
-    Download,
-    Mail,
-    Calendar,
-} from "lucide-react";
+import { ArrowRight, Calendar, Search } from "lucide-react";
 import { AppLayout } from "../components/layout/AppLayout";
-import { selectToken } from "../store/authSlice";
-import { Navigate } from "react-router-dom";
-import { selectGlobalTo } from "../store/reportSlice";
-import { usePageBranch } from "../hooks/usePageBranch";
-import { triggerDownload } from "../utils/download";
-import { misApi } from "../services/api";
 import { PageHeader } from "../components/ui/PageHeader";
 import { FilterToolbar } from "../components/ui/FilterToolbar";
 import { TextInput } from "../components/ui/FormField";
+import { usePageBranch } from "../hooks/usePageBranch";
+import { usePermissions } from "../hooks/usePermissions";
+import { selectGlobalFrom, selectGlobalTo } from "../store/reportSlice";
+import { misApi } from "../services/api";
+import { triggerDownload } from "../utils/download";
+import { today } from "../utils/dateHelpers";
 
-const REPORT_CATALOG = [
-    {
-        category: "MIS",
-        color: "blue",
-        reports: [
-            {
-                id: "daily-mis",
-                title: "Daily MIS Report",
-                desc: "Revenue, Volume, Collections for a single day across all departments and services.",
-                icon: TrendingUp,
-                path: "/mis",
-                tags: ["Daily", "Excel", "PDF", "Email"],
-                lastGen: "Today 09:30",
-                scheduled: true,
-            },
-            {
-                id: "monthly-mis",
-                title: "Monthly MIS Report",
-                desc: "Consolidated monthly summary with MTD trend analysis and branch comparisons.",
-                icon: Calendar,
-                path: "/mis",
-                tags: ["Monthly", "Excel", "Email"],
-                lastGen: "Jul 1",
-                scheduled: true,
-            },
-        ],
-    },
-    {
-        category: "BRM",
-        color: "violet",
-        reports: [
-            {
-                id: "brm-doctor",
-                title: "BRM Report (Doctor-wise)",
-                desc: "Doctor-wise revenue in 7-sheet Excel. OP/IP/ER/Pharmacy/Procedure/Radiology/Grand Total.",
-                icon: Banknote,
-                path: "/brm",
-                tags: ["Weekly", "Monthly", "Excel", "Multi-sheet"],
-                lastGen: "Monday 08:30",
-                scheduled: true,
-                isKey: true,
-            },
-        ],
-    },
-    {
-        category: "Financial",
-        color: "green",
-        reports: [
-            {
-                id: "revenue-summary",
-                title: "Revenue Summary",
-                desc: "Net revenue by service type, payer category, and department with discount analysis.",
-                icon: DollarSign,
-                path: "/financial",
-                tags: ["Date Range", "Excel", "PDF"],
-                lastGen: "Yesterday",
-            },
-            {
-                id: "collection-report",
-                title: "Collection Report",
-                desc: "Payment mode breakdown — Cash, POS, UPI, NEFT, TPA, Corporate with daily trend.",
-                icon: DollarSign,
-                path: "/financial",
-                tags: ["Daily", "Date Range", "Excel"],
-                lastGen: "Today",
-            },
-            {
-                id: "payer-report",
-                title: "Payer-wise Report",
-                desc: "Revenue split by Cash, TPA, Corporate, Insurance, and self-pay with outstanding.",
-                icon: FileText,
-                path: "/financial",
-                tags: ["Monthly", "Excel"],
-                lastGen: "Jul 5",
-            },
-        ],
-    },
-    {
-        category: "Operational",
-        color: "amber",
-        reports: [
-            {
-                id: "bed-occupancy",
-                title: "Bed Occupancy Report",
-                desc: "Ward-wise occupancy %, average LOS, bed turnover rate for selected date range.",
-                icon: Activity,
-                path: "/operational",
-                tags: ["Daily", "Excel"],
-                lastGen: "Today",
-            },
-            {
-                id: "admission-report",
-                title: "Admission & Discharge",
-                desc: "IP/ER admission trend, discharge analysis, and census report with demographics.",
-                icon: Activity,
-                path: "/operational",
-                tags: ["Daily", "Monthly", "Excel"],
-                lastGen: "Today",
-            },
-        ],
-    },
-    {
-        category: "Clinical",
-        color: "red",
-        reports: [
-            {
-                id: "surgery-report",
-                title: "Surgery Analytics",
-                desc: "OT utilization, surgeon ranking, major/minor split, anaesthesia types, TAT analysis.",
-                icon: Scissors,
-                path: "/surgery",
-                tags: ["Date Range", "Excel"],
-                lastGen: "Today",
-            },
-            {
-                id: "doctor-performance",
-                title: "Doctor Performance",
-                desc: "Revenue, unique patients, surgeries, admissions, avg LOS per doctor with speciality ranking.",
-                icon: Stethoscope,
-                path: "/doctors",
-                tags: ["Monthly", "Excel"],
-                lastGen: "Today",
-            },
-            {
-                id: "department-report",
-                title: "Department Report",
-                desc: "Revenue and volume breakdown per department with month-over-month trend comparison.",
-                icon: Building2,
-                path: "/departments",
-                tags: ["Monthly", "Excel"],
-                lastGen: "Jul 5",
-            },
-            {
-                id: "pharmacy-report",
-                title: "Pharmacy Analytics",
-                desc: "Pharmacy revenue by department, top drugs, generic vs brand, patient type split.",
-                icon: Pill,
-                path: "/pharmacy",
-                tags: ["Daily", "Excel"],
-                lastGen: "Today",
-            },
-        ],
-    },
-];
-
-const COLOR_MAP = {
-    blue: {
-        header: "bg-blue-600",
-        badge: "bg-blue-100 text-blue-700",
-        icon: "bg-blue-100 text-blue-600",
-        border: "border-blue-200",
-        hover: "hover:border-blue-400",
-    },
-    violet: {
-        header: "bg-violet-600",
-        badge: "bg-violet-100 text-violet-700",
-        icon: "bg-violet-100 text-violet-600",
-        border: "border-violet-200",
-        hover: "hover:border-violet-400",
-    },
-    green: {
-        header: "bg-green-600",
-        badge: "bg-green-100 text-green-700",
-        icon: "bg-green-100 text-green-600",
-        border: "border-green-200",
-        hover: "hover:border-green-400",
-    },
-    amber: {
-        header: "bg-amber-500",
-        badge: "bg-amber-100 text-amber-700",
-        icon: "bg-amber-100 text-amber-600",
-        border: "border-amber-200",
-        hover: "hover:border-amber-400",
-    },
-    red: {
-        header: "bg-red-600",
-        badge: "bg-red-100 text-red-700",
-        icon: "bg-red-100 text-red-600",
-        border: "border-red-200",
-        hover: "hover:border-red-400",
-    },
+const catalog = {
+    MIS: [
+        { id: "daily-mis", title: "Daily MIS Report", description: "Daily revenue, patient volumes and collections.", path: "/mis", permission: "mis_report", schedule: "Daily and weekly", mis: true },
+        { id: "monthly-mis", title: "Month-to-Date MIS Report", description: "Revenue, patient volumes and collections from the first of the month through the report date.", path: "/mis", permission: "mis_report", schedule: "Monthly", mis: true },
+    ],
+    BRM: [
+        { id: "brm-doctor", title: "BRM Report (Doctor-wise)", description: "Doctor-wise and department revenue for the selected period.", path: "/brm", permission: "brm_report", schedule: "Weekly and monthly", brm: true },
+        { id: "business-review", title: "Business Review", description: "Revenue, targets, operations, reconciliation and management actions.", path: "/business-review", permission: "brm_report" },
+    ],
+    Financial: [
+        { id: "revenue", title: "Revenue Summary", description: "Revenue by service type and department.", path: "/financial?tab=revenue", permission: "financial" },
+        { id: "collections", title: "Collection Report", description: "Collections by payment mode and patient type.", path: "/financial?tab=collections", permission: "financial" },
+        { id: "payers", title: "Payer-wise Report", description: "Revenue and patient counts by payer type.", path: "/financial?tab=payers", permission: "financial" },
+    ],
+    Operational: [
+        { id: "beds", title: "Bed Occupancy Report", description: "Ward-level occupancy and bed availability.", path: "/operational?tab=beds", permission: "operational" },
+        { id: "admissions", title: "Admission & Discharge", description: "Admission and discharge trends for the selected period.", path: "/operational?tab=admissions", permission: "operational" },
+    ],
+    Clinical: [
+        { id: "surgery", title: "Surgery Analytics", description: "Surgery activity, surgeon performance and operating theatre metrics.", path: "/surgery", permission: "surgery" },
+        { id: "doctors", title: "Doctor Performance", description: "Doctor-wise revenue and patient volumes.", path: "/doctors", permission: "doctors" },
+        { id: "departments", title: "Department Report", description: "Revenue and patient volumes by department.", path: "/departments", permission: "departments" },
+        { id: "pharmacy", title: "Pharmacy Analytics", description: "Pharmacy revenue and item performance.", path: "/pharmacy", permission: "pharmacy" },
+    ],
 };
 
-const FILTERS = [
-    "All",
-    "MIS",
-    "BRM",
-    "Financial",
-    "Operational",
-    "Clinical",
-    "Scheduled",
-];
+const actionClass = "rounded-md border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-blue-500 disabled:opacity-50";
 
-const ReportCard = ({ report, colorKey, onNavigate, onExport }) => {
-    const c = COLOR_MAP[colorKey];
-    const { icon: Icon } = report;
+function reportActions(report, can) {
+    if (report.brm) return can("brm_report.export") ? ["Excel"] : [];
+    if (!report.mis) return [];
 
-    return (
-        <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            whileHover={{ y: -2 }}
-            className={`bg-white border rounded-xl overflow-hidden cursor-pointer transition-all duration-200 ${c.border} ${c.hover} shadow-sm hover:shadow-md`}
-            onClick={() => onNavigate(report.path)}
-        >
-            <div className="p-4">
-                <div className="flex items-start gap-3 mb-3">
-                    <div
-                        className={`w-9 h-9 rounded-lg ${c.icon} flex items-center justify-center flex-shrink-0`}
-                    >
-                        <Icon className="w-5 h-5" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                            <span className="text-[14px] font-700 text-slate-800 leading-tight">
-                                {report.title}
-                            </span>
-                            {report.isKey && (
-                                <Star className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
-                            )}
-                        </div>
-                        <p className="text-[11px] text-slate-400 mt-1 leading-relaxed">
-                            {report.desc}
-                        </p>
-                    </div>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5 mb-3">
-                    {report.tags.map((t) => (
-                        <span
-                            key={t}
-                            className="text-[10px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 font-600"
-                        >
-                            {t}
-                        </span>
-                    ))}
-                    {report.scheduled && (
-                        <span className="text-[10px] px-2 py-0.5 rounded-full bg-green-100 text-green-700 font-600 flex items-center gap-1">
-                            <Clock className="w-2.5 h-2.5" />
-                            Scheduled
-                        </span>
-                    )}
-                </div>
-
-                <div className="flex items-center justify-between">
-                    <span className="text-[10px] text-slate-400 flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        {report.lastGen}
-                    </span>
-                    <div className="flex items-center gap-1.5">
-                        <button
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onExport(report);
-                            }}
-                            aria-label={`Download ${report.title}`}
-                            className="w-7 h-7 flex items-center justify-center rounded-md bg-slate-50 border border-slate-200 text-slate-400 hover:text-blue-600 hover:border-blue-300 transition-colors"
-                        >
-                            <Download
-                                className="w-3.5 h-3.5"
-                                aria-hidden="true"
-                            />
-                        </button>
-                        <button
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                onExport(report);
-                            }}
-                            aria-label={`Email ${report.title}`}
-                            className="w-7 h-7 flex items-center justify-center rounded-md bg-slate-50 border border-slate-200 text-slate-400 hover:text-violet-600 hover:border-violet-300 transition-colors"
-                        >
-                            <Mail className="w-3.5 h-3.5" aria-hidden="true" />
-                        </button>
-                        <button
-                            className={`inline-flex items-center gap-1 px-3 py-1 rounded-md text-[11px] font-700 ${c.icon} transition-colors`}
-                        >
-                            Open <ArrowRight className="w-3 h-3" />
-                        </button>
-                    </div>
-                </div>
-            </div>
-        </motion.div>
-    );
-};
+    return [
+        ...(can("mis_report.export") ? ["Excel", "CSV"] : []),
+        ...(can("mis_report.export") || can("mis_report.print") ? ["PDF"] : []),
+        ...(can("mis_report.email") ? ["Email"] : []),
+    ];
+}
 
 export default function ReportCenter() {
-    const token = useSelector(selectToken);
     const { branch, branches, setBranch } = usePageBranch();
-    const date = useSelector(selectGlobalTo);
-    const navigate = useNavigate();
-    const [activeFilter, setActiveFilter] = useState("All");
+    const { can } = usePermissions();
+    const globalFrom = useSelector(selectGlobalFrom);
+    const globalTo = useSelector(selectGlobalTo);
+    const [filter, setFilter] = useState("All");
     const [search, setSearch] = useState("");
+    const [dates, setDates] = useState({});
+    const [emailReport, setEmailReport] = useState(null);
+    const [busy, setBusy] = useState(false);
+    const [feedback, setFeedback] = useState(null);
+    const inFlight = useRef(false);
+    const from = dates.from ?? globalFrom;
+    const to = dates.to ?? globalTo;
+    const maxDate = today();
+    const validDate = Boolean(to && to <= maxDate);
+    const validRange = Boolean(validDate && from && from <= to);
 
-    if (!token) return <Navigate to="/login" replace />;
+    const available = Object.entries(catalog)
+        .map(([category, reports]) => [category, reports.filter((report) => can(`${report.permission}.view`))])
+        .filter(([, reports]) => reports.length);
+    const reports = available.flatMap(([, group]) => group);
+    const filters = ["All", ...available.map(([category]) => category)];
+    if (reports.some((report) => report.schedule)) filters.push("Scheduled");
+    const activeFilter = filters.includes(filter) ? filter : "All";
+    const query = search.trim().toLowerCase();
+    const matches = available.map(([category, group]) => [category, group.filter((report) =>
+        (activeFilter === "All" || activeFilter === category || (activeFilter === "Scheduled" && report.schedule))
+        && `${report.title} ${report.description}`.toLowerCase().includes(query),
+    )]).filter(([, group]) => group.length);
+    const showActions = reports.some((report) => reportActions(report, can).length);
+    const showFrom = reports.some((report) => report.brm && reportActions(report, can).length);
 
-    const filteredCatalog = REPORT_CATALOG.map((group) => ({
-        ...group,
-        reports: group.reports.filter((r) => {
-            const matchCat =
-                activeFilter === "All" ||
-                activeFilter === group.category ||
-                (activeFilter === "Scheduled" && r.scheduled);
-            const matchSearch =
-                !search ||
-                r.title.toLowerCase().includes(search.toLowerCase()) ||
-                r.desc.toLowerCase().includes(search.toLowerCase());
-            return matchCat && matchSearch;
-        }),
-    })).filter((g) => g.reports.length > 0);
+    async function runAction(report, format, recipient) {
+        if (inFlight.current || !branch || !validDate || (report.brm && !validRange) || !reportActions(report, can).includes(format)) return;
+        inFlight.current = true;
+        setBusy(true);
+        setFeedback(null);
 
-    const handleExport = (report) => {
-        if (report.id === "daily-mis" && branch) {
-            triggerDownload(() => misApi.exportExcel(branch, date), `MIS-${branch}-${date}.xlsx`);
+        try {
+            if (format === "Email") {
+                await misApi.emailReport(branch, to, recipient);
+                setEmailReport(null);
+                setFeedback({ message: "Report email queued." });
+                return;
+            }
+
+            const fetchReport = {
+                Excel: misApi.exportExcel,
+                PDF: misApi.exportPdf,
+                CSV: misApi.exportCsv,
+            };
+            const filename = report.brm
+                ? `BRM-${branch}-${from}-${to}.xlsx`
+                : `MIS-${branch}-${to}.${format === "Excel" ? "xlsx" : format.toLowerCase()}`;
+            await triggerDownload(
+                report.brm ? () => misApi.exportBrm(branch, from, to) : () => fetchReport[format](branch, to),
+                filename,
+                undefined,
+                undefined,
+                () => setFeedback({ error: true, message: `Download failed for ${report.title}. Please try again.` }),
+            );
+        } catch {
+            setFeedback({ error: true, message: "The report email could not be queued. Please try again." });
+        } finally {
+            inFlight.current = false;
+            setBusy(false);
         }
-    };
-
-    const totalReports = REPORT_CATALOG.reduce(
-        (s, g) => s + g.reports.length,
-        0,
-    );
+    }
 
     return (
-        <AppLayout
-            topbar={
-                <PageHeader
-                    title="Report Center"
-                    description={`${totalReports} reports available`}
-                />
-            }
-        >
-            <main className=" overflow-y-auto flex-1 p-5">
-                {/* Filter Toolbar */}
+        <AppLayout topbar={<PageHeader title="Report Center" description={`${reports.length} reports available`} />}>
+            <main className="flex-1 overflow-y-auto p-5">
                 <FilterToolbar>
-                    <label className="grid gap-1 text-xs">
-                        Export branch
-                        <select value={branch} onChange={(event) => setBranch(event.target.value)} className="design-input">
-                            {branches.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
-                        </select>
-                    </label>
                     <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
-                        <Search
-                            className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--color-muted)]"
-                            aria-hidden="true"
-                        />
-                        <TextInput
-                            type="search"
-                            value={search}
-                            onChange={(e) => setSearch(e.target.value)}
-                            placeholder="Search reports"
-                            aria-label="Search reports"
-                            className="pl-9"
-                        />
+                        <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" aria-hidden="true" />
+                        <TextInput type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search reports" aria-label="Search reports" className="pl-9" />
                     </div>
-                    <div className="flex flex-wrap gap-1.5">
-                        {FILTERS.map((filter) => (
-                            <button
-                                key={filter}
-                                type="button"
-                                onClick={() => setActiveFilter(filter)}
-                                aria-pressed={activeFilter === filter}
-                                className={
-                                    "rounded-md border px-3 py-1.5 text-[12px] font-700 " +
-                                    (activeFilter === filter
-                                        ? "border-[var(--color-primary)] bg-[var(--color-primary)] text-white"
-                                        : "border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text-secondary)] hover:border-[var(--color-primary)]")
-                                }
-                            >
-                                {filter}
+                    <div className="flex flex-wrap gap-2">
+                        {filters.map((option) => (
+                            <button key={option} type="button" aria-pressed={activeFilter === option}
+                                className={`${actionClass} aria-pressed:bg-blue-700 aria-pressed:text-white`}
+                                onClick={() => setFilter(option)}>
+                                {option}
                             </button>
                         ))}
                     </div>
+                    {can("scheduler.view") && <Link to="/scheduler" className={actionClass}>Scheduler status</Link>}
                 </FilterToolbar>
 
-                {/* Report Groups */}
-                <div className="space-y-8">
-                    {filteredCatalog.map((group) => {
-                        const c = COLOR_MAP[group.color];
-                        return (
-                            <div key={group.category}>
-                                <div className="flex items-center gap-3 mb-3">
-                                    <span
-                                        className={`text-[10px] font-700 uppercase tracking-widest px-3 py-1 rounded-full text-white ${c.header}`}
-                                    >
-                                        {group.category}
-                                    </span>
-                                    <div className="flex-1 h-px bg-slate-200" />
-                                    <span className="text-[11px] text-slate-400">
-                                        {group.reports.length} report
-                                        {group.reports.length > 1 ? "s" : ""}
-                                    </span>
-                                </div>
-                                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-                                    {group.reports.map((r) => (
-                                        <ReportCard
-                                            key={r.id}
-                                            report={r}
-                                            colorKey={group.color}
-                                            onNavigate={navigate}
-                                            onExport={handleExport}
-                                        />
-                                    ))}
-                                </div>
-                            </div>
-                        );
-                    })}
-                </div>
-
-                {filteredCatalog.length === 0 && (
-                    <div className="text-center py-16">
-                        <div className="text-4xl mb-3">🔍</div>
-                        <div className="text-[15px] font-600 text-slate-500">
-                            No reports match your search
-                        </div>
-                        <div className="text-[12px] text-slate-400 mt-1">
-                            Try a different filter or search term
-                        </div>
-                    </div>
+                {showActions && (
+                    <fieldset disabled={busy} className="my-4 flex flex-wrap gap-3 rounded-lg border border-slate-200 p-3">
+                        <legend className="px-1 text-sm font-semibold">Download and email settings</legend>
+                        <label className="grid gap-1 text-xs">
+                            Branch
+                            <select value={branch} onChange={(event) => setBranch(event.target.value)} className="design-input">
+                                {!branches.length && <option value="">No branch available</option>}
+                                {branches.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+                            </select>
+                        </label>
+                        {showFrom && (
+                            <label className="grid gap-1 text-xs">
+                                BRM start date
+                                <input type="date" value={from} max={to || maxDate} onChange={(event) => setDates({ ...dates, from: event.target.value })} className="design-input" />
+                            </label>
+                        )}
+                        <label className="grid gap-1 text-xs">
+                            Report date{showFrom ? " / BRM end date" : ""}
+                            <input type="date" value={to} max={maxDate} onChange={(event) => setDates({ ...dates, to: event.target.value })} className="design-input" />
+                        </label>
+                        {(!validDate || (showFrom && !validRange)) && (
+                            <p className="self-end text-sm text-red-700">
+                                {!validDate ? "Choose a report date on or before today." : "Choose a BRM start date on or before its end date."}
+                            </p>
+                        )}
+                    </fieldset>
                 )}
+
+                {emailReport && (
+                    <form className="my-4 flex flex-wrap items-end gap-3 rounded-lg border border-slate-200 p-3"
+                        onSubmit={(event) => {
+                            event.preventDefault();
+                            runAction(emailReport, "Email", new FormData(event.currentTarget).get("recipient").trim());
+                        }}>
+                        <label className="grid gap-1 text-sm">
+                            Recipient for {emailReport.title}
+                            <input autoFocus name="recipient" type="email" required maxLength={254} disabled={busy} className="design-input" />
+                        </label>
+                        <button className={actionClass} disabled={busy || !branch || !validDate || !can("mis_report.email")}>Queue email</button>
+                        <button type="button" className={actionClass} disabled={busy} onClick={() => setEmailReport(null)}>Cancel</button>
+                    </form>
+                )}
+                {busy && <p role="status" className="my-3 text-sm">Processing report…</p>}
+                {feedback && <p role={feedback.error ? "alert" : "status"} className={`my-3 text-sm ${feedback.error ? "text-red-700" : "text-green-700"}`}>{feedback.message}</p>}
+
+                <div className="space-y-6">
+                    {matches.map(([category, group]) => (
+                        <section key={category} aria-label={category}>
+                            <h2 className="mb-3 text-sm font-bold">{category}</h2>
+                            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                                {group.map((report) => (
+                                    <article key={report.id} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                                        <h3 className="font-semibold text-slate-800">{report.title}</h3>
+                                        <p className="grow text-sm text-slate-600">{report.description}</p>
+                                        {report.schedule && (
+                                            <p className="flex items-center gap-1 text-xs text-slate-600">
+                                                <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+                                                Configured schedule · {report.schedule}
+                                            </p>
+                                        )}
+                                        <div className="mt-2 flex flex-wrap gap-2">
+                                            <Link to={report.path} className={`${actionClass} inline-flex items-center gap-1`} aria-label={`Open ${report.title}`}>
+                                                Open <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                                            </Link>
+                                            {reportActions(report, can).map((format) => (
+                                                <button type="button" key={format} className={actionClass}
+                                                    disabled={busy || !branch || !validDate || (report.brm && !validRange)}
+                                                    aria-label={format === "Email" ? `Email ${report.title}` : `Download ${report.title} as ${format}`}
+                                                    onClick={() => format === "Email" ? setEmailReport(report) : runAction(report, format)}>
+                                                    {format}
+                                                </button>
+                                            ))}
+                                        </div>
+                                    </article>
+                                ))}
+                            </div>
+                        </section>
+                    ))}
+                    {!reports.length && <p className="py-12 text-center text-slate-600">No reports are available for your permissions.</p>}
+                    {reports.length > 0 && !matches.length && (
+                        <p className="py-12 text-center text-slate-600">No reports match your search and category.</p>
+                    )}
+                </div>
             </main>
         </AppLayout>
     );

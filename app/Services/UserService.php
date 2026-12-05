@@ -136,7 +136,7 @@ class UserService
     {
         $user = User::findOrFail($id);
         if ($user->id === $byUserId) {
-            throw new \RuntimeException('You cannot delete your own account.');
+            throw new \DomainException('You cannot delete your own account.');
         }
 
         AuditLog::record('user_deleted', ['target_id' => $id, 'email' => $user->email], null, null, $request);
@@ -155,7 +155,7 @@ class UserService
     {
         $user = User::findOrFail($id);
         if ($user->id === $byUserId) {
-            throw new \RuntimeException('You cannot deactivate your own account.');
+            throw new \DomainException('You cannot deactivate your own account.');
         }
         $this->repo->update($user, ['is_active' => false]);
         AuditLog::record('user_deactivated', ['target_id' => $id], null, null, $request);
@@ -236,7 +236,11 @@ class UserService
                 $results['success']++;
             } catch (\Throwable $e) {
                 $results['failed']++;
-                $results['errors'][] = "User {$uid}: {$e->getMessage()}";
+                if (! $e instanceof \DomainException) {
+                    report($e);
+                }
+                $message = $e instanceof \DomainException ? $e->getMessage() : 'The operation could not be completed.';
+                $results['errors'][] = "User {$uid}: {$message}";
             }
         }
 
@@ -268,7 +272,13 @@ class UserService
 
         $csv = '';
         foreach ($rows as $row) {
-            $csv .= implode(',', array_map(fn ($v) => '"' . str_replace('"', '""', $v) . '"', $row)) . "\n";
+            $csv .= implode(',', array_map(function (string $value): string {
+                if (preg_match('/^(?:[\t\r\n]|\s*[=+@-])/u', $value)) {
+                    $value = "'".$value;
+                }
+
+                return '"'.str_replace('"', '""', $value).'"';
+            }, $row)) . "\n";
         }
         return $csv;
     }

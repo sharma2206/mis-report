@@ -163,7 +163,7 @@ class UserController extends Controller
         try {
             $this->service->delete($id, $request->user()->id, $request);
             return response()->json(['success' => true, 'message' => 'User deleted.']);
-        } catch (\RuntimeException $e) {
+        } catch (\DomainException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         }
     }
@@ -179,7 +179,7 @@ class UserController extends Controller
     {
         try {
             return response()->json(['success' => true, 'data' => new UserResource($this->service->deactivate($id, $request->user()->id, $request))]);
-        } catch (\RuntimeException $e) {
+        } catch (\DomainException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         }
     }

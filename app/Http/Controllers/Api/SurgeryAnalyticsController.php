@@ -31,101 +31,61 @@ class SurgeryAnalyticsController extends Controller
 
     public function kpis(AnalyticsRequest $r): JsonResponse
     {
-        try {
-            ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
-            return response()->json(['success' => true, 'data' => $this->svc->kpis($branch, $from, $to, $f)]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
+        return response()->json(['success' => true, 'data' => $this->svc->kpis($branch, $from, $to, $f)]);
     }
 
     public function trend(AnalyticsRequest $r): JsonResponse
     {
-        try {
-            ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
-            return response()->json(['success' => true, 'data' => $this->svc->trend($branch, $from, $to, $f)]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
+        return response()->json(['success' => true, 'data' => $this->svc->trend($branch, $from, $to, $f)]);
     }
 
     public function distribution(AnalyticsRequest $r): JsonResponse
     {
-        try {
-            ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
-            return response()->json(['success' => true, 'data' => $this->svc->distribution($branch, $from, $to, $f)]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
+        return response()->json(['success' => true, 'data' => $this->svc->distribution($branch, $from, $to, $f)]);
     }
 
     public function surgeonPerformance(AnalyticsRequest $r): JsonResponse
     {
-        try {
-            ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
-            return response()->json(['success' => true, 'data' => $this->svc->surgeonPerformance($branch, $from, $to, $f)]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
+        return response()->json(['success' => true, 'data' => $this->svc->surgeonPerformance($branch, $from, $to, $f)]);
     }
 
     public function otDashboard(AnalyticsRequest $r): JsonResponse
     {
-        try {
-            ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
-            return response()->json(['success' => true, 'data' => $this->svc->otDashboard($branch, $from, $to, $f)]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
+        return response()->json(['success' => true, 'data' => $this->svc->otDashboard($branch, $from, $to, $f)]);
     }
 
     public function anaesthesia(AnalyticsRequest $r): JsonResponse
     {
-        try {
-            ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
-            return response()->json(['success' => true, 'data' => $this->svc->anaesthesia($branch, $from, $to, $f)]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
+        return response()->json(['success' => true, 'data' => $this->svc->anaesthesia($branch, $from, $to, $f)]);
     }
 
     public function patientProfile(AnalyticsRequest $r): JsonResponse
     {
-        try {
-            ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
-            return response()->json(['success' => true, 'data' => $this->svc->patientProfile($branch, $from, $to, $f)]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
+        return response()->json(['success' => true, 'data' => $this->svc->patientProfile($branch, $from, $to, $f)]);
     }
 
     public function qualityMetrics(AnalyticsRequest $r): JsonResponse
     {
-        try {
-            ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
-            return response()->json(['success' => true, 'data' => $this->svc->qualityMetrics($branch, $from, $to, $f)]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
+        return response()->json(['success' => true, 'data' => $this->svc->qualityMetrics($branch, $from, $to, $f)]);
     }
 
     public function payerAnalytics(AnalyticsRequest $r): JsonResponse
     {
-        try {
-            ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
-            return response()->json(['success' => true, 'data' => $this->svc->payerAnalytics($branch, $from, $to, $f)]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
+        return response()->json(['success' => true, 'data' => $this->svc->payerAnalytics($branch, $from, $to, $f)]);
     }
 
     public function insights(AnalyticsRequest $r): JsonResponse
     {
-        try {
-            ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
-            return response()->json(['success' => true, 'data' => $this->svc->insights($branch, $from, $to, $f)]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        ['branch' => $branch, 'from' => $from, 'to' => $to, 'filters' => $f] = $this->params($r);
+        return response()->json(['success' => true, 'data' => $this->svc->insights($branch, $from, $to, $f)]);
     }
 }

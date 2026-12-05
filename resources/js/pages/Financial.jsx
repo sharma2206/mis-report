@@ -1,6 +1,6 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useSelector, useDispatch } from 'react-redux';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { createColumnHelper } from '@tanstack/react-table';
 import { motion } from 'framer-motion';
@@ -96,6 +96,8 @@ const KPICard = ({ label, value, sub, icon: Icon, color = 'blue' }) => {
 export default function Financial() {
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
+    const [searchParams] = useSearchParams();
+    const tab = searchParams.get('tab');
 
     const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
@@ -119,7 +121,11 @@ export default function Financial() {
         enabled:  !!(branch && from && to),
     });
 
-    if (!token) return <Navigate to="/login" replace />;
+    useEffect(() => {
+        if (['collections', 'revenue', 'payers'].includes(tab) && !loadColl && !loadPayer && !loadSvc) {
+            document.getElementById(`financial-${tab}`)?.scrollIntoView();
+        }
+    }, [tab, loadColl, loadPayer, loadSvc]);
 
     const coll     = collRaw?.success  ? collRaw.data  : null;
     const payerArr = payerRaw?.success ? payerRaw.data : [];
@@ -135,6 +141,8 @@ export default function Financial() {
 
     const branchLabel = BRANCHES[branch]?.label || branch;
     const payerCols   = useMemo(() => makePayerCols(payerArr), [payerArr]);
+
+    if (!token) return <Navigate to="/login" replace />;
 
     return (
         <AppLayout topbar={
@@ -176,7 +184,7 @@ export default function Financial() {
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                     {/* Collection by patient type */}
-                    <Section title="Collection by Patient Type" icon={Wallet}>
+                    <Section id="financial-collections" title="Collection by Patient Type" icon={Wallet}>
                         {loadColl ? <ChartSkeleton /> : byPatientType.length === 0 ? (
                             <EmptyState title="No collection data" description="Upload cashier CSV to see collection breakdown." />
                         ) : (
@@ -218,7 +226,7 @@ export default function Financial() {
                     </Section>
 
                     {/* Revenue by service type */}
-                    <Section title="Revenue by Service Type" icon={TrendingUp}>
+                    <Section id="financial-revenue" title="Revenue by Service Type" icon={TrendingUp}>
                         {loadSvc ? <ChartSkeleton /> : svcItems.length === 0 ? (
                             <EmptyState title="No service revenue data" description="Upload bill items CSV to see service revenue." />
                         ) : (
@@ -260,7 +268,7 @@ export default function Financial() {
                 </div>
 
                 {/* Payer mix table */}
-                <Section title="Payer Mix Analysis" icon={Users}>
+                <Section id="financial-payers" title="Payer Mix Analysis" icon={Users}>
                     {loadPayer ? <TableSkeleton rows={5} cols={4} /> : payerArr.length === 0 ? (
                         <EmptyState title="No payer data" description="Upload bill items CSV to see payer analysis." />
                     ) : (

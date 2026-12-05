@@ -1,6 +1,6 @@
-import { useState, useMemo } from 'react';
+import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { createColumnHelper } from '@tanstack/react-table';
 import { motion } from 'framer-motion';
@@ -950,7 +950,15 @@ export default function Operational() {
     const token  = useSelector(selectToken);
     const { branch, branches, setBranch } = usePageBranch();
 
-    const [activeTab, setActiveTab] = useState('overview');
+    const [searchParams, setSearchParams] = useSearchParams();
+    const requestedTab = searchParams.get('tab');
+    const activeTab = TABS.some(({ id }) => id === requestedTab) ? requestedTab : 'overview';
+
+    const setActiveTab = (tab) => {
+        const params = new URLSearchParams(searchParams);
+        params.set('tab', tab);
+        setSearchParams(params);
+    };
 
     const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 

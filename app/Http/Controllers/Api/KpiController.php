@@ -8,7 +8,6 @@ use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
-use InvalidArgumentException;
 use Illuminate\Validation\Rule;
 
 class KpiController extends Controller
@@ -49,16 +48,12 @@ class KpiController extends Controller
             ->where('is_active', true)
             ->firstOrFail();
 
-        try {
-            $value = $this->engine->evaluate(
-                $definition,
-                $data['branch'],
-                $data['from'],
-                $data['to'] ?? null,
-            );
-        } catch (InvalidArgumentException $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        $value = $this->engine->evaluate(
+            $definition,
+            $data['branch'],
+            $data['from'],
+            $data['to'] ?? null,
+        );
 
         return response()->json([
             'success' => true,

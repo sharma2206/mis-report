@@ -101,4 +101,17 @@ class PermissionAccessTest extends TestCase
         $this->assertContains('chromepet', $branches);
         $this->assertNotContains('oragadam', $branches);
     }
+
+    public function test_scheduler_history_omits_other_branches_and_audit_payloads(): void
+    {
+        $admin = User::factory()->admin()->create(['branch' => 'chromepet']);
+        AuditLog::record('scheduled_daily_report', ['recipients' => ['test@example.test']], 'chromepet');
+        AuditLog::record('brm_email_sent', [], 'oragadam');
+
+        $this->actingAs($admin)->getJson('/api/v1/scheduler/status')
+            ->assertOk()
+            ->assertJsonCount(1, 'data.recent_runs')
+            ->assertJsonPath('data.recent_runs.0.branch', 'chromepet')
+            ->assertJsonMissingPath('data.recent_runs.0.payload');
+    }
 }

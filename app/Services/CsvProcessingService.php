@@ -244,7 +244,7 @@ class CsvProcessingService
 
             // ── Step 2: Advisory lock — serialise concurrent uploads for same key ─
             if ((int) DB::selectOne('SELECT GET_LOCK(?, 120) AS acquired', [$lockName])->acquired !== 1) {
-                throw new \RuntimeException('Another import is processing this report date.');
+                throw new \DomainException('Another import is processing this report date.');
             }
 
             try {
@@ -268,7 +268,7 @@ class CsvProcessingService
 
                     $log['inserted'] = $importer->rowCount ?? 0;
                     if ($log['inserted'] === 0) {
-                        throw new \RuntimeException('No importable rows found. Check the CSV headers and report type.');
+                        throw new \DomainException('No importable rows found. Check the CSV headers and report type.');
                     }
                     $log['skipped'] = max(0, $log['rows_read'] - $log['inserted']);
                     $log['success'] = true;
@@ -282,14 +282,15 @@ class CsvProcessingService
         } catch (\Throwable $e) {
             $log['success'] = false;
             $log['errors'] = 1;
-            $log['error_message'] = $e->getMessage();
+            $log['error_message'] = $e instanceof \DomainException
+                ? $e->getMessage()
+                : 'This file could not be imported. Check the file and selected report date.';
 
             Log::error("CSV import failed [{$key}]", [
                 'branch' => $branch->value,
                 'date' => $date,
-                'file' => $file->getClientOriginalName(),
-                'exception' => $e->getMessage(),
-                'trace' => $e->getTraceAsString(),
+                'exception_type' => $e::class,
+                'error_code' => $e->getCode(),
             ]);
         }
 
@@ -332,7 +333,7 @@ class CsvProcessingService
                 ], JSON_UNESCAPED_UNICODE),
             ]);
         } catch (\Throwable $e) {
-            Log::error('Failed to write ImportLog', ['error' => $e->getMessage(), 'log' => $log]);
+            Log::error('Failed to write ImportLog', ['exception_type' => $e::class, 'error_code' => $e->getCode()]);
         }
     }
 
@@ -398,7 +399,7 @@ class CsvProcessingService
                 $count++;
                 if ($count > $maximum) {
                     fclose($handle);
-                    throw new \RuntimeException("CSV row limit exceeded. Maximum allowed rows: {$maximum}.");
+                    throw new \DomainException("CSV row limit exceeded. Maximum allowed rows: {$maximum}.");
                 }
             }
         }

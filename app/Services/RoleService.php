@@ -71,7 +71,7 @@ class RoleService
     {
         $role = Role::findOrFail($id);
         if ($role->is_system) {
-            throw new \RuntimeException('System roles cannot be deleted.');
+            throw new \DomainException('System roles cannot be deleted.');
         }
         $this->repo->audit('role.deleted', $byUserId, 'role', $role->id, $role->name);
         $this->repo->delete($role);
@@ -108,7 +108,7 @@ class RoleService
     {
         $role = Role::findOrFail($id);
         if ($role->is_system) {
-            throw new \RuntimeException('System roles cannot be disabled.');
+            throw new \DomainException('System roles cannot be disabled.');
         }
         $role->update(['is_active' => ! $role->is_active]);
         $this->repo->audit('role.toggled', $byUserId, 'role', $role->id, $role->name, ['is_active' => $role->is_active]);

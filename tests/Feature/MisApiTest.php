@@ -7,6 +7,7 @@ use App\Models\BillItem;
 use App\Models\CashierCollection;
 use App\Models\MisReport;
 use App\Models\User;
+use App\Services\MISService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -60,6 +61,20 @@ class MisApiTest extends TestCase
         $this->authed()->getJson("/api/v1/mis/chromepet/{$this->date}")
             ->assertOk()
             ->assertJsonStructure(['success', 'data' => ['sales', 'collection', 'totals', 'volume']]);
+    }
+
+    public function test_production_report_failure_returns_a_generic_error(): void
+    {
+        $this->app->instance('env', 'production');
+        $this->mock(MISService::class, function ($service) {
+            $service->shouldReceive('generateMIS')->once()->andThrow(new \RuntimeException('internal report data'));
+        });
+
+        $this->authed()->getJson("/api/v1/mis/chromepet/{$this->date}")
+            ->assertInternalServerError()
+            ->assertJsonPath('message', 'An unexpected error occurred.')
+            ->assertJsonPath('error_code', 'INTERNAL_SERVER_ERROR')
+            ->assertDontSee('internal report data');
     }
 
     public function test_show_requires_auth(): void

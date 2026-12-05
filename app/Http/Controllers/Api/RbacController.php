@@ -70,7 +70,7 @@ class RbacController extends Controller
         try {
             $this->service->delete($id, $request->user()->id);
             return response()->json(['success' => true, 'message' => 'Role deleted.']);
-        } catch (\RuntimeException $e) {
+        } catch (\DomainException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         }
     }
@@ -94,7 +94,7 @@ class RbacController extends Controller
                 'success' => true,
                 'data'    => $this->service->toggle($id, $request->user()->id),
             ]);
-        } catch (\RuntimeException $e) {
+        } catch (\DomainException $e) {
             return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
         }
     }

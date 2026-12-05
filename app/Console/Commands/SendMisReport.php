@@ -70,7 +70,7 @@ class SendMisReport extends Command
                 }
 
                 foreach ($recipients as $email) {
-                    EmailReportJob::dispatch($data, $email, $branchEnum->value, $date);
+                    EmailReportJob::dispatch($data, $email, $branchEnum->value, $date, TenantContext::id());
                     $this->line("  → Queued to {$email}");
                 }
 
@@ -81,7 +81,7 @@ class SendMisReport extends Command
 
             } catch (\Throwable $e) {
                 $this->error("  Failed: " . $e->getMessage());
-                AuditLog::record("scheduled_report_failed", ['error' => $e->getMessage()], $branchEnum->value, $date);
+                AuditLog::record("scheduled_report_failed", ['error_type' => $e::class], $branchEnum->value, $date);
                 return Command::FAILURE;
             }
         }

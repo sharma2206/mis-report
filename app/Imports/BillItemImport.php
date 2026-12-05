@@ -165,10 +165,10 @@ class BillItemImport extends DefaultValueBinder implements ToCollection, WithHea
             $hasQuantity = $row->has('quantity') || $row->has('qty');
             $token = trim((string) $this->getValue($row, ['quantity', 'qty'], $hasQuantity ? '' : '1'));
             if (! preg_match('/^[+-]?[0-9]+(?:\.0+)?$/D', $token)) {
-                throw new \RuntimeException("CSV row {$rowNumber}: quantity must be a non-blank whole number.");
+                throw new \DomainException("CSV row {$rowNumber}: quantity must be a non-blank whole number.");
             }
             if ($token < -2147483648 || $token > 2147483647) {
-                throw new \RuntimeException("CSV row {$rowNumber}: quantity is outside the signed INT range.");
+                throw new \DomainException("CSV row {$rowNumber}: quantity is outside the signed INT range.");
             }
             $quantity = (int) $token;
 

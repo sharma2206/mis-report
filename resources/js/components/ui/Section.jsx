@@ -4,8 +4,8 @@ import { cn } from '../../utils/cn';
  * Shared section card used across all report and analytics pages.
  * Consistent header with icon + title, optional action slot, padded body.
  */
-export const Section = ({ title, icon: Icon, children, action, className, compact = false }) => (
-    <div className={cn('bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] overflow-hidden', className)} style={{ boxShadow: 'var(--shadow-card)' }}>
+export const Section = ({ id, title, icon: Icon, children, action, className, compact = false }) => (
+    <div id={id} className={cn('bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-card)] overflow-hidden', className)} style={{ boxShadow: 'var(--shadow-card)' }}>
         <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-[var(--color-border)]">
             {Icon && (
                 <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center flex-shrink-0">

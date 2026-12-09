@@ -10,7 +10,7 @@ export default defineConfig({
         clearMocks: true,
     },
     plugins: [
-        laravel({
+        !process.env.VITEST && laravel({
             input: ['resources/css/app.css', 'resources/js/main.jsx'],
             refresh: true,
         }),

@@ -101,6 +101,8 @@ export const misApi = {
         client.post(`/mis/${branch}/surgery-range`, fd),
     billRange: (branch, fd) =>
         client.post(`/mis/${branch}/bill-range`, fd),
+    cashierRange: (branch, fd) =>
+        client.post(`/mis/${branch}/cashier-range`, fd),
     upload: (branch, fd) =>
         client.post(`/mis/${branch}/upload`, fd, {
             headers: { "Content-Type": "multipart/form-data" },

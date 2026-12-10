@@ -38,6 +38,11 @@ class MISController extends Controller
         return $this->reportRange($request, $branch, $import, 'bill_items');
     }
 
+    public function cashierRange(Request $request, string $branch, \App\Services\ReportRangeImport $import): JsonResponse
+    {
+        return $this->reportRange($request, $branch, $import, 'cashier');
+    }
+
     private function reportRange(Request $request, string $branch, \App\Services\ReportRangeImport $import, string $report): JsonResponse
     {
         $data = $request->validate([

@@ -212,6 +212,7 @@ export const ReportCard = ({
         }
         const uploadRange = {
             bill_items: misApi.billRange,
+            cashier: misApi.cashierRange,
             surgery: misApi.surgeryRange,
             ip: misApi.admissionRange,
             er: misApi.admissionRange,
@@ -293,7 +294,7 @@ export const ReportCard = ({
                 const detectedFrom = scan.min ? tsToYMD(scan.min) : date;
                 const detectedTo = scan.max ? tsToYMD(scan.max) : date;
                 if (
-                    ["bill_items", "ip", "er", "surgery"].includes(typeKey) &&
+                    ["bill_items", "cashier", "ip", "er", "surgery"].includes(typeKey) &&
                     scan.min &&
                     scan.max &&
                     scan.min !== scan.max

@@ -12,6 +12,8 @@ use Maatwebsite\Excel\Concerns\WithChunkReading;
 
 class CashierCollectionImport implements ToCollection, WithHeadingRow, WithChunkReading
 {
+    public const DATE_COLUMNS = ['receiptrefund_date_time', 'receipt_refund_date_time', 'receipt_date_time', 'collection_date'];
+
     public int $rowCount = 0;
 
     public function __construct(
@@ -25,7 +27,7 @@ class CashierCollectionImport implements ToCollection, WithHeadingRow, WithChunk
 
         foreach ($rows as $row) {
             $paidAmount = (float) ($row['paid_amount'] ?? 0);
-            $receiptNo  = trim($this->getValue($row, ['refund_no_receipt_no', 'receipt_no', 'refundnoreceipt_no', 'receiptno'], ''));
+            $receiptNo  = self::receiptNumber($row);
 
             if ($paidAmount == 0 && empty($receiptNo)) {
                 continue;
@@ -33,10 +35,10 @@ class CashierCollectionImport implements ToCollection, WithHeadingRow, WithChunk
 
             // Build individual payment mode string from breakdown columns
             $paymentMode = $this->resolvePaymentMode($row);
-            $collectionDate = $this->parseDateOnly(
-                $this->getValue($row, ['receiptrefund_date_time', 'receipt_refund_date_time', 'receipt_date_time'], null)
-            ) ?? $this->date;
-            $this->assertExpectedDate($collectionDate, $receiptNo ?: 'Unknown receipt');
+            $collectionDate = self::reportDate($row) ?? $this->date;
+            if ($collectionDate !== $this->date) {
+                throw new \DomainException("Receipt date {$collectionDate} differs from the selected date {$this->date}. Use the Cashier Collection card to preview a multi-day CSV.");
+            }
 
             $insert[] = [
                 'branch'               => $this->branch->value,
@@ -51,8 +53,8 @@ class CashierCollectionImport implements ToCollection, WithHeadingRow, WithChunk
                 'transaction_type'     => trim($row['transaction_type'] ?? '') ?: null,
                 'transaction_category' => trim($row['transaction_category'] ?? '') ?: null,
                 'payment_mode'         => $paymentMode,
-                'payer_type'           => strtolower(trim($this->getValue($row, ['payer_type'], ''))) ?: null,
-                'payer_name'           => trim($this->getValue($row, ['payer', 'payer_name'], '')) ?: null,
+                'payer_type'           => strtolower(trim(self::getValue($row, ['payer_type'], ''))) ?: null,
+                'payer_name'           => trim(self::getValue($row, ['payer', 'payer_name'], '')) ?: null,
                 'created_at'           => now(),
                 'updated_at'           => now(),
             ];
@@ -71,17 +73,14 @@ class CashierCollectionImport implements ToCollection, WithHeadingRow, WithChunk
         return 1000;
     }
 
-    private function assertExpectedDate(string $rowDate, string $identifier): void
+    public static function receiptNumber(array|Collection $row): string
     {
-        if ($rowDate !== $this->date) {
-            throw new \RuntimeException(
-                "Collection date {$rowDate} for {$identifier} does not match selected import date {$this->date}."
-            );
-        }
+        return trim(self::getValue($row, ['refund_no_receipt_no', 'receipt_no', 'refundnoreceipt_no', 'receiptno']));
     }
 
-    private function parseDateOnly($value): ?string
+    public static function reportDate(array|Collection $row): ?string
     {
+        $value = self::getValue($row, self::DATE_COLUMNS, null);
         if (!$value || trim((string) $value) === '') {
             return null;
         }
@@ -99,7 +98,7 @@ class CashierCollectionImport implements ToCollection, WithHeadingRow, WithChunk
     private function resolvePaymentMode($row): ?string
     {
         // Try explicit payment_mode column first
-        $explicit = trim($this->getValue($row, ['payment_mode', 'payment_method'], ''));
+        $explicit = trim(self::getValue($row, ['payment_mode', 'payment_method'], ''));
         if ($explicit) {
             return $explicit;
         }
@@ -120,7 +119,7 @@ class CashierCollectionImport implements ToCollection, WithHeadingRow, WithChunk
         return $modes ? implode(', ', $modes) : null;
     }
 
-    private function getValue($row, array $keys, $default = '')
+    private static function getValue($row, array $keys, $default = '')
     {
         if ($row instanceof \Illuminate\Support\Collection) {
             $row = $row->all();

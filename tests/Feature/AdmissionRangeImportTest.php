@@ -11,6 +11,39 @@ class AdmissionRangeImportTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_cashier_range_imports_each_receipt_date_and_preserves_other_dates(): void
+    {
+        $admin = User::factory()->admin()->create();
+        \App\Models\CashierCollection::create([
+            'tenant_id' => $admin->tenant_id,
+            'branch' => 'chromepet',
+            'collection_date' => '2026-01-02',
+            'receipt_no' => 'KEEP',
+            'paid_amount' => 50,
+        ]);
+        $csv = "Refund No/Receipt No,Receipt/Refund Date Time,Settlement Date,Paid Amount\n"
+            ."TEST-1,\"03/01/2026, 09:00 am\",2026-01-02,100\n"
+            ."TEST-2,\"04/01/2026, 10:00 am\",2026-01-02,-25\n";
+        $submit = fn (array $extra = []) => $this->actingAs($admin)->post('/api/v1/mis/chromepet/cashier-range', [
+            'file' => UploadedFile::fake()->createWithContent('cashier.csv', $csv),
+            ...$extra,
+        ], ['Accept' => 'application/json']);
+
+        $preview = $submit()->assertOk()
+            ->assertJsonPath('type', 'cashier')
+            ->assertJsonPath('days.0.date', '2026-01-03')
+            ->assertJsonPath('days.1.date', '2026-01-04');
+        $this->assertDatabaseCount('cashier_collections', 1);
+
+        $submit(['confirm' => '1', 'approval' => $preview->json('approval')])->assertOk();
+        $this->assertDatabaseCount('cashier_collections', 3);
+        $this->assertDatabaseHas('cashier_collections', ['collection_date' => '2026-01-02', 'receipt_no' => 'KEEP']);
+        $this->assertDatabaseHas('cashier_collections', ['collection_date' => '2026-01-04', 'receipt_no' => 'TEST-2', 'paid_amount' => -25]);
+        $this->assertDatabaseHas('import_logs', [
+            'report_type' => 'cashier', 'report_date' => '2026-01-04', 'rows_imported' => 1, 'status' => 'success',
+        ]);
+    }
+
     public function test_bill_range_uses_bill_creation_dates_and_replaces_only_confirmed_days(): void
     {
         $admin = User::factory()->admin()->create();

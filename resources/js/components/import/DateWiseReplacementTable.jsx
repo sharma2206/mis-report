@@ -42,7 +42,7 @@ export const DateWiseReplacementTable = ({ days = [], reportType }) => (
     <div className="rounded-[var(--radius-panel)] border border-[var(--color-border)] bg-[var(--color-surface)]">
         <DataTable
             data={days}
-            columns={["surgery", "bill_items"].includes(reportType) ? replacementColumns : columns}
+            columns={["surgery", "bill_items", "cashier"].includes(reportType) ? replacementColumns : columns}
             searchable={false}
             pageSize={20}
             emptyText="No affected dates in this preview."

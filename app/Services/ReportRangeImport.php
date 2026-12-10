@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\Branch;
 use App\Imports\BillItemImport;
+use App\Imports\CashierCollectionImport;
 use App\Imports\SurgeryImport;
 use App\Support\TenantContext;
 use Illuminate\Http\UploadedFile;
@@ -31,6 +32,7 @@ class ReportRangeImport
                 'er' => ['er_admissions', 'admission_date'],
                 'surgery' => ['surgeries', 'surgery_date'],
                 'bill_items' => ['bill_items', 'bill_date'],
+                'cashier' => ['cashier_collections', 'collection_date'],
             };
             $impact = $hashes = [];
             foreach ($groups as $day => $rows) {
@@ -101,7 +103,7 @@ class ReportRangeImport
                 $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $headers[0]);
             }
             $keys = HeadingRowFormatter::format($headers);
-            if ($report === 'surgery' || $report === 'bill_items') {
+            if (in_array($report, ['surgery', 'bill_items', 'cashier'], true)) {
                 return $this->readDatedRows($stream, $headers, $keys, $report);
             }
             $ip = in_array('ip_conversion_date_time', $keys, true);
@@ -202,12 +204,16 @@ class ReportRangeImport
 
     private function readDatedRows($stream, array $headers, array $keys, string $type): array
     {
-        $bill = $type === 'bill_items';
-        if ($bill && ! in_array(BillItemImport::CREATION_DATE_COLUMN, $keys, true)) {
-            throw ValidationException::withMessages(['file' => ['Use a Bill Item CSV with a Bill / Refund Creation Date Time column.']]);
-        }
-        if (! $bill && (! in_array('surgery_name', $keys, true) || ! array_intersect(SurgeryImport::DATE_COLUMNS, $keys))) {
-            throw ValidationException::withMessages(['file' => ['Use a Surgery Detail CSV with a Surgery Name column and a surgery start or scheduled date column.']]);
+        $headerError = match ($type) {
+            'bill_items' => in_array(BillItemImport::CREATION_DATE_COLUMN, $keys, true)
+                ? null : 'Use a Bill Item CSV with a Bill / Refund Creation Date Time column.',
+            'cashier' => array_intersect(CashierCollectionImport::DATE_COLUMNS, $keys)
+                ? null : 'Use a Cashier Collection CSV with a Receipt/Refund Date Time column.',
+            'surgery' => in_array('surgery_name', $keys, true) && array_intersect(SurgeryImport::DATE_COLUMNS, $keys)
+                ? null : 'Use a Surgery Detail CSV with a Surgery Name column and a surgery start or scheduled date column.',
+        };
+        if ($headerError !== null) {
+            throw ValidationException::withMessages(['file' => [$headerError]]);
         }
 
         $groups = $errors = [];
@@ -223,16 +229,25 @@ class ReportRangeImport
                 continue;
             }
             $fields = count($row) === count($keys) ? array_combine($keys, $row) : null;
-            $day = $fields === null ? null : ($bill
-                ? BillItemImport::reportDate($fields[BillItemImport::CREATION_DATE_COLUMN] ?? null)
-                : SurgeryImport::reportDate($fields));
+            if ($type === 'cashier' && $fields !== null
+                && (float) ($fields['paid_amount'] ?? 0) == 0 && empty(CashierCollectionImport::receiptNumber($fields))) {
+                continue;
+            }
+            $day = $fields === null ? null : match ($type) {
+                'bill_items' => BillItemImport::reportDate($fields[BillItemImport::CREATION_DATE_COLUMN] ?? null),
+                'cashier' => CashierCollectionImport::reportDate($fields),
+                'surgery' => SurgeryImport::reportDate($fields),
+            };
             $error = match (true) {
                 $fields === null => 'Column count differs from the header.',
-                ! $day || $day > $today => $bill
-                    ? 'Invalid, missing or future Bill / Refund Creation Date Time.'
-                    : 'Invalid or missing surgery start or scheduled date.',
-                $bill => $this->validateBillFields($fields),
-                trim((string) ($fields['surgery_name'] ?? '')) === '' && trim((string) ($fields['admission_no'] ?? '')) === '' => 'Surgery name or admission number is required.',
+                ! $day || $day > $today => match ($type) {
+                    'bill_items' => 'Invalid, missing or future Bill / Refund Creation Date Time.',
+                    'cashier' => 'Invalid, missing or future Receipt/Refund Date Time.',
+                    'surgery' => 'Invalid or missing surgery start or scheduled date.',
+                },
+                $type === 'bill_items' => $this->validateBillFields($fields),
+                $type === 'surgery' && trim((string) ($fields['surgery_name'] ?? '')) === ''
+                    && trim((string) ($fields['admission_no'] ?? '')) === '' => 'Surgery name or admission number is required.',
                 default => null,
             };
             if ($error !== null) {

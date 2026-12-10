@@ -424,7 +424,7 @@ export default function ImportCenter() {
         if (
             perFilePeriods.some(
                 (file) =>
-                    ["bill_items", "ip", "er", "surgery"].includes(file.typeKey) &&
+                    ["bill_items", "cashier", "ip", "er", "surgery"].includes(file.typeKey) &&
                     file.from &&
                     file.to &&
                     file.from !== file.to,
@@ -433,7 +433,7 @@ export default function ImportCenter() {
             setBatchResult({
                 success: false,
                 message:
-                    "For multi-day Bill Items, IP, ER or Surgery files, use the matching Individual Import card to preview and confirm replacement.",
+                    "Use the matching Individual Import card to preview and confirm replacement for multi-day files.",
             });
             return;
         }

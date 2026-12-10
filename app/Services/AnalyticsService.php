@@ -17,18 +17,12 @@ class AnalyticsService
 
     public function dailyTrend(string|array $branch, string $from, string $to, array $filters = []): Collection
     {
-        return BillItem::select(
-            DB::raw('DATE(bill_date) as day'),
-            DB::raw('SUM(net_amount) as revenue'),
-            DB::raw('SUM(CASE WHEN patient_type = "OP" THEN net_amount ELSE 0 END) as op_revenue'),
-            DB::raw('SUM(CASE WHEN patient_type = "IP" THEN net_amount ELSE 0 END) as ip_revenue'),
-            DB::raw('SUM(CASE WHEN patient_type = "ER" THEN net_amount ELSE 0 END) as er_revenue'),
-            DB::raw('SUM(CASE WHEN patient_type IS NULL THEN net_amount ELSE 0 END) as ph_revenue')
-        )
+        return BillItem::selectRaw('bill_date as day')
+            ->withRevenueBreakdown()
             ->forBranch($branch)
             ->applyFilters($filters)
-            ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
-            ->saleStatus()
+            ->whereBetween('bill_date', [$from, $to])
+            ->netRevenue()
             ->groupBy('day')
             ->orderBy('day')
             ->get();
@@ -41,12 +35,12 @@ class AnalyticsService
         $rows = BillItem::select(
             DB::raw('MONTH(bill_date) as month'),
             DB::raw('SUM(net_amount) as revenue'),
-            DB::raw('COUNT(DISTINCT uhid) as patients')
+            DB::raw("COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients")
         )
             ->forBranch($branch)
             ->applyFilters($filters)
             ->whereYear('bill_date', $year)
-            ->saleStatus()
+            ->netRevenue()
             ->groupBy('month')
             ->orderBy('month')
             ->get()
@@ -69,21 +63,16 @@ class AnalyticsService
 
     public function deptRevenue(string|array $branch, string $from, string $to, array $filters = []): Collection
     {
-        return BillItem::select(
-            'treating_department',
-            DB::raw('SUM(net_amount) as revenue'),
-            DB::raw('COUNT(DISTINCT uhid) as patients'),
-            DB::raw('COUNT(*) as transactions')
-        )
+        $department = "COALESCE(NULLIF(TRIM(treating_department), ''), 'Unassigned')";
+
+        return BillItem::selectRaw("{$department} as treating_department, SUM(net_amount) as revenue,
+            COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients, COUNT(*) as transactions")
             ->forBranch($branch)
             ->applyFilters($filters)
             ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
-            ->saleStatus()
-            ->whereNotNull('treating_department')
-            ->where('treating_department', '!=', '')
-            ->groupBy('treating_department')
+            ->netRevenue()
+            ->groupByRaw($department)
             ->orderByDesc('revenue')
-            ->limit(20)
             ->get();
     }
 
@@ -127,16 +116,17 @@ class AnalyticsService
 
     // ─── Branch comparison ────────────────────────────────────────────────────
 
-    public function branchComparison(string $from, string $to): array
+    public function branchComparison(string $from, string $to, string|array $branches = 'all', array $filters = []): array
     {
         // Aggregate metrics across branches in three queries to reduce DB round-trips
         $billRows = BillItem::select(
             'branch',
             DB::raw('SUM(net_amount) as revenue'),
-            DB::raw('COUNT(DISTINCT uhid) as patients')
+            DB::raw("COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients")
         )
+            ->forBranch($branches)->applyFilters($filters)
             ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
-            ->saleStatus()
+            ->netRevenue()
             ->groupBy('branch')
             ->get()
             ->keyBy('branch');
@@ -145,12 +135,14 @@ class AnalyticsService
             'branch',
             DB::raw('SUM(paid_amount) as collection')
         )
+            ->forBranch($branches)->applyFilters($filters)
             ->whereDate('collection_date', '>=', $from)->whereDate('collection_date', '<=', $to)
             ->groupBy('branch')
             ->get()
             ->keyBy('branch');
 
         $surgRows = Surgery::select('branch', DB::raw('COUNT(*) as surgeries'))
+            ->forBranch($branches)->applyFilters($filters)
             ->whereDate('surgery_date', '>=', $from)->whereDate('surgery_date', '<=', $to)
             ->groupBy('branch')
             ->get()
@@ -159,6 +151,9 @@ class AnalyticsService
         $result = [];
         foreach (Branch::cases() as $branch) {
             $b = $branch->value;
+            if ($branches !== 'all' && ! in_array($b, (array) $branches, true)) {
+                continue;
+            }
             $result[$b] = [
                 'label' => $branch->label(),
                 'revenue' => (float) ($billRows->get($b)?->revenue ?? 0),
@@ -179,12 +174,12 @@ class AnalyticsService
             'treating_doctor',
             'treating_doctor_speciality',
             DB::raw('SUM(net_amount) as revenue'),
-            DB::raw('COUNT(DISTINCT uhid) as patients')
+            DB::raw("COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients")
         )
             ->forBranch($branch)
             ->applyFilters($filters)
             ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
-            ->saleStatus()
+            ->netRevenue()
             ->whereNotNull('treating_doctor')
             ->where('treating_doctor', '!=', '')
             ->groupBy('treating_doctor', 'treating_doctor_speciality')
@@ -293,9 +288,9 @@ class AnalyticsService
                 ->groupBy('payer_type')->get(),
             'payment_modes' => (clone $base)->selectRaw("COALESCE(NULLIF(TRIM(payment_mode), ''), 'Unknown') as mode, SUM(paid_amount) as amount")
                 ->groupBy('mode')->orderByDesc('amount')->get(),
-            'by_patient_type' => (clone $base)->selectRaw("COALESCE(NULLIF(TRIM(patient_type), ''), 'Unknown') as patient_type_label, SUM(paid_amount) as amount")
+            'by_patient_type' => (clone $base)->selectRaw("COALESCE(NULLIF(TRIM(patient_type), ''), 'Unknown') as patient_type_label, SUM(paid_amount) as amount, COUNT(*) as transactions")
                 ->groupBy('patient_type_label')->orderByDesc('amount')->get()
-                ->map(fn ($row) => ['patient_type' => $row->patient_type_label, 'amount' => $row->amount]),
+                ->map(fn ($row) => ['patient_type' => $row->patient_type_label, 'amount' => $row->amount, 'transactions' => $row->transactions]),
             'by_category' => (clone $base)->selectRaw("COALESCE(NULLIF(TRIM(transaction_category), ''), 'Unknown') as category, SUM(paid_amount) as amount")
                 ->groupBy('category')->orderByDesc('amount')->get(),
             'daily_trend' => (clone $base)->selectRaw('DATE(collection_date) as day, SUM(paid_amount) as amount')
@@ -309,24 +304,26 @@ class AnalyticsService
             ->applyFilters($filters)
             ->whereDate('bill_date', '>=', $from)
             ->whereDate('bill_date', '<=', $to)
-            ->saleStatus();
+            ->netRevenue();
 
         $total = (clone $base)->sum('net_amount');
-        $byService = (clone $base)->select('service_type', DB::raw('SUM(net_amount) as total'))
+        $byService = (clone $base)->selectRaw('service_type, SUM(net_amount) as total, COUNT(*) as transactions')
             ->groupBy('service_type')->orderByDesc('total')->get();
 
         return [
             'total' => $total,
             'total_revenue' => $total,
             'total_discount' => (clone $base)->sum('discount_amount'),
+            'total_transactions' => $byService->sum('transactions'),
             'by_service' => $byService,
-            'by_service_type' => $byService->map(fn ($row) => ['service_type' => $row->service_type ?: 'Unknown', 'revenue' => $row->total]),
+            'by_service_type' => $byService->map(fn ($row) => ['service_type' => $row->service_type ?: 'Unknown', 'revenue' => $row->total, 'transactions' => $row->transactions]),
             'by_patient_type' => (clone $base)->selectRaw('patient_type, SUM(net_amount) as revenue')
                 ->groupBy('patient_type')->orderByDesc('revenue')->get(),
-            'by_department' => (clone $base)->selectRaw('treating_department as department, SUM(net_amount) as revenue')
-                ->whereNotNull('treating_department')->where('treating_department', '!=', '')
-                ->groupBy('treating_department')->orderByDesc('revenue')->get(),
-            'top_items' => (clone $base)->selectRaw('service_item_name, service_type, SUM(net_amount) as revenue, SUM(quantity) as qty')
+            'by_payer_type' => (clone $base)->selectRaw('payer_type, SUM(net_amount) as revenue')
+                ->groupBy('payer_type')->orderByDesc('revenue')->get(),
+            'by_department' => (clone $base)->selectRaw("COALESCE(NULLIF(TRIM(treating_department), ''), 'Unassigned') as department, SUM(net_amount) as revenue")
+                ->groupBy('department')->orderByDesc('revenue')->get(),
+            'top_items' => (clone $base)->selectRaw('service_item_name, service_type, SUM(net_amount) as revenue, SUM(quantity) as qty, COUNT(*) as transactions')
                 ->whereNotNull('service_item_name')->where('service_item_name', '!=', '')
                 ->groupBy('service_item_name', 'service_type')->orderByDesc('revenue')->limit(12)->get(),
         ];
@@ -338,7 +335,7 @@ class AnalyticsService
             ->applyFilters($filters)
             ->whereDate('bill_date', '>=', $from)
             ->whereDate('bill_date', '<=', $to)
-            ->saleStatus()
+            ->netRevenue()
             ->whereNotNull('treating_doctor')
             ->where('treating_doctor', '!=', '');
 
@@ -347,11 +344,11 @@ class AnalyticsService
                 'treating_doctor as doctor',
                 DB::raw('MAX(treating_doctor_speciality) as speciality'),
                 DB::raw('SUM(net_amount) as total_revenue'),
-                DB::raw('COUNT(DISTINCT uhid) as unique_patients'),
-                DB::raw("COUNT(DISTINCT COALESCE(NULLIF(visit_id, ''), uhid)) as visit_count"),
-                DB::raw("SUM(CASE WHEN patient_type = 'OP' THEN net_amount ELSE 0 END) as op_revenue"),
-                DB::raw("SUM(CASE WHEN patient_type = 'IP' THEN net_amount ELSE 0 END) as ip_revenue"),
-                DB::raw("SUM(CASE WHEN patient_type = 'ER' THEN net_amount ELSE 0 END) as er_revenue"),
+                DB::raw("COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as unique_patients"),
+                DB::raw("COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN COALESCE(NULLIF(visit_id, ''), uhid) END) as visit_count"),
+                DB::raw("SUM(CASE WHEN service_type <> 'Pharmacy' AND patient_type = 'OP' THEN net_amount ELSE 0 END) as op_revenue"),
+                DB::raw("SUM(CASE WHEN service_type <> 'Pharmacy' AND patient_type = 'IP' THEN net_amount ELSE 0 END) as ip_revenue"),
+                DB::raw("SUM(CASE WHEN service_type <> 'Pharmacy' AND patient_type = 'ER' THEN net_amount ELSE 0 END) as er_revenue"),
                 DB::raw('SUM(discount_amount) as total_discount'),
             )
             ->groupBy('treating_doctor')
@@ -421,13 +418,14 @@ class AnalyticsService
 
     public function opMetrics(string|array $branch, string $from, string $to, array $filters = []): array
     {
-        $base = BillItem::forBranch($branch)
+        $bills = BillItem::forBranch($branch)
             ->applyFilters($filters)
             ->whereDate('bill_date', '>=', $from)
-            ->whereDate('bill_date', '<=', $to)
-            ->saleStatus();
+            ->whereDate('bill_date', '<=', $to);
 
+        $base = (clone $bills)->saleStatus();
         $op = (clone $base)->where('patient_type', 'OP');
+        $opRevenue = $bills->where('patient_type', 'OP')->where('service_type', '<>', 'Pharmacy')->netRevenue();
         $visits = "COUNT(DISTINCT branch, COALESCE(NULLIF(TRIM(visit_id), ''), NULLIF(TRIM(uhid), '')))";
         $groupVisits = static fn (string $field, string $alias) => (clone $op)
             ->selectRaw("{$field} as {$alias}, {$visits} as visits")
@@ -440,8 +438,8 @@ class AnalyticsService
             'patients' => (clone $base)->distinct('uhid')->count('uhid'),
             'total_visits' => (clone $op)->selectRaw("{$visits} as visits")->first()->visits,
             'unique_patients' => (clone $op)->where('uhid', '!=', '')->distinct('uhid')->count('uhid'),
-            'total_revenue' => (clone $op)->sum('net_amount'),
-            'total_discount' => (clone $op)->sum('discount_amount'),
+            'total_revenue' => (clone $opRevenue)->sum('net_amount'),
+            'total_discount' => $opRevenue->sum('discount_amount'),
             'top_doctors' => $groupVisits('treating_doctor', 'doctor'),
             'by_dept' => $groupVisits('treating_department', 'dept'),
             'by_gender' => $groupVisits('gender', 'gender'),

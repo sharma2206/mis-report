@@ -58,9 +58,9 @@ import {
     PatientMixChartE as PatientMixChart,
     PayerChartE as PayerChart,
 } from "../components/ui/DashboardCharts";
-import { fmtL, fmtRupee, fmtPct, toLakhs, cfClass } from "../utils/formatters";
 import { misApi } from "../services/api";
 import { cn } from "../utils/cn";
+import { fmtPct } from "../utils/formatters";
 
 // ── Dashboard tab definitions ─────────────────────────────────────────────────
 const TABS = [
@@ -139,122 +139,44 @@ const TT = {
 
 // ── Revenue table ──────────────────────────────────────────────────────────────
 const REV_ROWS = [
-    { key: "op", label: "OP Revenue" },
-    { key: "ip", label: "IP Revenue" },
-    { key: "er", label: "ER Revenue" },
-    { key: "ph", label: "Pharmacy" },
-    { key: "pkg", label: "Package Reclassification (IP to Pharmacy)" },
-    { key: "mri_rev", label: "MRI / Scan Revenue (included above)" },
+    { key: "op_revenue", label: "OP Revenue" },
+    { key: "ip_revenue", label: "IP Revenue" },
+    { key: "er_revenue", label: "ER Revenue" },
+    { key: "ph_revenue", label: "Pharmacy" },
+    { key: "other_revenue", label: "Other Revenue" },
+    { key: "revenue", label: "Total Net Revenue" },
 ];
+const revenueCurrency = new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR" });
 
-const RevenueTable = ({ mis, isLoading, singleBranch }) => {
-    if (isLoading) return <TableSkeleton rows={7} cols={4} />;
-    if (!mis)
-        return (
-            <EmptyState
-                title="No revenue data"
-                description={singleBranch ? "No MIS revenue is available for this report date." : "Select one branch to view the daily and month-to-date MIS."}
-            />
-        );
-    const salesFtd = mis.sales?.ftd || {};
-    const salesMtd = mis.sales?.mtd || {};
-    const ftd = {
-        ...salesFtd,
-        pkg:
-            mis.pkg_adjustment?.ftd != null
-                ? mis.pkg_adjustment.ftd
-                : undefined,
-        mri_rev: mis.mri
-            ? (mis.mri.ftd?.op?.revenue ?? 0) + (mis.mri.ftd?.ip?.revenue ?? 0)
-            : undefined,
-    };
-    const mtd = {
-        ...salesMtd,
-        pkg:
-            mis.pkg_adjustment?.mtd != null
-                ? mis.pkg_adjustment.mtd
-                : undefined,
-        mri_rev: mis.mri
-            ? (mis.mri.mtd?.op?.revenue ?? 0) + (mis.mri.mtd?.ip?.revenue ?? 0)
-            : undefined,
-    };
-    const rows = REV_ROWS.filter(
-        (r) => ftd[r.key] !== undefined || mtd[r.key] !== undefined,
-    );
-    const totFtd = mis.totals?.sales_ftd ?? Object.values(salesFtd).reduce((sum, value) => sum + Number(value ?? 0), 0);
-    const totMtd = mis.totals?.sales_mtd ?? Object.values(salesMtd).reduce((sum, value) => sum + Number(value ?? 0), 0);
+const RevenueTable = ({ trend, date, isLoading }) => {
+    if (isLoading) return <TableSkeleton rows={6} cols={3} />;
+    if (!trend.length) return <EmptyState title="No revenue for the selected period" />;
+
+    const reportDay = trend.find((row) => row.day === date);
     return (
-        <PaginatedRows rows={rows}>
-            {visibleRows => (
-                <div className="overflow-x-auto rounded-lg border border-slate-200" tabIndex={0} role="region" aria-label="Table rows">
-                    <table className="w-full text-[13px]">
-                        <thead className="bg-slate-100">
-                            <tr className="text-left text-[10px] font-700 uppercase tracking-wider text-slate-400 border-b border-slate-100">
-                                <th scope="col" className="pb-2 pr-4 font-700">
-                                    Category
-                                </th>
-                                <th
-                                    scope="col"
-                                    className="pb-2 pr-4 text-right font-700"
-                                >
-                                    FTD (₹)
-                                </th>
-                                <th
-                                    scope="col"
-                                    className="pb-2 pr-4 text-right font-700"
-                                >
-                                    Report day (? lakh)
-                                </th>
-                                <th scope="col" className="pb-2 text-right font-700">
-                                    Month to date (? lakh)
-                                </th>
+        <div className="overflow-x-auto rounded-lg border border-slate-200" tabIndex={0} role="region" aria-label="Net revenue breakdown">
+            <table className="w-full text-[13px]">
+                <thead className="bg-slate-100 text-slate-600">
+                    <tr>
+                        <th scope="col" className="px-3 py-2 text-left">Category</th>
+                        <th scope="col" className="px-3 py-2 text-right">Report Day ({date})</th>
+                        <th scope="col" className="px-3 py-2 text-right">Selected Period</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {REV_ROWS.map(({ key, label }) => {
+                        const periodTotal = trend.reduce((total, row) => total + Number(row[key] ?? 0), 0);
+                        return (
+                            <tr key={key} className={cn("border-t border-slate-100", key === "revenue" && "bg-slate-50 font-700")}>
+                                <th scope="row" className="px-3 py-2 text-left">{label}</th>
+                                <td className="px-3 py-2 text-right tabular-nums">{revenueCurrency.format(Number(reportDay?.[key] ?? 0))}</td>
+                                <td className="px-3 py-2 text-right tabular-nums">{revenueCurrency.format(periodTotal)}</td>
                             </tr>
-                        </thead>
-                        <tbody>
-                            {visibleRows.map(({ key, label }) => (
-                                <tr
-                                    key={key}
-                                    className="border-b border-slate-100 even:bg-slate-50/70 hover:bg-blue-50/70"
-                                >
-                                    <td className="py-2 pr-4 font-500 text-slate-700">
-                                        {label}
-                                    </td>
-                                    <td
-                                        className={`py-2 pr-4 text-right font-600 ${cfClass(toLakhs(ftd[key]))}`}
-                                    >
-                                        {fmtRupee(ftd[key])}
-                                    </td>
-                                    <td
-                                        className={`py-2 pr-4 text-right font-700 ${cfClass(toLakhs(ftd[key]))}`}
-                                    >
-                                        {fmtL(ftd[key])}
-                                    </td>
-                                    <td className="py-2 text-right font-600 text-slate-500">
-                                        {fmtL(mtd[key])}
-                                    </td>
-                                </tr>
-                            ))}
-                            <tr className="font-700 bg-gradient-to-r from-slate-50 to-white border-t-2 border-slate-200">
-                                <td className="py-2.5 pr-4 text-slate-800">Total</td>
-                                <td
-                                    className={`py-2.5 pr-4 text-right ${cfClass(toLakhs(totFtd))}`}
-                                >
-                                    {fmtRupee(totFtd)}
-                                </td>
-                                <td
-                                    className={`py-2.5 pr-4 text-right ${cfClass(toLakhs(totFtd))}`}
-                                >
-                                    {fmtL(totFtd)}
-                                </td>
-                                <td className="py-2.5 text-right text-slate-600">
-                                    {fmtL(totMtd)}
-                                </td>
-                            </tr>
-                        </tbody>
-                    </table>
-                </div>
-            )}
-        </PaginatedRows>
+                        );
+                    })}
+                </tbody>
+            </table>
+        </div>
     );
 };
 
@@ -1101,8 +1023,8 @@ export default function Dashboard() {
             case "revenue":
                 return (
                     <div className="space-y-4">
-                        <Section title="MIS Revenue by Report Day and Month to Date" icon={CreditCard}>
-                            <RevenueTable mis={mis} singleBranch={singleBranch} isLoading={isLoading} />
+                        <Section title="Net Revenue by Report Day and Selected Period" icon={CreditCard}>
+                            <RevenueTable trend={trend} date={date} isLoading={isTrendLoading} />
                         </Section>
                         <Section title="Daily Revenue Trend" icon={TrendingUp}>
                             <RevenueTrendChart

@@ -38,7 +38,7 @@ class DashboardKpiService
     {
         if (!$this->sourceAvailable($branch, $from, $to, 'bill')) return null;
 
-        return round((float) $this->billBase($branch, $from, $to, $filters)->saleStatus()->sum('net_amount'), 2);
+        return round((float) $this->billBase($branch, $from, $to, $filters)->netRevenue()->sum('net_amount'), 2);
     }
 
     public function calculatePharmacyRevenue(Branch|string $branch, string $from, ?string $to = null, array $filters = []): ?float
@@ -47,7 +47,7 @@ class DashboardKpiService
 
         return round((float) $this->billBase($branch, $from, $to, $filters)
             ->where('service_type', 'Pharmacy')
-            ->saleStatus()
+            ->netRevenue()
             ->sum('net_amount'), 2);
     }
 

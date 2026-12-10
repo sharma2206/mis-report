@@ -470,13 +470,13 @@ class OperationalRepository
     {
         $revenue = BillItem::where('branch', $branch)
             ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
-            ->saleStatus()
+            ->netRevenue()
             ->whereNotNull('treating_department')->where('treating_department', '!=', '')
             ->select(
                 'treating_department',
                 DB::raw('SUM(net_amount) as revenue'),
                 DB::raw('SUM(discount_amount) as total_discount'),
-                DB::raw('COUNT(DISTINCT uhid) as patients'),
+                DB::raw("COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients"),
                 DB::raw('COUNT(*) as transactions')
             )
             ->groupBy('treating_department')->orderByDesc('revenue')->get();
@@ -530,7 +530,7 @@ class OperationalRepository
     {
         $revenue = BillItem::where('branch', $branch)
             ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
-            ->saleStatus()
+            ->netRevenue()
             ->whereNotNull('treating_doctor')->where('treating_doctor', '!=', '')
             ->select(
                 'treating_doctor',
@@ -539,7 +539,7 @@ class OperationalRepository
                 DB::raw('SUM(CASE WHEN patient_type="OP" THEN net_amount ELSE 0 END) as op_revenue'),
                 DB::raw('SUM(CASE WHEN patient_type="IP" THEN net_amount ELSE 0 END) as ip_revenue'),
                 DB::raw('SUM(CASE WHEN patient_type="ER" THEN net_amount ELSE 0 END) as er_revenue'),
-                DB::raw('COUNT(DISTINCT uhid) as patients'),
+                DB::raw("COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients"),
                 DB::raw('SUM(discount_amount) as total_discount')
             )
             ->groupBy('treating_doctor', 'treating_department')->orderByDesc('revenue')->limit(30)->get();
@@ -757,10 +757,10 @@ class OperationalRepository
 
         $deptLoad = BillItem::where('branch', $branch)
             ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
-            ->saleStatus()->whereNotNull('treating_department')->where('treating_department', '!=', '')
+            ->netRevenue()->whereNotNull('treating_department')->where('treating_department', '!=', '')
             ->select(
                 'treating_department',
-                DB::raw('COUNT(DISTINCT uhid) as patients'),
+                DB::raw("COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients"),
                 DB::raw('SUM(net_amount) as revenue')
             )
             ->groupBy('treating_department')->orderByDesc('revenue')->limit(12)->get();
@@ -772,10 +772,10 @@ class OperationalRepository
 
         $doctorWorkload = BillItem::where('branch', $branch)
             ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
-            ->saleStatus()->whereNotNull('treating_doctor')->where('treating_doctor', '!=', '')
+            ->netRevenue()->whereNotNull('treating_doctor')->where('treating_doctor', '!=', '')
             ->select(
                 'treating_doctor',
-                DB::raw('COUNT(DISTINCT uhid) as patients'),
+                DB::raw("COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients"),
                 DB::raw('SUM(net_amount) as revenue')
             )
             ->groupBy('treating_doctor')->orderByDesc('patients')->limit(12)->get();

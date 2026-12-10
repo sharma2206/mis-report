@@ -198,6 +198,7 @@ const REV_ROWS = [
     { key: "ip", label: "IP Revenue", color: "#7c3aed" },
     { key: "er", label: "ER Revenue", color: "#dc2626" },
     { key: "ph", label: "PH Revenue", color: "#059669" },
+    { key: "other", label: "Other Revenue", color: "#64748b" },
 ];
 
 const RevenueSection = ({ sales, isLoading }) => {
@@ -206,7 +207,7 @@ const RevenueSection = ({ sales, isLoading }) => {
     const ftd = sales.ftd || {};
     const mtd = sales.mtd || {};
     const rows = REV_ROWS.filter(
-        (r) => (ftd[r.key] || 0) > 0 || (mtd[r.key] || 0) > 0,
+        (r) => Number(ftd[r.key] ?? 0) !== 0 || Number(mtd[r.key] ?? 0) !== 0,
     );
     const totalFtd = rows.reduce((s, r) => s + (Number(ftd[r.key]) || 0), 0);
     const totalMtd = rows.reduce((s, r) => s + (Number(mtd[r.key]) || 0), 0);

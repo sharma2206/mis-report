@@ -44,6 +44,7 @@ const TYPE_COLUMNS = {
         "treating_doctor",
         "service_item_name",
         "payer_name",
+        "status",
         "net_amount",
     ],
     admissions: [

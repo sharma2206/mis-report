@@ -12,7 +12,7 @@ import { Section } from '../components/ui/Section';
 import { PageDateBar } from '../components/ui/PageDateBar';
 import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch } from '../store/reportSlice';
+import { selectAdvancedFilterParams, selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -77,27 +77,28 @@ const TABLE_COLS = [
 export default function Departments() {
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
+    const filters = useSelector(selectAdvancedFilterParams);
 
     const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
     const enabled = !!(branch && from && to);
 
     const deptQ = useQuery({
-        queryKey: ['dept-revenue', branch, from, to],
-        queryFn:  () => analyticsApi.deptRevenue({ branch, from, to }).then(r => r.data),
+        queryKey: ['deptRevenue', branch, from, to, filters],
+        queryFn:  () => analyticsApi.deptRevenue({ branch, from, to, ...filters }).then(r => r.data),
         enabled,
     });
     const admQ = useQuery({
-        queryKey: ['admissions', branch, from, to],
-        queryFn:  () => analyticsApi.admissions({ branch, from, to }).then(r => r.data),
+        queryKey: ['admissions', branch, from, to, filters],
+        queryFn:  () => analyticsApi.admissions({ branch, from, to, ...filters }).then(r => r.data),
         enabled,
     });
 
     if (!token) return <Navigate to="/login" replace />;
 
     const rawDepts   = deptQ.data?.success ? (deptQ.data.data ?? []) : [];
-    const ipByDept   = admQ.data?.success  ? (admQ.data.data?.ip_by_dept ?? []) : [];
-    const ipMap      = Object.fromEntries(ipByDept.map(d => [d.treating_department, Number(d.count)]));
+    const ipByDept   = admQ.data?.success  ? (admQ.data.data?.by_dept ?? []) : [];
+    const ipMap      = Object.fromEntries(ipByDept.map(d => [d.department, Number(d.count)]));
     const totalRev   = rawDepts.reduce((s, d) => s + parseFloat(d.revenue || 0), 0);
 
     const depts = useMemo(() => rawDepts.map(d => ({

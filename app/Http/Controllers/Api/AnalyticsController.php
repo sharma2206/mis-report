@@ -32,18 +32,9 @@ class AnalyticsController extends Controller
         ]);
     }
 
-    private function parseBranches(string|array|null $branchParam): array|string
-    {
-        if (empty($branchParam) || $branchParam === 'all') return 'all';
-        if (is_array($branchParam)) {
-            return in_array('all', $branchParam, true) ? 'all' : $branchParam;
-        }
-        return explode(',', $branchParam);
-    }
-
     public function kpi(AnalyticsRequest $request, string $branch, string $date): JsonResponse
     {
-        $branches = $this->parseBranches($branch);
+        $branches = $request->branches();
         $filters  = $request->filters();
         $from     = $request->validated('from', $date);
         $to       = $request->validated('to', $date);
@@ -99,7 +90,7 @@ class AnalyticsController extends Controller
             $erCount += (int) $this->kpi->calculateErCount($bKey, $from, $to, null, $filters);
 
             $discountAmount += (float) BillItem::forBranch($bKey)->whereBetween('bill_date', [$from, $to])
-                ->applyFilters($filters)->saleStatus()->sum('discount_amount');
+                ->applyFilters($filters)->netRevenue()->sum('discount_amount');
 
             $netCollection      += (float) $this->kpi->calculateCashCollection($bKey, $from, $to, $filters);
             $packageConsumption += (float) $this->kpi->calculatePackageRevenue($bKey, $from, $to, $filters);
@@ -146,7 +137,7 @@ class AnalyticsController extends Controller
 
     public function dailyTrend(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $to     = $request->input('to',   Carbon::now()->format('Y-m-d'));
         return response()->json(['success' => true, 'data' => $this->analytics->dailyTrend($branch, $from, $to, $request->filters())]);
@@ -154,14 +145,14 @@ class AnalyticsController extends Controller
 
     public function monthlyTrend(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $year   = (int) $request->input('year', Carbon::now()->year);
         return response()->json(['success' => true, 'data' => $this->analytics->monthlyTrend($branch, $year, $request->filters())]);
     }
 
     public function deptRevenue(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', $request->input('date', Carbon::now()->format('Y-m-d')));
         $to     = $request->input('to', $from);
         return response()->json(['success' => true, 'data' => $this->analytics->deptRevenue($branch, $from, $to, $request->filters())]);
@@ -169,7 +160,7 @@ class AnalyticsController extends Controller
 
     public function payerMix(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', $request->input('date', Carbon::now()->format('Y-m-d')));
         $to     = $request->input('to', $from);
         return response()->json(['success' => true, 'data' => $this->analytics->payerMix($branch, $from, $to, $request->filters())]);
@@ -177,7 +168,7 @@ class AnalyticsController extends Controller
 
     public function patientMix(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $to     = $request->input('to',   Carbon::now()->format('Y-m-d'));
         return response()->json(['success' => true, 'data' => $this->analytics->patientMix($branch, $from, $to, $request->filters())]);
@@ -187,12 +178,12 @@ class AnalyticsController extends Controller
     {
         $from = $request->input('from', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $to   = $request->input('to',   Carbon::now()->format('Y-m-d'));
-        return response()->json(['success' => true, 'data' => $this->analytics->branchComparison($from, $to)]);
+        return response()->json(['success' => true, 'data' => $this->analytics->branchComparison($from, $to, $request->branches(), $request->filters())]);
     }
 
     public function doctorRevenue(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $to     = $request->input('to',   Carbon::now()->format('Y-m-d'));
         return response()->json(['success' => true, 'data' => $this->analytics->doctorRevenue($branch, $from, $to, $request->filters())]);
@@ -200,7 +191,7 @@ class AnalyticsController extends Controller
 
     public function surgeries(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $to     = $request->input('to',   Carbon::now()->format('Y-m-d'));
         return response()->json(['success' => true, 'data' => $this->analytics->surgeries($branch, $from, $to, $request->filters())]);
@@ -208,7 +199,7 @@ class AnalyticsController extends Controller
 
     public function admissions(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $to     = $request->input('to',   Carbon::now()->format('Y-m-d'));
         return response()->json(['success' => true, 'data' => $this->analytics->admissions($branch, $from, $to, $request->filters())]);
@@ -216,7 +207,7 @@ class AnalyticsController extends Controller
 
     public function ipDemographics(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', $request->input('date', Carbon::now()->format('Y-m-d')));
         $to     = $request->input('to', $from);
         return response()->json(['success' => true, 'data' => $this->analytics->ipDemographics($branch, $from, $to, $request->filters())]);
@@ -224,7 +215,7 @@ class AnalyticsController extends Controller
 
     public function surgeryDetail(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', $request->input('date', Carbon::now()->format('Y-m-d')));
         $to     = $request->input('to', $from);
         return response()->json(['success' => true, 'data' => $this->analytics->surgeryDetail($branch, $from, $to, $request->filters())]);
@@ -232,7 +223,7 @@ class AnalyticsController extends Controller
 
     public function collectionReport(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $to     = $request->input('to',   Carbon::now()->format('Y-m-d'));
         return response()->json(['success' => true, 'data' => $this->analytics->collectionReport($branch, $from, $to, $request->filters())]);
@@ -240,7 +231,7 @@ class AnalyticsController extends Controller
 
     public function serviceRevenue(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $to     = $request->input('to',   Carbon::now()->format('Y-m-d'));
         return response()->json(['success' => true, 'data' => $this->analytics->serviceRevenue($branch, $from, $to, $request->filters())]);
@@ -248,7 +239,7 @@ class AnalyticsController extends Controller
 
     public function doctorPerformance(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $to     = $request->input('to',   Carbon::now()->format('Y-m-d'));
         return response()->json(['success' => true, 'data' => $this->analytics->doctorPerformance($branch, $from, $to, $request->filters())]);
@@ -256,7 +247,7 @@ class AnalyticsController extends Controller
 
     public function opMetrics(AnalyticsRequest $request): JsonResponse
     {
-        $branch = $this->parseBranches($request->input('branch', 'chromepet'));
+        $branch = $request->branches();
         $from   = $request->input('from', $request->input('date', Carbon::now()->format('Y-m-d')));
         $to     = $request->input('to', $from);
         return response()->json(['success' => true, 'data' => $this->analytics->opMetrics($branch, $from, $to, $request->filters())]);

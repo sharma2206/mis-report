@@ -12,7 +12,7 @@ import { Section } from '../components/ui/Section';
 import { PageDateBar } from '../components/ui/PageDateBar';
 import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch } from '../store/reportSlice';
+import { selectAdvancedFilterParams, selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -38,59 +38,55 @@ const ITEM_COLS = [
     colHelper.accessor('transactions', { header: 'Txns',       cell: i => Number(i.getValue() ?? 0).toLocaleString('en-IN'), meta: { align: 'right' } }),
 ];
 
-const PAYER_PHARMACY_TYPES = ['pharmacy', 'medicine', 'drug', 'pharmacy sale'];
-
 export default function Pharmacy() {
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
+    const filters = useSelector(selectAdvancedFilterParams);
 
     const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
-    const enabled = !!(branch && from && to);
+    const serviceCategories = filters['service_categories[]'];
+    const pharmacySelected = !serviceCategories?.length
+        || serviceCategories.some((category) => category.toLowerCase() === 'pharmacy');
+    const pharmacyFilters = { ...filters, 'service_categories[]': ['Pharmacy'] };
+    const enabled = !!(branch && from && to) && pharmacySelected;
 
     const { data: svcQ, isLoading, refetch, isFetching } = useQuery({
-        queryKey: ['service-revenue', branch, from, to],
-        queryFn:  () => analyticsApi.serviceRevenue({ branch, from, to }).then(r => r.data),
+        queryKey: ['serviceRevenue', branch, from, to, pharmacyFilters],
+        queryFn:  () => analyticsApi.serviceRevenue({ branch, from, to, ...pharmacyFilters }).then(r => r.data),
         enabled,
     });
 
     if (!token) return <Navigate to="/login" replace />;
 
-    const svcData    = svcQ?.success ? (svcQ?.data ?? {}) : {};
+    const svcData    = pharmacySelected && svcQ?.success ? (svcQ.data ?? {}) : {};
     const branchLabel = BRANCHES[branch]?.label || branch;
 
-    // Pharmacy items: from top_items filtered by pharmacy service types, or all if no filter matches
     const allItems      = svcData.top_items ?? [];
     const byServiceType = svcData.by_service_type ?? [];
     const byPayerType   = svcData.by_payer_type ?? [];
     const byDept        = svcData.by_department ?? [];
     const byPatientType = svcData.by_patient_type ?? [];
 
-    // Try to find pharmacy service type row
-    const pharmacyRow = byServiceType.find(s =>
-        PAYER_PHARMACY_TYPES.some(k => (s.service_type || '').toLowerCase().includes(k))
-    );
-    const totalRevenue   = svcData.total_revenue ?? 0;
+    const pharmRevenue   = svcData.total_revenue ?? 0;
     const totalDiscount  = svcData.total_discount ?? 0;
-    const pharmRevenue   = pharmacyRow?.revenue ?? totalRevenue;
-    const pharmTxns      = pharmacyRow?.transactions ?? (svcData.total_transactions ?? 0);
+    const pharmTxns      = svcData.total_transactions ?? 0;
 
     // Enrich items with revenue share
     const items = useMemo(() => {
-        const ref = pharmRevenue > 0 ? pharmRevenue : totalRevenue;
         return allItems.map(d => ({
             ...d,
             revenue:       parseFloat(d.revenue || 0),
-            quantity:      parseInt(d.quantity || 0),
+            quantity:      parseInt(d.qty ?? 0),
             transactions:  parseInt(d.transactions || 0),
-            revenue_share: ref > 0 ? ((parseFloat(d.revenue || 0) / ref) * 100).toFixed(1) : '0.0',
+            revenue_share: pharmRevenue > 0 ? ((parseFloat(d.revenue || 0) / pharmRevenue) * 100).toFixed(1) : '0.0',
         }));
-    }, [allItems, pharmRevenue, totalRevenue]);
+    }, [allItems, pharmRevenue]);
 
     const topItem = items[0]?.service_item_name || '—';
 
     const kpis = [
-        { label: 'Total Revenue',      value: isLoading ? '—' : fmtL(pharmRevenue),                  color: 'green'  },
+        { label: 'Pharmacy Net Revenue', value: isLoading ? '—' : fmtL(pharmRevenue),                 color: 'green'  },
         { label: 'Top Item',           value: isLoading ? '—' : (topItem.length > 16 ? topItem.substring(0, 14) + '…' : topItem), color: 'blue'   },
         { label: 'Transactions',       value: isLoading ? '—' : Number(pharmTxns).toLocaleString('en-IN'), color: 'violet' },
         { label: 'Items Listed',       value: isLoading ? '—' : items.length,                         color: 'amber'  },
@@ -122,7 +118,7 @@ export default function Pharmacy() {
                     accentColor="green"
                     onRange={setPageRange}
                     onResetRange={hasPageRange ? resetPageRange : undefined}
-                    onRefresh={refetch}
+                    onRefresh={enabled ? refetch : undefined}
                     isRefreshing={isFetching}
                 />
 
@@ -139,16 +135,16 @@ export default function Pharmacy() {
 
                 {/* Charts */}
                 {!isLoading && items.length > 0 && (
-                    <Section title="Top 20 Items by Revenue" icon={TrendingUp}>
+                    <Section title="Top Pharmacy Items by Revenue" icon={TrendingUp}>
                         <EChart height={300} option={{
                             grid: { top: 8, right: 90, bottom: 8, left: 8, containLabel: true },
                             tooltip: { trigger: 'axis', valueFormatter: v => fmtL(v), backgroundColor: '#fff', borderColor: '#e2e8f0', borderWidth: 1, textStyle: { fontSize: 11 }, extraCssText: 'border-radius:10px' },
                             xAxis: { type: 'value', axisLabel: { fontSize: 9, color: '#94a3b8', formatter: v => `₹${(v/100000).toFixed(1)}L` }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: '#f1f5f9' } } },
-                            yAxis: { type: 'category', data: items.slice(0, 20).map(d => (d.item_name || '').substring(0, 24)), axisLabel: { fontSize: 9, color: '#64748b' }, axisLine: { show: false }, axisTick: { show: false } },
+                            yAxis: { type: 'category', data: items.map(d => (d.service_item_name || '').substring(0, 24)), axisLabel: { fontSize: 9, color: '#64748b' }, axisLine: { show: false }, axisTick: { show: false } },
                             series: [{
                                 type: 'bar', barMaxWidth: 16,
                                 label: { show: true, position: 'right', formatter: p => fmtL(p.value), fontSize: 9, color: '#64748b' },
-                                data: items.slice(0, 20).map((d, i) => ({
+                                data: items.map((d, i) => ({
                                     value: d.revenue,
                                     itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length], borderRadius: [0, 4, 4, 0] },
                                 })),

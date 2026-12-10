@@ -162,6 +162,23 @@ class BillItem extends Model
         return $query->whereIn('status', ['Sale', 'Active']);
     }
 
+    public function scopeNetRevenue(Builder $query): Builder
+    {
+        return $query->whereIn('status', ['Sale', 'Active', 'Refund']);
+    }
+
+    public function scopeWithRevenueBreakdown(Builder $query): Builder
+    {
+        return $query->selectRaw("
+            SUM(net_amount) AS revenue,
+            SUM(CASE WHEN service_type = 'Pharmacy' THEN net_amount ELSE 0 END) AS ph_revenue,
+            SUM(CASE WHEN service_type <> 'Pharmacy' AND patient_type = 'OP' THEN net_amount ELSE 0 END) AS op_revenue,
+            SUM(CASE WHEN service_type <> 'Pharmacy' AND patient_type = 'IP' THEN net_amount ELSE 0 END) AS ip_revenue,
+            SUM(CASE WHEN service_type <> 'Pharmacy' AND patient_type = 'ER' THEN net_amount ELSE 0 END) AS er_revenue,
+            SUM(CASE WHEN service_type <> 'Pharmacy' AND COALESCE(patient_type, '') NOT IN ('OP', 'IP', 'ER') THEN net_amount ELSE 0 END) AS other_revenue
+        ");
+    }
+
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);

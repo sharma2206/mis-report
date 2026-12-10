@@ -413,6 +413,8 @@ export default function ImportCenter() {
             "collection",
             "serviceRevenue",
             "doctorPerformance",
+            "deptRevenue",
+            "branch-compare",
             "admissions",
         ].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
     };

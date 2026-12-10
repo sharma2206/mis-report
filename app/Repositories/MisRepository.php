@@ -16,19 +16,20 @@ class MisRepository implements MisRepositoryInterface
 {
     public function getSalesData(Branch $branch, string $date): array
     {
-        $sql = "
-            SUM(CASE WHEN service_type = 'Pharmacy' THEN net_amount ELSE 0 END) as ph_total,
-            SUM(CASE WHEN patient_type = 'OP' AND service_type != 'Pharmacy' THEN net_amount ELSE 0 END) as op_total,
-            SUM(CASE WHEN patient_type = 'IP' AND service_type != 'Pharmacy' THEN net_amount ELSE 0 END) as ip_total,
-            SUM(CASE WHEN patient_type = 'ER' AND service_type != 'Pharmacy' THEN net_amount ELSE 0 END) as er_total
-        ";
-        $base = BillItem::where('branch', $branch->value)->whereIn('status', ['Sale', 'Refund']);
-        $ftd  = $this->period(clone $base, $date, 'ftd')->selectRaw($sql)->first();
-        $mtd  = $this->period(clone $base, $date, 'mtd')->selectRaw($sql)->first();
+        $base = BillItem::where('branch', $branch->value)->netRevenue()->withRevenueBreakdown();
+        $ftd = $this->period(clone $base, $date, 'ftd')->first();
+        $mtd = $this->period(clone $base, $date, 'mtd')->first();
+        $totals = static fn ($row) => [
+            'ph' => round($row->ph_revenue ?? 0, 2),
+            'op' => round($row->op_revenue ?? 0, 2),
+            'ip' => round($row->ip_revenue ?? 0, 2),
+            'er' => round($row->er_revenue ?? 0, 2),
+            'other' => round($row->other_revenue ?? 0, 2),
+        ];
 
         return [
-            'ftd' => $this->fourKey($ftd),
-            'mtd' => $this->fourKey($mtd),
+            'ftd' => $totals($ftd),
+            'mtd' => $totals($mtd),
         ];
     }
 
@@ -95,7 +96,7 @@ class MisRepository implements MisRepositoryInterface
 
         // Discount 99% (partial) includes BOTH Sale and Refund where net_amount != 0
         // Discount 100% (full) includes Sale where net_amount == 0
-        $baseQuery = BillItem::query()->where('branch', $branch->value)->whereIn('status', ['Sale', 'Refund']);
+        $baseQuery = BillItem::query()->where('branch', $branch->value)->netRevenue();
 
         $ftd = $this->period(clone $baseQuery, $date, 'ftd')->selectRaw($selectRaw)->first();
         $mtd = $this->period(clone $baseQuery, $date, 'mtd')->selectRaw($selectRaw)->first();

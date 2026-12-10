@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Support\TenantContext;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 
@@ -58,11 +59,13 @@ class CachedAnalyticsService extends AnalyticsService
         return $this->rememberCollection("patient-mix:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->patientMix($branch, $from, $to, $filters));
     }
 
-    public function branchComparison(string $from, string $to): array
+    public function branchComparison(string $from, string $to, string|array $branches = 'all', array $filters = []): array
     {
-        // Branch comparison spans all branches — bust when any branch is updated.
-        // Use a global generation key derived from all branches combined.
-        return $this->rememberArray("branch-cmp:{$from}:{$to}", 'all', fn () => $this->inner->branchComparison($from, $to));
+        $bKey = $this->resolveBranchKey($branches);
+        $fKey = $this->resolveFilterKey($filters);
+
+        return $this->rememberArray("branch-cmp:{$bKey}:{$from}:{$to}{$fKey}", $branches,
+            fn () => $this->inner->branchComparison($from, $to, $branches, $filters));
     }
 
     public function doctorRevenue($branch, string $from, string $to, array $filters = []): Collection
@@ -191,13 +194,13 @@ class CachedAnalyticsService extends AnalyticsService
     {
         $gen = self::generation($branch);
 
-        return Cache::remember("analytics:{$key}:g{$gen}", self::ttl(), $cb);
+        return Cache::remember('analytics:v3:'.TenantContext::id().":{$key}:g{$gen}", self::ttl(), $cb);
     }
 
     private function rememberArray(string $key, $branch, callable $cb): array
     {
         $gen = self::generation($branch);
 
-        return Cache::remember("analytics:{$key}:g{$gen}", self::ttl(), $cb);
+        return Cache::remember('analytics:v3:'.TenantContext::id().":{$key}:g{$gen}", self::ttl(), $cb);
     }
 }

@@ -14,6 +14,59 @@ class AnalyticsApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_net_revenue_reconciles_for_dashboard_trend_services_and_mis(): void
+    {
+        $admin = User::factory()->admin()->create();
+        foreach ([
+            ['chromepet', 'Sale', 'OP', 'Consultation', 'Cardiology', 100],
+            ['chromepet', 'Refund', 'OP', 'Consultation', 'Cardiology', -20],
+            ['chromepet', 'Active', 'OP', 'Consultation', 'Cardiology', 25],
+            ['chromepet', 'Sale', 'OP', 'Pharmacy', 'Cardiology', 30],
+            ['chromepet', 'Refund', 'OP', 'Pharmacy', 'Cardiology', -5],
+            ['chromepet', 'Sale', null, 'Other', null, 7],
+            ['chromepet', 'Cancelled', 'OP', 'Consultation', 'Cardiology', 900],
+            ['oragadam', 'Sale', 'ER', 'Consultation', 'Emergency', 40],
+        ] as [$branch, $status, $type, $service, $department, $amount]) {
+            BillItem::factory()->forBranch($branch)->forDate('2026-11-02')->create([
+                'tenant_id' => $admin->tenant_id,
+                'status' => $status,
+                'patient_type' => $type,
+                'service_type' => $service,
+                'treating_department' => $department,
+                'net_amount' => $amount,
+            ]);
+        }
+        $this->actingAs($admin);
+        $range = 'from=2026-11-01&to=2026-11-03';
+        $branches = "branch=chromepet,oragadam&{$range}";
+
+        $this->getJson("/api/v1/analytics/kpi/chromepet,oragadam/2026-11-03?{$range}")
+            ->assertOk()->assertJsonPath('data.total_revenue', 177)->assertJsonPath('data.pharmacy_sales', 25);
+        $this->getJson("/api/v1/analytics/kpi/all/2026-11-03?{$range}")
+            ->assertOk()->assertJsonPath('data.total_revenue', 177);
+        $this->getJson("/api/v1/analytics/kpi/chromepet,invalid/2026-11-03?{$range}")
+            ->assertUnprocessable();
+
+        $day = $this->getJson("/api/v1/analytics/charts/daily-trend?{$branches}")->assertOk()->json('data.0');
+        $this->assertSame('2026-11-02', $day['day']);
+        $this->assertEquals(177, $day['revenue']);
+        $this->assertEquals(105, $day['op_revenue']);
+        $this->assertEquals(25, $day['ph_revenue']);
+        $this->assertEquals(7, $day['other_revenue']);
+        $this->assertEquals(40, $day['er_revenue']);
+
+        $service = $this->getJson("/api/v1/analytics/service-revenue?{$branches}")->assertOk();
+        $this->assertEquals(177, $service->json('data.total_revenue'));
+        $pharmacy = $this->getJson("/api/v1/analytics/service-revenue?{$branches}&service_categories[]=Pharmacy")->assertOk();
+        $this->assertEquals(25, $pharmacy->json('data.total_revenue'));
+
+        $departments = $this->getJson("/api/v1/analytics/charts/dept-revenue?{$branches}")->assertOk()->json('data');
+        $this->assertEquals(177, array_sum(array_column($departments, 'revenue')));
+        $this->getJson('/api/v1/mis/chromepet/2026-11-02')->assertOk()
+            ->assertJsonPath('data.totals.sales_ftd', 137)
+            ->assertJsonPath('data.sales.ftd.other', 7);
+    }
+
     public function test_admissions_analytics_endpoint_queries_treating_department_without_sql_errors(): void
     {
         $user = User::factory()->create(['role' => 'admin', 'branch' => 'chromepet']);

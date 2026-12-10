@@ -12,6 +12,7 @@ use App\Models\AuditLog;
 use App\Models\ImportLog;
 use App\Models\MisReport;
 use App\Repositories\CachedMisRepository;
+use App\Services\CachedAnalyticsService;
 use App\Services\CsvProcessingService;
 use App\Services\MISService;
 use App\Support\TenantContext;
@@ -275,6 +276,7 @@ class MISController extends Controller
             ->delete();
 
         CachedMisRepository::bustFor($log->branch, $date);
+        CachedAnalyticsService::bustForBranch($log->branch);
 
         // Mark log
         $log->update([

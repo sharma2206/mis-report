@@ -118,13 +118,13 @@ export default function BRMReport() {
     const params = { branch, from, to };
 
     const { data: deptRaw, isLoading: loadDept } = useQuery({
-        queryKey: ["brm-dept", branch, from, to],
+        queryKey: ["deptRevenue", branch, from, to, {}],
         queryFn: () => analyticsApi.deptRevenue(params).then((r) => r.data),
         enabled: !!(branch && from && to),
     });
 
     const { data: perfRaw, isLoading: loadPerf } = useQuery({
-        queryKey: ["brm-perf", branch, from, to],
+        queryKey: ["doctorPerformance", branch, from, to, {}],
         queryFn: () =>
             analyticsApi.doctorPerformance(params).then((r) => r.data),
         enabled: !!(branch && from && to),

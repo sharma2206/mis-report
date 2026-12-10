@@ -39,12 +39,19 @@ class CheckBranchAccess
 
         // Requested branch: route param takes precedence over query/body param.
         $requestedBranch = $request->route('branch') ?? $request->input('branch');
+        $tenantBranches = $this->getTenantBranchKeys();
 
         // ── Global access: user holds explicit 'branch.global_access' permission ──
         if ($user->hasGlobalBranchAccess()) {
-            // Validate the requested branch against the tenant, if specified.
-            if ($requestedBranch && !is_array($requestedBranch)) {
-                if (!$this->branchExistsForTenant($requestedBranch)) {
+            if ($requestedBranch) {
+                $requested = is_array($requestedBranch)
+                    ? $requestedBranch
+                    : array_map('trim', explode(',', (string) $requestedBranch));
+
+                $allAnalyticsBranches = $requested === ['all'] && $request->is('api/v1/analytics/*');
+                if (! $allAnalyticsBranches && collect($requested)->contains(
+                    fn ($key) => ! is_string($key) || ! in_array($key, $tenantBranches, true)
+                )) {
                     return response()->json([
                         'success' => false,
                         'message' => 'Invalid branch for this tenant.',
@@ -54,12 +61,12 @@ class CheckBranchAccess
             }
 
             // Store all tenant branches in attributes for controllers that need them.
-            $request->attributes->set('allowed_branches', $this->getTenantBranchKeys());
+            $request->attributes->set('allowed_branches', $tenantBranches);
             return $next($request);
         }
 
         // ── Restricted user ──────────────────────────────────────────────────
-        $userBranches = array_values(array_intersect($user->branch_list, $this->getTenantBranchKeys()));
+        $userBranches = array_values(array_intersect($user->branch_list, $tenantBranches));
 
         if ($userBranches === []) {
             return response()->json([
@@ -102,24 +109,6 @@ class CheckBranchAccess
         }
 
         return $next($request);
-    }
-
-    /**
-     * Check whether a branch key exists for the current tenant.
-     */
-    private function branchExistsForTenant(string $key): bool
-    {
-        $tenantId = TenantContext::id();
-
-        if ($tenantId === null) {
-            return false;
-        }
-
-        return HospitalBranch::withoutGlobalScopes()
-            ->where('tenant_id', $tenantId)
-            ->where('key', $key)
-            ->where('is_active', true)
-            ->exists();
     }
 
     /**

@@ -15,10 +15,16 @@ class AnalyticsRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
-        // Route params take precedence over query params (kpi/{branch}/{date} endpoint)
         $merges = [];
-        if ($this->route('branch') && ! $this->has('branch')) {
-            $merges['branch'] = $this->route('branch');
+        $branch = $this->route('branch') ?? $this->input('branch');
+        if ($branch === null || $branch === 'all' || $branch === ['all']) {
+            $branch = $this->attributes->get('allowed_branches', $branch);
+        }
+        if (is_string($branch) && str_contains($branch, ',')) {
+            $branch = array_map('trim', explode(',', $branch));
+        }
+        if ($branch !== null) {
+            $merges['branch'] = $branch;
         }
         if ($this->route('date') && ! $this->has('date')) {
             $merges['date'] = $this->route('date');
@@ -27,9 +33,6 @@ class AnalyticsRequest extends FormRequest
             $this->merge($merges);
         }
 
-        if (is_string($this->input('branch')) && str_contains($this->input('branch'), ',')) {
-            $this->merge(['branch' => array_values(array_filter(explode(',', $this->input('branch'))))]);
-        }
     }
 
     public function rules(): array
@@ -112,7 +115,7 @@ class AnalyticsRequest extends FormRequest
             return 'all';
         }
 
-        return is_array($branch) ? $branch : [$branch];
+        return is_array($branch) ? array_values(array_unique($branch)) : [$branch];
     }
 
     public function filters(): array
@@ -128,9 +131,10 @@ class AnalyticsRequest extends FormRequest
 
         $allowedDepartments = $this->attributes->get('allowed_departments', $this->user()?->department_list ?? []);
         if (! $this->user()?->hasGlobalBranchAccess()) {
-            $filters['departments'] = isset($filters['departments'])
+            $departments = isset($filters['departments'])
                 ? array_values(array_intersect($filters['departments'], $allowedDepartments))
-                : ($allowedDepartments === [] ? ['__no_department_access__'] : $allowedDepartments);
+                : $allowedDepartments;
+            $filters['departments'] = $departments ?: ['__no_department_access__'];
         }
 
         return $filters;

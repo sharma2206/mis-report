@@ -14,7 +14,7 @@ import { Section } from '../components/ui/Section';
 import { PageDateBar } from '../components/ui/PageDateBar';
 import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch } from '../store/reportSlice';
+import { selectAdvancedFilterParams, selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -96,27 +96,28 @@ const KPICard = ({ label, value, sub, icon: Icon, color = 'blue' }) => {
 export default function Financial() {
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
+    const filters = useSelector(selectAdvancedFilterParams);
     const [searchParams] = useSearchParams();
     const tab = searchParams.get('tab');
 
     const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
-    const params = { branch, from, to };
+    const params = { branch, from, to, ...filters };
 
     const { data: collRaw,  isLoading: loadColl,  refetch: rColl,  isFetching: fColl  } = useQuery({
-        queryKey: ['fin-collection', branch, from, to],
+        queryKey: ['collection', branch, from, to, filters],
         queryFn:  () => analyticsApi.collection(params).then(r => r.data),
         enabled:  !!(branch && from && to),
     });
 
     const { data: payerRaw, isLoading: loadPayer, refetch: rPayer, isFetching: fPayer } = useQuery({
-        queryKey: ['fin-payer', branch, from, to],
+        queryKey: ['payerMix', branch, from, to, filters],
         queryFn:  () => analyticsApi.payerMix(params).then(r => r.data),
         enabled:  !!(branch && from && to),
     });
 
     const { data: svcRaw,   isLoading: loadSvc,   refetch: rSvc,   isFetching: fSvc   } = useQuery({
-        queryKey: ['fin-service', branch, from, to],
+        queryKey: ['serviceRevenue', branch, from, to, filters],
         queryFn:  () => analyticsApi.serviceRevenue(params).then(r => r.data),
         enabled:  !!(branch && from && to),
     });
@@ -177,7 +178,7 @@ export default function Financial() {
                 {/* KPI Strip */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                     <KPICard label="Total Collection"  value={fmtL(totalColl)} icon={Wallet}    color="blue"   />
-                    <KPICard label="Total Revenue"     value={fmtL(svcTotal)}  icon={TrendingUp} color="violet" />
+                    <KPICard label="Net Revenue"       value={loadSvc ? '—' : svc ? fmtL(svcTotal) : '—'} icon={TrendingUp} color="violet" />
                     <KPICard label="Payer Types"       value={payerArr.length} icon={Users}      color="green"  />
                     <KPICard label="Service Categories" value={svcItems.length} icon={BarChart3}  color="amber"  />
                 </div>

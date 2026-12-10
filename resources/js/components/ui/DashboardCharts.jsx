@@ -41,7 +41,7 @@ export const DeptRevenueChart = ({ data, isLoading, height = 220 }) => {
 
     const rows   = depts.slice(0, 8);
     const names  = rows.map(d => (d.department || d.dept_name || '').substring(0, 18));
-    const values = rows.map(d => toLakhs(d.total_revenue || d.revenue));
+    const values = rows.map(d => toLakhs(d.revenue ?? d.total_revenue));
 
     return (
         <EChart height={height} option={{
@@ -123,7 +123,7 @@ export const RevenueTrendChart = ({ data, isLoading, height = 240 }) => {
     if (!data?.length) return <EmptyState title="No trend data" description="Upload bill items to see revenue trends." />;
 
     const dates = data.map(d => (d.day || d.date)?.slice(5) || d.day || d.date);
-    const total = data.map(d => toLakhs(d.revenue || d.total_revenue || d.ftd_revenue));
+    const total = data.map(d => toLakhs(d.revenue ?? d.total_revenue ?? d.ftd_revenue));
     const op    = data.map(d => toLakhs(d.op_revenue));
     const ip    = data.map(d => toLakhs(d.ip_revenue));
 
@@ -138,6 +138,8 @@ export const RevenueTrendChart = ({ data, isLoading, height = 240 }) => {
                 { name: 'Total', type: 'line', data: total, smooth: 0.3, symbol: 'none', lineStyle: { color: '#1d4ed8', width: 2.5 }, areaStyle: { color: { type: 'linear', x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: 'rgba(29,78,216,0.16)' }, { offset: 1, color: 'rgba(29,78,216,0)' }] } } },
                 { name: 'OP',    type: 'line', data: op,    smooth: 0.3, symbol: 'none', lineStyle: { color: '#059669', width: 1.5, type: 'dashed' } },
                 { name: 'IP',    type: 'line', data: ip,    smooth: 0.3, symbol: 'none', lineStyle: { color: '#7c3aed', width: 1.5, type: 'dashed' } },
+                { name: 'ER', type: 'line', data: data.map(d => toLakhs(d.er_revenue)), symbol: 'none', lineStyle: { color: '#b45309' } },
+                { name: 'Pharmacy', type: 'line', data: data.map(d => toLakhs(d.ph_revenue)), symbol: 'none', lineStyle: { color: '#0e7490' } },
             ],
         }} />
     );

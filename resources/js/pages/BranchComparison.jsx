@@ -18,7 +18,7 @@ import {
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
 import { selectToken } from '../store/authSlice';
-import { selectBranch, selectGlobalFrom, selectGlobalTo } from '../store/reportSlice';
+import { selectAdvancedFilterParams, selectBranch, selectGlobalFrom, selectGlobalTo } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { ChartSkeleton } from '../components/ui/Skeleton';
 import { fmtL } from '../utils/formatters';
@@ -137,6 +137,7 @@ export default function BranchComparison() {
     const selected = useSelector(selectBranch);
     const from = useSelector(selectGlobalFrom);
     const to       = useSelector(selectGlobalTo);
+    const filters = useSelector(selectAdvancedFilterParams);
     const { branches } = useBranches();
     const branchKeys = branches.map(b => b.key).filter(key =>
         !selected.length || selected.includes('all') || selected.includes(key),
@@ -145,8 +146,8 @@ export default function BranchComparison() {
     // Fetch analytics for each branch in parallel
     const queries = useQueries({
         queries: branchKeys.map(b => ({
-            queryKey:  ['branch-compare', b, from, to],
-            queryFn:   () => analyticsApi.kpi(b, to, { from, to }).then(r => ({ branch: b, data: r.data?.data ?? {} })),
+            queryKey:  ['branch-compare', b, from, to, filters],
+            queryFn:   () => analyticsApi.kpi(b, to, { from, to, ...filters }).then(r => ({ branch: b, data: r.data?.data ?? {} })),
             enabled:   !!(b && from && to),
         })),
     });

@@ -14,7 +14,7 @@ import { Section } from '../components/ui/Section';
 import { PageDateBar } from '../components/ui/PageDateBar';
 import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch } from '../store/reportSlice';
+import { selectAdvancedFilterParams, selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
@@ -49,6 +49,7 @@ const TABLE_COLS = [
 export default function Doctors() {
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
+    const filters = useSelector(selectAdvancedFilterParams);
 
     const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
@@ -56,8 +57,8 @@ export default function Doctors() {
     const [minRevenue, setMinRevenue] = useState('');
 
     const { data: raw, isLoading, refetch, isFetching } = useQuery({
-        queryKey: ['doctorPerf', branch, from, to],
-        queryFn:  () => analyticsApi.doctorPerformance({ branch, from, to }).then(r => r.data),
+        queryKey: ['doctorPerformance', branch, from, to, filters],
+        queryFn:  () => analyticsApi.doctorPerformance({ branch, from, to, ...filters }).then(r => r.data),
         enabled:  !!(branch && from && to),
     });
 
@@ -140,7 +141,7 @@ export default function Doctors() {
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                         {[
                             { label: 'Active Doctors',  value: doctors.length,                        icon: Stethoscope, color: 'violet' },
-                            { label: 'Total Revenue',   value: fmtL(totalRevenue),                     icon: TrendingUp,  color: 'blue'   },
+                            { label: 'Treating Doctor Net Revenue', value: fmtL(totalRevenue),         icon: TrendingUp,  color: 'blue'   },
                             { label: 'Total Patients',  value: totalPts.toLocaleString('en-IN'),        icon: Users,       color: 'green'  },
                             { label: 'Avg Rev/Doctor',  value: doctors.length ? fmtL(totalRevenue / doctors.length) : '—', icon: BedDouble, color: 'amber' },
                         ].map(({ label, value, icon: Icon, color }) => {

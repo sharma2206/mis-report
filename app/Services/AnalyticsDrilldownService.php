@@ -23,12 +23,12 @@ class AnalyticsDrilldownService
         $query = match ($type) {
             'bills' => BillItem::forBranch($branches)
                 ->applyFilters($filters)
-                ->saleStatus()
+                ->netRevenue()
                 ->whereBetween('bill_date', [$from, $to])
                 ->select([
                     'id', 'branch', 'bill_date as event_date', 'bill_no', 'uhid', 'patient_name',
                     'visit_id', 'patient_type', 'treating_department', 'treating_doctor',
-                    'service_type', 'service_item_name', 'payer_name', 'net_amount',
+                    'service_type', 'service_item_name', 'payer_name', 'status', 'net_amount',
                 ]),
             'admissions' => IpAdmission::forBranch($branches)
                 ->applyFilters($filters)

@@ -13,7 +13,7 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
     const base      = !!(branch && date);
     const selectedBranches = Array.isArray(branch) ? branch : (branch || '').split(',');
     const singleBranch = selectedBranches.length === 1 && !!selectedBranches[0] && selectedBranches[0] !== 'all';
-    const showMis = singleBranch && ['revenue', 'volume'].includes(activeTab);
+    const showMis = singleBranch && activeTab === 'volume';
     const params    = { branch, from: rangeFrom, to: date, ...filters };
 
     const results = useQueries({
@@ -102,7 +102,7 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
     const d = (r) => (r.data?.success ? r.data.data : null);
     const activeResult = {
         overview: kpi,
-        revenue: showMis ? mis : trend,
+        revenue: trend,
         volume: showMis ? mis : mix,
         analytics: payer,
         ip: ipDemo,

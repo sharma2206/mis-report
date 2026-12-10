@@ -14,8 +14,6 @@ import {
     AlertTriangle,
     History,
     Layers,
-    RefreshCw,
-    ChevronRight,
     Info,
     X,
     Loader2,
@@ -47,8 +45,6 @@ import { ReportCard } from "../components/import/ReportCard";
 import { HistoryDrawer } from "../components/import/HistoryDrawer";
 import { useBranches } from "../hooks/useBranches";
 import { PageHeader } from "../components/ui/PageHeader";
-import { FilterToolbar } from "../components/ui/FilterToolbar";
-import { ImportSummaryCards } from "../components/import/ImportSummaryCards";
 
 // ── Report type definitions ───────────────────────────────────────────────────
 const REPORT_TYPES = [
@@ -384,20 +380,12 @@ export default function ImportCenter() {
     const overallFrom = statusData?.overall_from;
     const overallTo = statusData?.overall_to;
 
-    const historySummary = useQuery({
-        queryKey: ["import-history-summary", branch],
-        queryFn: () => misApi.importLogs(branch, 100).then((r) => r.data),
-        enabled: !!branch,
-        staleTime: 15_000,
-    });
-    const historyLogs = historySummary.data?.data || [];
 
     if (!token) return <Navigate to="/login" replace />;
 
     // ── Individual card success callback ──────────────────────────────────────
     const refreshImportResults = () => {
         refetchStatus();
-        queryClient.invalidateQueries({ queryKey: ["import-history-summary", branch] });
         queryClient.invalidateQueries({ queryKey: ["import-logs", branch] });
         queryClient.invalidateQueries({ queryKey: ["importLogs", branch] });
         // Invalidate dashboard queries
@@ -542,41 +530,14 @@ export default function ImportCenter() {
         }
     };
 
-    const required = REPORT_TYPES.filter((r) => r.required);
-    const importedReq = required.filter((r) =>
-        ["success", "partial"].includes(statuses[r.typeKey]?.status),
-    );
-    const allReqDone = importedReq.length === required.length;
 
     // ── Topbar ────────────────────────────────────────────────────────────────
     const topbar = (
-        <div className="bg-white border-b border-slate-200">
-            <div className="px-5 pt-4 pb-1 flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3">
-                    <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-blue-500 to-violet-600 flex items-center justify-center shadow-sm">
-                        <Upload className="w-4 h-4 text-white" />
-                    </div>
-                    <div>
-                        <h1 className="text-[15px] font-700 text-slate-800">
-                            Import Center
-                        </h1>
-                        <p className="text-[10px] text-slate-400">
-                            Upload KareXpert CSV reports
-                        </p>
-                    </div>
-                </div>
-                <button
-                    onClick={() => {
-                        setHistoryType(null);
-                        setHistoryOpen(true);
-                    }}
-                    className="flex items-center gap-1.5 px-3 py-1.5 text-[11px] font-600 text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 transition-colors cursor-pointer"
-                >
-                    <History className="w-3.5 h-3.5" />
-                    History
-                </button>
-            </div>
-
+        <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
+            <PageHeader title="Import Center" icon={Upload} description="Upload and validate KareXpert CSV reports."
+                actions={<button type="button" className="workspace-control" onClick={() => { setHistoryType(null); setHistoryOpen(true); }}>
+                    <History className="size-4" aria-hidden="true" /> Import history
+                </button>} />
             {/* Branch tabs */}
             <div className="overflow-x-auto scrollbar-none">
                 <div className="flex items-center gap-2 px-5 py-2 min-w-max">
@@ -627,34 +588,9 @@ export default function ImportCenter() {
 
     return (
         <AppLayout topbar={topbar}>
-            <main className="flex-1 overflow-y-auto bg-[var(--color-background)]">
-                <PageHeader
-                    eyebrow="Data management"
-                    title="Import Center"
-                    description="Upload, validate and reconcile supported hospital source reports for the selected authorized branch."
-                    actions={
-                        <button
-                            type="button"
-                            onClick={() => {
-                                setHistoryType(null);
-                                setHistoryOpen(true);
-                            }}
-                            className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-700 text-[var(--color-text-secondary)] hover:border-[var(--color-primary)]"
-                        >
-                            <History className="h-4 w-4" /> Import history
-                        </button>
-                    }
-                />
-
+            <main className="bg-[var(--color-background)]">
                 <div className="space-y-4 p-4 sm:p-5">
-                    <ImportSummaryCards
-                        logs={historyLogs}
-                        statuses={statuses}
-                        isLoading={historySummary.isLoading}
-                    />
-
-                    {/* ── Status summary bar ────────────────────────────────────── */}
-                    <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-6 flex-wrap">
+                    <div className="workspace-panel flex flex-wrap items-center gap-4 p-4">
                         <PeriodBar
                             overallFrom={overallFrom}
                             overallTo={overallTo}
@@ -663,14 +599,6 @@ export default function ImportCenter() {
                         <div className="flex-1 min-w-[200px]">
                             <CompletenessBar statuses={statuses} />
                         </div>
-                        {allReqDone && (
-                            <div className="flex items-center gap-1.5 text-green-600">
-                                <CheckCircle2 className="w-4 h-4" />
-                                <span className="text-[11px] font-700">
-                                    All required reports imported
-                                </span>
-                            </div>
-                        )}
                     </div>
 
                     {/* ── INDIVIDUAL MODE ───────────────────────────────────────── */}

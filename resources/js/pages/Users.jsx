@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/ui/PageHeader';
 import { TablePagination } from '../components/ui/TablePagination';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
@@ -903,33 +904,18 @@ export default function UsersPage() {
     // ─── Render ───────────────────────────────────────────────────────────────
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-blue-100 flex items-center justify-center flex-shrink-0">
-                    <Users className="w-3.5 h-3.5 text-blue-600" />
-                </div>
-                <div className="flex-1">
-                    <h1 className="text-[15px] font-700 text-slate-800">User Management</h1>
-                    <p className="text-[11px] text-slate-400">
-                        {stats.total != null
-                            ? `${stats.total} total · ${stats.active ?? 0} active · ${stats.locked ?? 0} locked`
-                            : 'Loading…'}
-                    </p>
-                </div>
-                <button onClick={handleExport}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-[12px] text-slate-600 hover:bg-slate-50 transition-colors">
-                    <Download className="w-3.5 h-3.5" /> Export
-                </button>
-                <button onClick={() => invalidate()}
-                    className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">
-                    <RefreshCw className="w-3.5 h-3.5" />
-                </button>
-                <button onClick={() => { setFormMode('create'); setFormUserId(null); setShowForm(true); }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[12px] font-600 rounded-lg transition-all">
-                    <Plus className="w-3.5 h-3.5" /> New User
-                </button>
-            </div>
-        }>
+        <AppLayout topbar={<PageHeader title="User Management" icon={Users} description="Manage accounts, access and account status." actions={<>
+            <button type="button" className="workspace-control" onClick={handleExport}>
+                <Download className="size-4" aria-hidden="true" /> Export
+            </button>
+            <button type="button" className="workspace-control" onClick={() => invalidate()}>
+                <RefreshCw className="size-4" aria-hidden="true" /> Refresh
+            </button>
+            <button type="button" className="workspace-control workspace-control-primary"
+                onClick={() => { setFormMode('create'); setFormUserId(null); setShowForm(true); }}>
+                <Plus className="size-4" aria-hidden="true" /> New User
+            </button>
+        </>} />}>
             <main className="flex-1 overflow-y-auto p-4 space-y-4" onClick={() => openMenuId && setOpenMenuId(null)}>
 
                 {/* Error banner */}

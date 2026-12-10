@@ -39,6 +39,7 @@ it("shows authorized reports and supported actions only", () => {
     expect(screen.queryByRole("heading", { name: "BRM Report (Doctor-wise)" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Download Daily MIS Report as Excel" })).toBeNull();
     expect(screen.getByRole("button", { name: "Download Daily MIS Report as PDF" })).toBeEnabled();
+    expect(screen.queryByRole("heading", { name: "Month-to-Date MIS Report" })).toBeNull();
     expect(screen.getByRole("link", { name: "Open Bed Occupancy Report" })).toHaveAttribute("href", "/operational?tab=beds");
     fireEvent.click(screen.getByRole("button", { name: "Scheduled" }));
     expect(screen.queryByRole("link", { name: "Open Bed Occupancy Report" })).toBeNull();

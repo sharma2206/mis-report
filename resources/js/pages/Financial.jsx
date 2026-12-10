@@ -1,13 +1,14 @@
+import { KpiCard } from '../components/ui/KpiCard';
+import { PageHeader } from '../components/ui/PageHeader';
 import { useEffect, useMemo } from 'react';
-import { useSelector, useDispatch } from 'react-redux';
+import { useSelector } from 'react-redux';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { createColumnHelper } from '@tanstack/react-table';
-import { motion } from 'framer-motion';
 import EChart from '../components/ui/EChart';
 import DataTable from '../components/ui/DataTable';
 import {
-    Wallet, TrendingUp, CreditCard, Users, BarChart3, PieChart as PieIcon, RefreshCw,
+    Wallet, TrendingUp, CreditCard, Users, Receipt, PieChart as PieIcon,
 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
@@ -18,9 +19,7 @@ import { selectAdvancedFilterParams, selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
-import { BRANCHES } from '../constants';
 import { fmtL, fmtRupee } from '../utils/formatters';
-import { cn } from '../utils/cn';
 
 const PALETTE = ['#1d4ed8', '#7c3aed', '#dc2626', '#059669', '#d97706', '#0891b2', '#9333ea', '#ea580c'];
 
@@ -66,31 +65,6 @@ const TOOLTIP_STYLE = {
     boxShadow: '0 8px 24px -4px rgba(0,0,0,0.12)', fontSize: 12, padding: '8px 12px',
 };
 
-
-const KPICard = ({ label, value, sub, icon: Icon, color = 'blue' }) => {
-    const colors = {
-        blue:   { bg: 'bg-blue-600',   text: 'text-blue-700',   light: 'bg-blue-50'   },
-        violet: { bg: 'bg-violet-600', text: 'text-violet-700', light: 'bg-violet-50' },
-        green:  { bg: 'bg-emerald-600',text: 'text-emerald-700',light: 'bg-emerald-50'},
-        amber:  { bg: 'bg-amber-600',  text: 'text-amber-700',  light: 'bg-amber-50'  },
-    };
-    const c = colors[color] || colors.blue;
-    return (
-        <motion.div initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }}
-            className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:shadow-md transition-all">
-            <div className="flex items-start gap-3">
-                <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${c.light}`}>
-                    {Icon && <Icon className={`w-4.5 h-4.5 ${c.text}`} />}
-                </div>
-                <div>
-                    <p className="text-[10px] font-700 uppercase tracking-wider text-slate-400 mb-1">{label}</p>
-                    <p className={`text-[1.2rem] font-800 tabular-nums ${c.text}`}>{value}</p>
-                    {sub && <p className="text-[11px] text-slate-400 mt-0.5">{sub}</p>}
-                </div>
-            </div>
-        </motion.div>
-    );
-};
 
 
 export default function Financial() {
@@ -140,35 +114,17 @@ export default function Financial() {
     const svcItems = svc?.by_service_type ?? [];
     const byDept   = svc?.by_department ?? [];
 
-    const branchLabel = BRANCHES[branch]?.label || branch;
     const payerCols   = useMemo(() => makePayerCols(payerArr), [payerArr]);
 
     if (!token) return <Navigate to="/login" replace />;
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3 flex-wrap">
-                <div className="w-7 h-7 rounded-lg bg-emerald-100 flex items-center justify-center flex-shrink-0">
-                    <Wallet className="w-3.5 h-3.5 text-emerald-600" />
-                </div>
-                <div className="flex-1 min-w-0">
-                    <h1 className="text-[15px] font-700 text-slate-800">Financial Reports</h1>
-                    <p className="text-[11px] text-slate-400">{from} – {to}</p>
-                </div>
-
-                {branch.length === 1 && (
-                    <span className="px-3 py-1.5 rounded-lg text-[12px] font-600 bg-emerald-50 text-emerald-700 border border-emerald-200">
-                        {branchLabel}
-                    </span>
-                )}
-            </div>
-        }>
+        <AppLayout topbar={<PageHeader title="Financial Reports" icon={Wallet} description="Review net billing, collections and payer mix." />}>
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
 
                 {/* Date range filter */}
                 <PageDateBar
                     from={from} to={to}
-                    accentColor="emerald"
                     onRange={setPageRange}
                     onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={() => { rColl(); rPayer(); rSvc(); }}
@@ -177,10 +133,10 @@ export default function Financial() {
 
                 {/* KPI Strip */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    <KPICard label="Total Collection"  value={fmtL(totalColl)} icon={Wallet}    color="blue"   />
-                    <KPICard label="Net Revenue"       value={loadSvc ? '—' : svc ? fmtL(svcTotal) : '—'} icon={TrendingUp} color="violet" />
-                    <KPICard label="Payer Types"       value={payerArr.length} icon={Users}      color="green"  />
-                    <KPICard label="Service Categories" value={svcItems.length} icon={BarChart3}  color="amber"  />
+                    <KpiCard label="Collections" value={coll ? fmtL(totalColl) : '—'} icon={Wallet} />
+                    <KpiCard label="Net Revenue"       value={loadSvc ? '—' : svc ? fmtL(svcTotal) : '—'} icon={TrendingUp} />
+                    <KpiCard label="Billing discounts" value={svc ? fmtL(svc.total_discount) : '—'} icon={CreditCard} />
+                    <KpiCard label="Collection transactions" value={coll ? byPatientType.reduce((total, row) => total + Number(row.transactions ?? 0), 0).toLocaleString('en-IN') : '—'} icon={Receipt} />
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

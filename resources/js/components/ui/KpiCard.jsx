@@ -10,6 +10,7 @@ const trendConfig = {
 export const KpiCard = ({
     label,
     value,
+    detail,
     comparison,
     trend = 'flat',
     target,
@@ -25,18 +26,16 @@ export const KpiCard = ({
     return (
         <Tag
             type={Tag === 'button' ? 'button' : undefined}
-            onClick={onClick}
-            disabled={Tag === 'button' ? unavailable : undefined}
+            onClick={Tag === 'button' ? onClick : undefined}
             className={cn(
-                'text-left w-full min-h-[126px] p-4 rounded-[var(--radius-card)] border transition-colors',
-                onClick && !unavailable && 'cursor-pointer hover:border-blue-300',
+                'workspace-panel relative h-full min-h-28 w-full p-3 text-left transition-colors sm:p-4',
+                onClick && !unavailable && 'cursor-pointer hover:bg-[var(--color-hover-bg)]',
                 className,
             )}
-            style={{ background: 'var(--color-surface)', borderColor: 'var(--color-border)', boxShadow: 'var(--shadow-card)' }}
         >
             <div className="flex items-start justify-between gap-3">
-                <p className="text-[11px] font-650 uppercase tracking-[0.06em]" style={{ color: 'var(--color-muted)' }}>{label}</p>
-                {Icon && <Icon className="w-4 h-4" style={{ color: 'var(--color-muted)' }} aria-hidden="true" />}
+                <p className="min-w-0 text-xs font-semibold leading-snug text-[var(--color-text-secondary)]">{label}</p>
+                {Icon && <span className="workspace-icon"><Icon className="size-4" aria-hidden="true" /></span>}
             </div>
             {unavailable ? (
                 <div className="mt-4">
@@ -45,8 +44,9 @@ export const KpiCard = ({
                 </div>
             ) : (
                 <>
-                    <p className="text-[24px] leading-none font-650 tabular-nums mt-4" style={{ color: 'var(--color-text)' }}>{value ?? '—'}</p>
-                    <div className="flex items-center gap-2 mt-3 text-[11px]">
+                    <p className="mt-2 text-[clamp(1.2rem,2vw,1.65rem)] font-semibold leading-tight tracking-tight tabular-nums text-[var(--color-text)]">{value ?? '—'}</p>
+                    {detail && <p className="mt-1 text-xs text-[var(--color-muted)]">{detail}</p>}
+                    {(comparison || target || onClick) && <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                         {comparison && (
                             <span className="inline-flex items-center gap-1 font-600" style={{ color: trendColor }}>
                                 <TrendIcon className="w-3.5 h-3.5" aria-hidden="true" />
@@ -55,7 +55,7 @@ export const KpiCard = ({
                         )}
                         {target && <span style={{ color: 'var(--color-muted)' }}>Target {target}</span>}
                         {onClick && <ArrowRight className="w-3.5 h-3.5 ml-auto" style={{ color: 'var(--color-muted)' }} aria-hidden="true" />}
-                    </div>
+                    </div>}
                 </>
             )}
         </Tag>

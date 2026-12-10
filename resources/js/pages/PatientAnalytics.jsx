@@ -1,10 +1,11 @@
+import { KpiCard } from '../components/ui/KpiCard';
+import { PageHeader } from '../components/ui/PageHeader';
 /**
  * PatientAnalytics — Demographics, repeat vs new, retention, age/gender breakdown.
  */
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
 import EChart from '../components/ui/EChart';
 import {
     Users, UserCheck, HeartPulse, BedDouble, Activity,
@@ -20,38 +21,9 @@ import { analyticsApi } from '../services/api';
 import { ChartSkeleton, TableSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
 import { fmtL } from '../utils/formatters';
-import { cn } from '../utils/cn';
 
 const PAL = ['#1d4ed8','#7c3aed','#059669','#dc2626','#d97706','#0891b2','#9333ea','#ea580c'];
 const fmtCount = v => v == null ? '—' : Number(v).toLocaleString('en-IN');
-
-const KPICard = ({ label, value, sub, color = 'blue', icon: Icon }) => {
-    const colors = {
-        blue:   'text-blue-700   bg-blue-50   border-blue-100',
-        violet: 'text-violet-700 bg-violet-50 border-violet-100',
-        green:  'text-emerald-700 bg-emerald-50 border-emerald-100',
-        amber:  'text-amber-700  bg-amber-50  border-amber-100',
-        red:    'text-red-700    bg-red-50    border-red-100',
-    };
-    const cls = colors[color] || colors.blue;
-    return (
-        <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-            className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-            <div className="flex items-start gap-3">
-                {Icon && (
-                    <div className={cn('w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 border', cls)}>
-                        <Icon className="w-4 h-4" />
-                    </div>
-                )}
-                <div>
-                    <p className="text-[10px] font-700 uppercase tracking-wider text-slate-400">{label}</p>
-                    <p className={cn('text-[1.2rem] font-800 tabular-nums mt-0.5', cls.split(' ')[0])}>{value ?? '—'}</p>
-                    {sub && <p className="text-[10px] text-slate-400 mt-0.5">{sub}</p>}
-                </div>
-            </div>
-        </motion.div>
-    );
-};
 
 const TOOLTIP = { backgroundColor: '#fff', borderColor: '#e2e8f0', borderWidth: 1, textStyle: { fontSize: 11 }, extraCssText: 'border-radius:10px' };
 
@@ -95,23 +67,12 @@ export default function PatientAnalytics() {
     const sourceDist  = adm?.adm_by_source   ?? [];
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-violet-500 to-blue-600 flex items-center justify-center flex-shrink-0 shadow-sm">
-                    <Users className="w-3.5 h-3.5 text-white" />
-                </div>
-                <div>
-                    <h1 className="text-[15px] font-700 text-slate-800">Patient Analytics</h1>
-                    <p className="text-[11px] text-slate-400">{from} – {to}</p>
-                </div>
-            </div>
-        }>
+        <AppLayout topbar={<PageHeader title="Patient Analytics" icon={Users} description="Review patient volumes, demographics and visit patterns." />}>
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
 
                 {/* Date range filter */}
                 <PageDateBar
                     from={from} to={to}
-                    accentColor="blue"
                     onRange={setPageRange}
                     onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={() => { rIp(); rOp(); rAdm(); }}
@@ -119,10 +80,10 @@ export default function PatientAnalytics() {
 
                 {/* KPI Row */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    <KPICard label="Total IP Patients"  value={fmtCount(ip?.total)}            sub="Admitted this period" color="blue"   icon={BedDouble}   />
-                    <KPICard label="Total OP Visits"    value={fmtCount(op?.total_visits)}     sub="Outpatient visits"    color="green"  icon={Users}       />
-                    <KPICard label="Avg LOS"            value={ip?.avg_los_days ? `${ip.avg_los_days}d` : '—'} sub="Avg length of stay" color="violet" icon={Calendar} />
-                    <KPICard label="MLC Cases"          value={fmtCount(ip?.mlc_count)}        sub="Medico-legal cases"   color="red"    icon={HeartPulse}  />
+                    <KpiCard label="Total IP Patients"  value={fmtCount(ip?.total)}            detail="Admitted this period"   icon={BedDouble}   />
+                    <KpiCard label="Total OP Visits"    value={fmtCount(op?.total_visits)}     detail="Outpatient visits"  icon={Users}       />
+                    <KpiCard label="Avg LOS"            value={ip?.avg_los_days ? `${ip.avg_los_days}d` : '—'} detail="Avg length of stay" icon={Calendar} />
+                    <KpiCard label="MLC Cases"          value={fmtCount(ip?.mlc_count)}        detail="Medico-legal cases"    icon={HeartPulse}  />
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

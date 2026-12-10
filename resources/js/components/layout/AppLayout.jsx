@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { useSelector, useDispatch } from "react-redux";
 import { useLocation, NavLink } from "react-router-dom";
@@ -25,6 +26,7 @@ const DATE_FILTER_ROUTES = new Set([
     "/patient-analytics",
     "/payment-analytics",
 ]);
+const SHELL_FILTER_ROUTES = new Set(["/branch-comparison", "/payment-analytics"]);
 
 function ReportFilterSync() {
     useUrlFilters();
@@ -33,34 +35,9 @@ function ReportFilterSync() {
 
 import { masters } from "../../pages/masters/catalog";
 
-const BREADCRUMB_MAP = {
-    ...Object.fromEntries(
-        Object.entries(masters).map(([key, name]) => [
-            `/admin/${key}`,
-            ["Administration", "Masters", `${name} Master`],
-        ]),
-    ),
-    "/dashboard": ["Dashboard"],
-    "/import": ["Data Management", "Import Center"],
-    "/reports": ["Reports", "Report Center"],
-    "/mis": ["Reports", "MIS Reports"],
-    "/brm": ["Reports", "BRM Reports"],
-    "/financial": ["Reports", "Financial Reports"],
-    "/operational": ["Reports", "Operational Reports"],
-    "/branch-comparison": ["Analytics", "Branch Comparison"],
-    "/doctors": ["Analytics", "Doctor Analytics"],
-    "/departments": ["Analytics", "Department Analytics"],
-    "/surgery": ["Analytics", "Surgery Analytics"],
-    "/pharmacy": ["Analytics", "Pharmacy Analytics"],
-    "/patient-analytics": ["Analytics", "Patient Analytics"],
-    "/payment-analytics": ["Analytics", "Payment Analytics"],
-    "/scheduler": ["Administration", "Scheduler"],
-    "/notifications": ["Administration", "Notifications"],
-    "/users": ["Administration", "User Management"],
-    "/roles": ["Administration", "Role Management"],
-    "/audit-logs": ["Administration", "Audit Logs"],
-    "/settings": ["Administration", "Settings"],
-};
+const BREADCRUMB_MAP = Object.fromEntries(
+    Object.keys(masters).map((key) => [`/admin/${key}`, ["Administration", "Masters"]]),
+);
 
 const Breadcrumb = () => {
     const { pathname } = useLocation();
@@ -107,21 +84,19 @@ export const AppLayout = ({ children, topbar, onPrint }) => {
 
     const isMobile = useIsMobile();
     const { pathname } = useLocation();
-    const showBreadcrumb =
-        pathname !== "/dashboard" && BREADCRUMB_MAP[pathname];
+    const showBreadcrumb = Boolean(BREADCRUMB_MAP[pathname]);
 
-    const showGlobalFilters = DATE_FILTER_ROUTES.has(pathname);
-    const syncFilters = showGlobalFilters || pathname === "/dashboard";
+    const showGlobalFilters = SHELL_FILTER_ROUTES.has(pathname);
+    const syncFilters = DATE_FILTER_ROUTES.has(pathname) || pathname === "/dashboard";
 
-    if (darkMode) {
-        document.documentElement.setAttribute("data-theme", "dark");
-    } else {
-        document.documentElement.removeAttribute("data-theme");
-    }
+    useEffect(() => {
+        if (darkMode) document.documentElement.dataset.theme = "dark";
+        else delete document.documentElement.dataset.theme;
+    }, [darkMode]);
 
     return (
         <div
-            className="flex h-screen overflow-hidden"
+            className="flex h-dvh overflow-hidden"
             style={{
                 background: "var(--color-background)",
                 color: "var(--color-text)",
@@ -146,7 +121,7 @@ export const AppLayout = ({ children, topbar, onPrint }) => {
             <motion.div
                 animate={{ marginLeft: isMobile ? 0 : open ? 240 : 64 }}
                 transition={{ duration: 0.22, ease: "easeInOut" }}
-                className="flex-1 flex flex-col h-screen overflow-hidden min-w-0"
+                className="flex flex-1 min-w-0 flex-col overflow-hidden"
             >
                 {isMobile && (
                     <div
@@ -182,12 +157,6 @@ export const AppLayout = ({ children, topbar, onPrint }) => {
                     </div>
                 )}
 
-                {topbar}
-                {syncFilters && <ReportFilterSync key={pathname} />}
-                {showGlobalFilters && (
-                    <ReportGlobalFilters showBranch={!["/brm", "/operational"].includes(pathname)} />
-                )}
-
                 {showBreadcrumb && (
                     <div
                         className="px-5 py-2"
@@ -199,6 +168,10 @@ export const AppLayout = ({ children, topbar, onPrint }) => {
                         <Breadcrumb />
                     </div>
                 )}
+
+                {topbar}
+                {syncFilters && <ReportFilterSync key={pathname} />}
+                {showGlobalFilters && <ReportGlobalFilters />}
 
                 <div className="enterprise-page flex-1 min-h-0 overflow-y-auto">
                     {children}

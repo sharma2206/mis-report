@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/ui/PageHeader';
 import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
@@ -115,21 +116,10 @@ export default function AuditLogs() {
     const meta = q.data?.meta ?? {};
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center flex-shrink-0">
-                    <ClipboardList className="w-3.5 h-3.5 text-slate-600" />
-                </div>
-                <div className="flex-1">
-                    <h1 className="text-[15px] font-700 text-slate-800">Audit Logs</h1>
-                    <p className="text-[11px] text-slate-400">System-wide event history</p>
-                </div>
-                <button onClick={() => q.refetch()}
-                    className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">
-                    <RefreshCw className={cn('w-3.5 h-3.5', q.isFetching && 'animate-spin text-slate-500')} />
-                </button>
-            </div>
-        }>
+        <AppLayout topbar={<PageHeader title="Audit Logs" icon={ClipboardList} description="Search and review system activity."
+            actions={<button type="button" className="workspace-control" onClick={() => q.refetch()} disabled={q.isFetching}>
+                <RefreshCw className="size-4" aria-hidden="true" /> {q.isFetching ? 'Refreshing…' : 'Refresh'}
+            </button>} />}>
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
 
                 {/* Filter bar */}

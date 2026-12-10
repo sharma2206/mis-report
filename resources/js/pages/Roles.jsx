@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/ui/PageHeader';
 import { PaginatedRows } from '../components/ui/TablePagination';
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
@@ -1317,39 +1318,14 @@ export default function RolesPage() {
 
     // ── Render ────────────────────────────────────────────────────────────────
     return (
-        <AppLayout
-            topbar={
-                <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                    <div className="w-7 h-7 rounded-lg bg-violet-100 flex items-center justify-center flex-shrink-0">
-                        <ShieldCheck className="w-3.5 h-3.5 text-violet-600" />
-                    </div>
-                    <div className="flex-1">
-                        <h1 className="text-[15px] font-700 text-slate-800">
-                            Roles & Permissions
-                        </h1>
-                        <p className="text-[11px] text-slate-400">
-                            {stats.total_roles != null
-                                ? `${stats.total_roles} roles · ${stats.total_permissions ?? 0} permissions`
-                                : "Loading…"}
-                        </p>
-                    </div>
-                    <button
-                        onClick={() => invalidate()}
-                        className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 even:bg-slate-50/70 hover:bg-blue-50/70 transition-colors"
-                    >
-                        <RefreshCw className="w-3.5 h-3.5" />
-                    </button>
-                    {isAdmin && (
-                        <button
-                            onClick={() => setShowNew(true)}
-                            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white text-[12px] font-600 rounded-lg transition-all"
-                        >
-                            <Plus className="w-3.5 h-3.5" /> New Role
-                        </button>
-                    )}
-                </div>
-            }
-        >
+        <AppLayout topbar={<PageHeader title="Roles & Permissions" icon={ShieldCheck} description="Manage roles and the modules each role can access." actions={<>
+            <button type="button" className="workspace-control" onClick={() => invalidate()}>
+                <RefreshCw className="size-4" aria-hidden="true" /> Refresh
+            </button>
+            {isAdmin && <button type="button" className="workspace-control workspace-control-primary" onClick={() => setShowNew(true)}>
+                <Plus className="size-4" aria-hidden="true" /> New Role
+            </button>}
+        </>} />}>
             <main
                 className="flex-1 overflow-y-auto p-4 space-y-4"
                 onClick={() => openMenuId && setOpenMenuId(null)}

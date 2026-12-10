@@ -101,7 +101,7 @@ export default function Settings() {
                                     <p className="text-sm font-medium">Report period</p>
                                     <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">Applies to pages that use the global date filter</p>
                                 </div>
-                                <DateRangeFilter className="ml-auto" />
+                                <DateRangeFilter className="ml-auto" align="end" />
                             </div>
                         </div>
                     </SettingsPanel>

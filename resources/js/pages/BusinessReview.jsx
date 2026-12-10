@@ -6,7 +6,6 @@ import { AppLayout } from "../components/layout/AppLayout";
 import client, { branchesApi } from "../services/api";
 import { usePermissions } from "../hooks/usePermissions";
 import ReviewFilters from "../components/business-review/ReviewFilters";
-import { ReportGlobalFilters } from "../components/ui/ReportGlobalFilters";
 import { selectGlobalFrom, selectGlobalTo } from "../store/reportSlice";
 import { ReviewReports } from "../components/business-review/ReviewReports";
 import ReviewWorkflows from "../components/business-review/ReviewWorkflows";
@@ -111,18 +110,8 @@ export default function BusinessReview() {
     }
     if (!modules[section]) return <Navigate to="/business-review" replace />;
     return (
-        <AppLayout topbar={<ReportGlobalFilters showBranch={false} />}>
-            <main className="mx-auto max-w-screen-2xl space-y-4 p-4 md:p-6">
-                <PageHeader
-                    eyebrow="BRM analytics"
-                    title="Business Review"
-                    description={`${modules[section]} · ${filters.from} – ${filters.to}`}
-                    breadcrumbs={[
-                        "Reports",
-                        "Business Review",
-                        modules[section],
-                    ]}
-                />
+        <AppLayout topbar={<PageHeader title="Business Review" description="Review performance against targets, reconcile figures and track management actions." />}>
+            <main className="space-y-4 p-4 md:p-6">
                 <nav
                     aria-label="Business review reports"
                     className="flex gap-2 overflow-x-auto rounded-[var(--radius-panel)] border border-[var(--color-border)] bg-[var(--color-surface)] p-1.5 scrollbar-none"
@@ -137,10 +126,8 @@ export default function BusinessReview() {
                             }}
                             aria-current={key === section ? "page" : undefined}
                             className={
-                                "whitespace-nowrap rounded-md px-3 py-2 text-[12px] font-700 " +
-                                (key === section
-                                    ? "bg-[var(--color-primary)] text-white"
-                                    : "text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-secondary)]")
+                                "workspace-control whitespace-nowrap " +
+                                (key === section ? "workspace-control-primary" : "")
                             }
                         >
                             {name}

@@ -1,9 +1,10 @@
+import { PageHeader } from '../components/ui/PageHeader';
+import { usePermissions } from '../hooks/usePermissions';
 import { useState } from "react";
 import { useSelector } from "react-redux";
 import { Navigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { createColumnHelper } from "@tanstack/react-table";
-import { motion } from "framer-motion";
 import EChart from "../components/ui/EChart";
 import DataTable from "../components/ui/DataTable";
 import {
@@ -23,9 +24,7 @@ import { selectToken } from "../store/authSlice";
 import { analyticsApi, misApi } from "../services/api";
 import { TableSkeleton, ChartSkeleton } from "../components/ui/Skeleton";
 import { EmptyState } from "../components/ui/EmptyState";
-import { BRANCHES } from "../constants";
 import { fmtL } from "../utils/formatters";
-import { cn } from "../utils/cn";
 import { triggerDownload } from "../utils/download";
 import { usePageBranch } from "../hooks/usePageBranch";
 import { arrayPayload, doctorRows } from "../utils/analyticsPayload";
@@ -109,6 +108,7 @@ const TOOLTIP_STYLE = {
 
 export default function BRMReport() {
     const token = useSelector(selectToken);
+    const { can } = usePermissions();
     const { branch, branches, setBranch: setPageBranch } = usePageBranch();
 
     const [exporting, setExp] = useState(false);
@@ -117,13 +117,13 @@ export default function BRMReport() {
 
     const params = { branch, from, to };
 
-    const { data: deptRaw, isLoading: loadDept } = useQuery({
+    const { data: deptRaw, isLoading: loadDept, refetch: refreshDepartments, isFetching: fetchingDepartments } = useQuery({
         queryKey: ["deptRevenue", branch, from, to, {}],
         queryFn: () => analyticsApi.deptRevenue(params).then((r) => r.data),
         enabled: !!(branch && from && to),
     });
 
-    const { data: perfRaw, isLoading: loadPerf } = useQuery({
+    const { data: perfRaw, isLoading: loadPerf, refetch: refreshDoctors, isFetching: fetchingDoctors } = useQuery({
         queryKey: ["doctorPerformance", branch, from, to, {}],
         queryFn: () =>
             analyticsApi.doctorPerformance(params).then((r) => r.data),
@@ -164,79 +164,28 @@ export default function BRMReport() {
         );
     };
 
-    const branchLabel = BRANCHES[branch]?.label || branch;
 
     return (
-        <AppLayout
-            topbar={
-                <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3 flex-wrap">
-                    <div className="w-7 h-7 rounded-lg bg-sky-100 flex items-center justify-center flex-shrink-0">
-                        <BarChart3 className="w-3.5 h-3.5 text-sky-600" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                        <h1 className="text-[15px] font-700 text-slate-800">
-                            BRM Report
-                        </h1>
-                        <p className="text-[11px] text-slate-400">
-                            {from} – {to}
-                        </p>
-                    </div>
-
-                    {/* Inline branch selector */}
-                    {branches.length > 1 && (
-                        <div className="flex gap-1">
-                            {branches.map((b) => (
-                                <button
-                                    key={b.key}
-                                    onClick={() => setPageBranch(b.key)}
-                                    className={cn(
-                                        "px-3 py-1.5 rounded-lg text-[12px] font-600 border transition-all cursor-pointer",
-                                        branch === b.key
-                                            ? "bg-sky-600 border-sky-600 text-white"
-                                            : "bg-white border-slate-200 text-slate-600 hover:border-sky-300 hover:text-sky-700",
-                                    )}
-                                >
-                                    {b.label}
-                                </button>
-                            ))}
-                        </div>
-                    )}
-                    {branches.length === 1 && (
-                        <span className="px-3 py-1.5 rounded-lg text-[12px] font-600 bg-sky-50 text-sky-700 border border-sky-200">
-                            {branchLabel}
-                        </span>
-                    )}
-
-                    <button
-                        onClick={handleDownload}
-                        disabled={exporting}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-sky-600 hover:bg-sky-700 text-white text-[12px] font-600 rounded-lg transition-all cursor-pointer disabled:opacity-60"
-                    >
-                        {exporting ? (
-                            <>
-                                <RefreshCw className="w-3.5 h-3.5 animate-spin" />{" "}
-                                Downloading…
-                            </>
-                        ) : (
-                            <>
-                                <Download className="w-3.5 h-3.5" /> Download
-                                BRM Excel
-                            </>
-                        )}
-                    </button>
-                </div>
-            }
-        >
-            <main className="flex-1 overflow-y-auto p-4 space-y-4">
-                <PageDateBar
-                    from={from}
-                    to={to}
-                    accentColor="emerald"
-                    onRange={setPageRange}
+        <AppLayout topbar={<PageHeader title="Doctor-wise BRM" icon={BarChart3}
+            description="Review revenue and activity by doctor or department."
+            actions={can("brm_report.export") && (
+                <button type="button" className="workspace-control workspace-control-primary" onClick={handleDownload} disabled={exporting || !branch}>
+                    <Download className="size-4" aria-hidden="true" />
+                    {exporting ? "Downloading…" : "Download BRM Excel"}
+                </button>
+            )} />}>
+            <main className="space-y-4 p-4 sm:p-6">
+                <PageDateBar from={from} to={to} onRange={setPageRange} showBranch={false}
                     onResetRange={hasPageRange ? resetPageRange : undefined}
-                    onRefresh={() => {}}
-                    isRefreshing={false}
-                />
+                    onRefresh={() => { refreshDepartments(); refreshDoctors(); }}
+                    isRefreshing={fetchingDepartments || fetchingDoctors}>
+                    <label className="grid gap-1 text-xs font-semibold">
+                        Branch
+                        <select value={branch} className="design-input" onChange={(event) => setPageBranch(event.target.value)}>
+                            {branches.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+                        </select>
+                    </label>
+                </PageDateBar>
                 {/* Download error */}
                 {dlError && (
                     <div className="flex items-center gap-2 bg-red-50 border border-red-200 text-red-700 rounded-xl px-4 py-3 text-[12px]">

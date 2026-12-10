@@ -1,7 +1,8 @@
+import { PageHeader } from '../components/ui/PageHeader';
 import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { useIsFetching, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createColumnHelper } from '@tanstack/react-table';
 import { motion } from 'framer-motion';
 import EChart from '../components/ui/EChart';
@@ -9,7 +10,7 @@ import DataTable from '../components/ui/DataTable';
 import {
     LayoutDashboard, BedDouble, UserPlus, Users, Activity, Building2,
     Stethoscope, TrendingUp, AlertTriangle, XCircle, Info, CheckCircle,
-    RefreshCw, ChevronRight, Minus,
+    ChevronRight, Minus,
 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
@@ -20,7 +21,6 @@ import { usePageBranch } from '../hooks/usePageBranch';
 import { operationalApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
-import { BRANCHES } from '../constants';
 import { fmtL } from '../utils/formatters';
 import { cn } from '../utils/cn';
 
@@ -951,6 +951,10 @@ export default function Operational() {
     const { branch, branches, setBranch } = usePageBranch();
 
     const [searchParams, setSearchParams] = useSearchParams();
+    const queryClient = useQueryClient();
+    const operationsQueries = { predicate: ({ queryKey }) => String(queryKey[0]).startsWith('op-') };
+    const refreshing = useIsFetching(operationsQueries) > 0;
+    const refreshOperations = () => queryClient.refetchQueries({ ...operationsQueries, type: 'active' });
     const requestedTab = searchParams.get('tab');
     const activeTab = TABS.some(({ id }) => id === requestedTab) ? requestedTab : 'overview';
 
@@ -1028,19 +1032,9 @@ export default function Operational() {
     const docData   = docRaw?.success       ? docRaw.data       : null;
     const anData    = analyticsRaw?.success ? analyticsRaw.data : null;
 
-    const branchLabel = BRANCHES[branch]?.label || branch;
-    const activeTabDef = TABS.find(t => t.id === activeTab);
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-teal-100 flex items-center justify-center flex-shrink-0">
-                    <LayoutDashboard className="w-3.5 h-3.5 text-teal-600" />
-                </div>
-                <div className="flex-1 min-w-0">
-                    <h1 className="text-[15px] font-700 text-slate-800">Operations Center</h1>
-                    <p className="text-[11px] text-slate-400">{branchLabel} · {from} – {to}</p>
-                </div>
+        <AppLayout topbar={<PageHeader title="Operations Center" icon={LayoutDashboard} description="Monitor bed capacity, patient flow and operational exceptions." actions={<>
                 {alerts?.filter(a => a.type === 'critical').length > 0 && (
                     <div className="flex items-center gap-1.5 px-2.5 py-1 bg-red-50 border border-red-200 rounded-full">
                         <XCircle className="w-3 h-3 text-red-600" />
@@ -1057,47 +1051,35 @@ export default function Operational() {
                         </span>
                     </div>
                 )}
-            </div>
-        }>
-            <main className="flex-1 overflow-y-auto flex flex-col min-h-0">
-                <label className="flex flex-wrap items-center gap-2 text-xs font-semibold text-slate-600">
-                    Page branch
-                    <select value={branch} onChange={(event) => setBranch(event.target.value)} className="rounded-lg border border-slate-200 bg-white px-3 py-2">
-                        {branches.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
-                    </select>
-                </label>
-                <PageDateBar
-                    from={from} to={to}
-                    accentColor="emerald"
-                    onRange={setPageRange}
+        </>} />}>
+            <main className="space-y-4 p-4 sm:p-6">
+                <PageDateBar from={from} to={to} onRange={setPageRange} showBranch={false}
                     onResetRange={hasPageRange ? resetPageRange : undefined}
-                    onRefresh={() => { }}
-                    isRefreshing={false}
-                />
+                    onRefresh={refreshOperations} isRefreshing={refreshing}>
+                    <label className="grid gap-1 text-xs font-semibold">
+                        Branch
+                        <select value={branch} onChange={(event) => setBranch(event.target.value)} className="design-input">
+                            {branches.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
+                        </select>
+                    </label>
+                </PageDateBar>
                 {/* Tab navigation */}
-                <div className="bg-white border-b border-slate-200 sticky top-0 z-10">
-                    <div className="flex items-center gap-0.5 px-4 overflow-x-auto scrollbar-hide">
+                <nav aria-label="Operations sections" className="workspace-panel sticky top-0 z-10">
+                    <div className="flex gap-2 overflow-x-auto p-2">
                         {TABS.map(tab => {
                             const TabIcon = tab.icon;
                             return (
-                                <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-                                    className={cn(
-                                        'flex items-center gap-1.5 px-3 py-2.5 text-[11px] font-600 whitespace-nowrap border-b-2 transition-all cursor-pointer flex-shrink-0',
-                                        activeTab === tab.id
-                                            ? 'border-teal-600 text-teal-700 bg-teal-50/40'
-                                            : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-200',
-                                    )}>
+                                <button key={tab.id} type="button" aria-pressed={activeTab === tab.id} onClick={() => setActiveTab(tab.id)}
+                                    className="workspace-control shrink-0 whitespace-nowrap">
                                     <TabIcon className="w-3.5 h-3.5" />
                                     {tab.label}
                                 </button>
                             );
                         })}
                     </div>
-                </div>
+                </nav>
 
-
-                {/* Tab content */}
-                <div className="flex-1 p-4">
+                <div>
                     {activeTab === 'overview'    && <OverviewPanel  kpis={kpis} alerts={alerts} loadKpis={loadKpis} loadAlerts={loadAlerts} />}
                     {activeTab === 'beds'        && <BedsPanel       bedData={bedData} kpis={kpis} load={loadBed || loadKpis} />}
                     {activeTab === 'admissions'  && <AdmissionsPanel admData={admData} kpis={kpis} load={loadAdm || loadKpis} />}

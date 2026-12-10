@@ -1,21 +1,22 @@
 import { useQuery } from '@tanstack/react-query';
-import { Database } from 'lucide-react';
 import { intelligenceApi } from '../../services/api';
-import { ChartCard } from '../ui/ChartCard';
 import { MetricAvailability } from '../ui/MetricAvailability';
 
-export const SourceHealth = () => {
-    const { data, isLoading } = useQuery({
+export const SourceHealth = ({ enabled }) => {
+    const { data, isLoading, isError } = useQuery({
         queryKey: ['source-capabilities'],
         queryFn: () => intelligenceApi.sourceCapabilities().then(r => r.data),
         staleTime: 1000 * 60 * 15,
+        enabled,
     });
     const sources = data?.success ? data.data : [];
 
     return (
-        <ChartCard title="Data Source Health" description="Only connected and verified sources contribute to command-center metrics." icon={Database}>
-            {isLoading ? (
-                <p className="text-[12px]" style={{ color: 'var(--color-muted)' }}>Checking source status…</p>
+        <div>
+            {isLoading || isError || !sources.length ? (
+                <p role="status" className="text-xs text-[var(--color-muted)]">
+                    {isLoading ? 'Checking source status…' : 'Source status is unavailable.'}
+                </p>
             ) : (
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                     {sources.map(source => (
@@ -26,6 +27,6 @@ export const SourceHealth = () => {
                     ))}
                 </div>
             )}
-        </ChartCard>
+        </div>
     );
 };

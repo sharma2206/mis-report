@@ -5,8 +5,7 @@ import { monthStart } from '../utils/dateHelpers';
 const STALE = 1000 * 60 * 15;
 
 /**
- * Fetch all dashboard data for a given branch + date.
- * Tab-specific queries are deferred until that tab is first visited.
+ * Fetch only the data used by the selected dashboard section.
  */
 export const useDashboard = (branch, date, from = null, activeTab = 'overview', filters = {}) => {
     const rangeFrom = from || monthStart(date) || null;
@@ -29,38 +28,38 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
             {
                 queryKey: ['kpi', branch, rangeFrom, date, filters],
                 queryFn:  () => analyticsApi.kpi(branch, date, { from: rangeFrom, to: date, ...filters }).then(r => r.data),
-                enabled:  base,
+                enabled:  base && activeTab === 'overview',
                 staleTime: STALE,
                 retry: 1,
             },
             {
                 queryKey: ['dailyTrend', branch, rangeFrom, date, filters],
                 queryFn:  () => analyticsApi.dailyTrend(params).then(r => r.data),
-                enabled:  base,
+                enabled:  base && ['overview', 'revenue'].includes(activeTab),
                 staleTime: STALE,
             },
             {
                 queryKey: ['payerMix', branch, rangeFrom, date, filters],
                 queryFn:  () => analyticsApi.payerMix(params).then(r => r.data),
-                enabled:  base,
+                enabled:  base && activeTab === 'analytics',
                 staleTime: STALE,
             },
             {
                 queryKey: ['patientMix', branch, rangeFrom, date, filters],
                 queryFn:  () => analyticsApi.patientMix(params).then(r => r.data),
-                enabled:  base,
+                enabled:  base && activeTab === 'volume',
                 staleTime: STALE,
             },
             {
                 queryKey: ['serviceRevenue', branch, rangeFrom, date, filters],
                 queryFn:  () => analyticsApi.serviceRevenue(params).then(r => r.data),
-                enabled:  base,
+                enabled:  base && ['revenue', 'service'].includes(activeTab),
                 staleTime: STALE,
             },
             {
                 queryKey: ['admissions', branch, rangeFrom, date, filters],
                 queryFn:  () => analyticsApi.admissions(params).then(r => r.data),
-                enabled:  base,
+                enabled:  base && activeTab === 'ip',
                 staleTime: STALE,
             },
             // ── Tab-specific: only load when that tab is first visited ───────

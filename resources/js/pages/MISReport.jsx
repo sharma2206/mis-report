@@ -1040,11 +1040,6 @@ const FilterBar = ({
     isLoading,
 }) => {
     const { branches } = useBranches();
-    const PRESETS = [
-        { label: "Today", value: today() },
-        { label: "Yesterday", value: shiftDate(today(), -1) },
-        { label: "MTD", value: today() },
-    ];
     return (
         <div className="bg-white border-b border-slate-200 px-5 py-3 flex flex-wrap items-center gap-3">
             {/* Branch — only shows branches the current user can access */}
@@ -1090,24 +1085,6 @@ const FilterBar = ({
                 >
                     <ChevronRight className="w-4 h-4" />
                 </button>
-            </div>
-
-            {/* Presets */}
-            <div className="hidden sm:flex gap-1">
-                {PRESETS.map(({ label, value }) => (
-                    <button
-                        key={label}
-                        onClick={() => onDate(value)}
-                        className={cn(
-                            "px-2.5 py-1 rounded-md border text-[11px] font-600 transition-all cursor-pointer",
-                            date === value
-                                ? "bg-blue-50 border-blue-300 text-blue-700"
-                                : "border-slate-200 text-slate-500 hover:border-blue-300 hover:text-blue-700 hover:bg-blue-50 bg-white",
-                        )}
-                    >
-                        {label}
-                    </button>
-                ))}
             </div>
 
             {/* Generate */}
@@ -1185,8 +1162,9 @@ export default function MISReport() {
     );
 
     return (
-        <AppLayout
-            topbar={
+        <AppLayout topbar={<PageHeader title="Daily MIS Report" icon={BarChart3}
+            description="Report-day and month-to-date performance for one branch." />}>
+            <main className="min-w-0 space-y-4 p-4 sm:p-6">
                 <FilterBar
                     branch={branch}
                     date={date}
@@ -1199,14 +1177,6 @@ export default function MISReport() {
                     }}
                     onGenerate={handleGenerate}
                     isLoading={isLoading}
-                />
-            }
-        >
-            <main className="flex-1 overflow-y-auto p-5 space-y-4 min-w-0">
-                <PageHeader
-                    eyebrow="Hospital MIS"
-                    title="Daily MIS Report"
-                    description={`Reporting period: ${formatDisplayDate(date)} · Authorized branch: ${Array.isArray(branch) ? branch.join(", ") : branch}`}
                 />
 
                 {/* Empty state */}
@@ -1224,13 +1194,6 @@ export default function MISReport() {
                                 Report to view the daily management information
                                 report.
                             </p>
-                            <button
-                                onClick={handleGenerate}
-                                className="inline-flex items-center gap-2 px-6 py-2.5 bg-gradient-to-r from-blue-600 to-violet-600 text-white text-[13px] font-700 rounded-lg shadow-md hover:opacity-90 transition-all cursor-pointer border-0"
-                            >
-                                <RefreshCw className="w-4 h-4" />
-                                Generate Report
-                            </button>
                         </div>
                     </div>
                 )}

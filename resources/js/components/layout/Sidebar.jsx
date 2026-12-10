@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { NavLink } from "react-router-dom";
+import { NavLink, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
     LayoutDashboard,
@@ -47,118 +47,40 @@ import { masters, access } from "../../pages/masters/catalog";
 
 const NAV_GROUPS = [
     {
-        label: "Core",
+        label: "Management",
         items: [
-            {
-                path: "/dashboard",
-                label: "Dashboard",
-                Icon: LayoutDashboard,
-                permission: "dashboard.view",
-            },
-            {
-                path: "/import",
-                label: "Import Center",
-                Icon: Download,
-                badge: "New",
-                permission: "import_center.view",
-            },
-            {
-                path: "/reports",
-                label: "Report Center",
-                Icon: FileText,
-                permission: "report_center.view",
-            },
+            { path: "/dashboard", label: "Dashboard", Icon: LayoutDashboard, permission: "dashboard.view" },
+            { path: "/business-review", label: "Business Review", Icon: TrendingUp, permission: "brm_report.view" },
+            { path: "/branch-comparison", label: "Branch Comparison", Icon: GitCompare, permission: "dashboard.drill_down" },
         ],
     },
     {
         label: "Reports",
         items: [
-            {
-                path: "/mis",
-                label: "MIS Reports",
-                Icon: TrendingUp,
-                permission: "mis_report.view",
-            },
-            {
-                path: "/business-review",
-                label: "Business Review",
-                Icon: LayoutDashboard,
-                permission: "brm_report.view",
-            },
-            {
-                path: "/brm",
-                label: "BRM Reports",
-                Icon: Banknote,
-                permission: "brm_report.view",
-            },
-            {
-                path: "/financial",
-                label: "Financial",
-                Icon: DollarSign,
-                permission: "financial.view",
-            },
-            {
-                path: "/operational",
-                label: "Operational",
-                Icon: Activity,
-                permission: "operational.view",
-            },
-            {
-                path: "/branch-comparison",
-                label: "Branch Comparison",
-                Icon: GitCompare,
-                permission: "dashboard.drill_down",
-                badge: "New",
-            },
+            { path: "/financial", label: "Financial Reports", Icon: DollarSign, permission: "financial.view" },
+            { path: "/operational", label: "Operations Center", Icon: Activity, permission: "operational.view" },
+            { path: "/mis", label: "Daily MIS", Icon: FileText, permission: "mis_report.view" },
+            { path: "/brm", label: "Doctor-wise BRM", Icon: Banknote, permission: "brm_report.view" },
+            { path: "/reports", label: "Report Center", Icon: ClipboardList, permission: "report_center.view" },
         ],
     },
     {
         label: "Analytics",
         items: [
-            {
-                path: "/doctors",
-                label: "Doctors",
-                Icon: Stethoscope,
-                permission: "doctors.view",
-            },
-            {
-                path: "/departments",
-                label: "Departments",
-                Icon: Building2,
-                permission: "departments.view",
-            },
-            {
-                path: "/surgery",
-                label: "Surgery",
-                Icon: Scissors,
-                permission: "surgery.view",
-            },
-            {
-                path: "/pharmacy",
-                label: "Pharmacy",
-                Icon: Pill,
-                permission: "pharmacy.view",
-            },
-            {
-                path: "/patient-analytics",
-                label: "Patient Analytics",
-                Icon: UserSearch,
-                permission: "dashboard.view",
-                badge: "New",
-            },
-            {
-                path: "/payment-analytics",
-                label: "Payment Analytics",
-                Icon: CreditCard,
-                permission: "dashboard.view|financial.view",
-                badge: "New",
-            },
-            {
-                path: "/notifications",
-                label: "Notifications",
-                Icon: Bell,
-                permission: "notifications.view",
-            },
+            { path: "/doctors", label: "Doctors", Icon: Stethoscope, permission: "doctors.view" },
+            { path: "/departments", label: "Departments", Icon: Building2, permission: "departments.view" },
+            { path: "/surgery", label: "Surgery", Icon: Scissors, permission: "surgery.view" },
+            { path: "/pharmacy", label: "Pharmacy", Icon: Pill, permission: "pharmacy.view" },
+            { path: "/patient-analytics", label: "Patient Analytics", Icon: UserSearch, permission: "dashboard.view" },
+            { path: "/payment-analytics", label: "Payment Analytics", Icon: CreditCard, permission: "dashboard.view|financial.view" },
+        ],
+    },
+    {
+        label: "Data and delivery",
+        items: [
+            { path: "/import", label: "Import Center", Icon: Download, permission: "import_center.view" },
+            { path: "/scheduler", label: "Scheduler", Icon: Clock, permission: "scheduler.view" },
+            { path: "/notifications", label: "Notifications", Icon: Bell, permission: "notifications.view" },
         ],
     },
     {
@@ -170,36 +92,10 @@ const NAV_GROUPS = [
     {
         label: "System",
         items: [
-            {
-                path: "/scheduler",
-                label: "Scheduler",
-                Icon: Clock,
-                permission: "scheduler.view",
-            },
-            {
-                path: "/users",
-                label: "Users",
-                Icon: Users,
-                permission: "users.view",
-            },
-            {
-                path: "/roles",
-                label: "Roles",
-                Icon: ShieldCheck,
-                permission: "roles.view",
-            },
-            {
-                path: "/audit-logs",
-                label: "Audit Logs",
-                Icon: ClipboardList,
-                permission: "audit_logs.view",
-            },
-            {
-                path: "/settings",
-                label: "Settings",
-                Icon: Settings,
-                permission: "settings.view",
-            },
+            { path: "/users", label: "Users", Icon: Users, permission: "users.view" },
+            { path: "/roles", label: "Roles", Icon: ShieldCheck, permission: "roles.view" },
+            { path: "/audit-logs", label: "Audit Logs", Icon: ClipboardList, permission: "audit_logs.view" },
+            { path: "/settings", label: "Settings", Icon: Settings, permission: "settings.view" },
         ],
     },
 ];
@@ -212,7 +108,9 @@ export const Sidebar = ({ isMobile = false }) => {
     const { logout } = useAuth();
     const { canAny } = usePermissions();
 
-    const [mastersOpen, setMastersOpen] = useState(true);
+    const { pathname } = useLocation();
+    const [mastersOpen, setMastersOpen] = useState(null);
+    const showMasters = mastersOpen ?? pathname.startsWith("/admin/");
     const [navQuery, setNavQuery] = useState("");
     const name = user?.name || user?.email || "User";
     const role = user?.roles?.[0]?.name || user?.role || "viewer";
@@ -383,7 +281,7 @@ export const Sidebar = ({ isMobile = false }) => {
                                             transition={{ duration: 0.12 }}
                                             className="text-[9px] font-700 uppercase tracking-widest px-2 pt-3 pb-1 whitespace-nowrap"
                                             style={{
-                                                color: "rgba(255,255,255,0.2)",
+                                                color: "var(--color-sidebar-muted)",
                                             }}
                                         >
                                             {label}
@@ -400,13 +298,12 @@ export const Sidebar = ({ isMobile = false }) => {
                                     />
                                 )}
 
-                                {label === "Administration" && (open || isMobile) && <button type="button" aria-expanded={mastersOpen} onClick={() => setMastersOpen(!mastersOpen)} className="px-3 py-2 text-xs text-white">Masters {mastersOpen ? "▾" : "▸"}</button>}
-                                {(label !== "Administration" || mastersOpen || query || !open) && visibleItems.map(
+                                {label === "Administration" && (open || isMobile) && <button type="button" aria-expanded={showMasters} onClick={() => setMastersOpen(!showMasters)} className="px-3 py-2 text-xs text-white">Masters {showMasters ? "▾" : "▸"}</button>}
+                                {(label !== "Administration" || showMasters || query || !open) && visibleItems.map(
                                     ({
                                         path,
                                         label: itemLabel,
                                         Icon,
-                                        badge,
                                     }) => (
                                         <div key={path} className={label === "Administration" && open ? "ml-3 border-l border-white/10" : ""}>
                                             <NavLink
@@ -478,19 +375,6 @@ export const Sidebar = ({ isMobile = false }) => {
                                                                 </motion.span>
                                                             )}
                                                         </AnimatePresence>
-                                                        {(open || isMobile) &&
-                                                            badge && (
-                                                                <span
-                                                                    className="text-[9px] px-1.5 py-0.5 rounded-full font-700 flex-shrink-0"
-                                                                    style={{
-                                                                        background:
-                                                                            "rgba(59,130,246,0.3)",
-                                                                        color: "#93c5fd",
-                                                                    }}
-                                                                >
-                                                                    {badge}
-                                                                </span>
-                                                            )}
                                                     </>
                                                 )}
                                             </NavLink>

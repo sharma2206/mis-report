@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/ui/PageHeader';
 import { useState, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
@@ -7,10 +8,11 @@ import { motion } from 'framer-motion';
 import EChart from '../components/ui/EChart';
 import DataTable from '../components/ui/DataTable';
 import {
-    Stethoscope, TrendingUp, Users, BedDouble, Filter, X, RefreshCw,
+    Stethoscope, TrendingUp, Users, BedDouble, Filter, X,
 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
+import { KpiCard } from '../components/ui/KpiCard';
 import { PageDateBar } from '../components/ui/PageDateBar';
 import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
@@ -18,7 +20,6 @@ import { selectAdvancedFilterParams, selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
-import { BRANCHES } from '../constants';
 import { fmtL } from '../utils/formatters';
 import { cn } from '../utils/cn';
 import { doctorRows } from '../utils/analyticsPayload';
@@ -106,30 +107,14 @@ export default function Doctors() {
     const totalRevenue = doctors.reduce((s, d) => s + (Number(d.total_revenue) || 0), 0);
     const totalPts     = doctors.reduce((s, d) => s + (Number(d.unique_patients) || 0), 0);
 
-    const branchLabel = BRANCHES[branch]?.label || branch;
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-violet-100 flex items-center justify-center flex-shrink-0">
-                    <Stethoscope className="w-3.5 h-3.5 text-violet-600" />
-                </div>
-                <div className="flex-1">
-                    <h1 className="text-[15px] font-700 text-slate-800">Doctor Analytics</h1>
-                    <p className="text-[11px] text-slate-400">{branchLabel} · {from} – {to}</p>
-                </div>
-                <button onClick={() => refetch()}
-                    className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">
-                    <RefreshCw className={cn('w-3.5 h-3.5', isFetching && 'animate-spin text-violet-600')} />
-                </button>
-            </div>
-        }>
+        <AppLayout topbar={<PageHeader title="Doctor Analytics" icon={Stethoscope} description="Review clinician activity and attributed revenue." />}>
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
 
                 {/* Date range filter */}
                 <PageDateBar
                     from={from} to={to}
-                    accentColor="violet"
                     onRange={setPageRange}
                     onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={refetch}
@@ -144,23 +129,7 @@ export default function Doctors() {
                             { label: 'Treating Doctor Net Revenue', value: fmtL(totalRevenue),         icon: TrendingUp,  color: 'blue'   },
                             { label: 'Total Patients',  value: totalPts.toLocaleString('en-IN'),        icon: Users,       color: 'green'  },
                             { label: 'Avg Rev/Doctor',  value: doctors.length ? fmtL(totalRevenue / doctors.length) : '—', icon: BedDouble, color: 'amber' },
-                        ].map(({ label, value, icon: Icon, color }) => {
-                            const cc = { violet: 'text-violet-700 bg-violet-50', blue: 'text-blue-700 bg-blue-50', green: 'text-emerald-700 bg-emerald-50', amber: 'text-amber-700 bg-amber-50' }[color];
-                            return (
-                                <motion.div key={label} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }}
-                                    className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:shadow-md transition-all">
-                                    <div className="flex items-start gap-3">
-                                        <div className={`w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 ${cc}`}>
-                                            <Icon className="w-4.5 h-4.5" />
-                                        </div>
-                                        <div>
-                                            <p className="text-[10px] font-700 uppercase tracking-wider text-slate-400 mb-1">{label}</p>
-                                            <p className={`text-[1.15rem] font-800 tabular-nums ${cc?.split(' ')[0]}`}>{value}</p>
-                                        </div>
-                                    </div>
-                                </motion.div>
-                            );
-                        })}
+                        ].map(({ label, value, icon }) => <KpiCard key={label} label={label} value={value} icon={icon} />)}
                     </div>
                 )}
 

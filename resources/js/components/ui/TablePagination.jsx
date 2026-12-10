@@ -36,7 +36,7 @@ export function TablePagination({
     const sizes = [...new Set([...PAGE_SIZES, pageSize])].sort((a, b) => a - b);
 
     return (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-slate-600">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-[var(--color-text-secondary)]">
             <span role="status">
                 {updating ? 'Loading records…' : rowCount > 0
                     ? `Showing ${firstRow.toLocaleString()}–${(firstRow + rowCount - 1).toLocaleString()} of ${total.toLocaleString()}`
@@ -47,7 +47,7 @@ export function TablePagination({
                     <label className="flex items-center gap-2 whitespace-nowrap">
                         Rows per page
                         <select
-                            className="h-9 rounded-md border border-slate-200 bg-white px-2 text-slate-700 disabled:opacity-50"
+                            className="workspace-control"
                             value={pageSize}
                             disabled={updating}
                             onChange={event => onPageSizeChange(Number(event.target.value))}
@@ -73,7 +73,7 @@ export function TablePagination({
 function PageButton({ label, icon: Icon, onClick, disabled }) {
     return (
         <button type="button" aria-label={label} title={label} onClick={onClick} disabled={disabled}
-            className="grid size-9 cursor-pointer place-items-center rounded-md border border-slate-200 bg-white hover:bg-blue-50 hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-600 disabled:cursor-default disabled:opacity-40">
+            className="workspace-control size-9">
             <Icon className="size-4" aria-hidden="true" />
         </button>
     );

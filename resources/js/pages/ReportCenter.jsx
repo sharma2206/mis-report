@@ -15,8 +15,7 @@ import { today } from "../utils/dateHelpers";
 
 const catalog = {
     MIS: [
-        { id: "daily-mis", title: "Daily MIS Report", description: "Daily revenue, patient volumes and collections.", path: "/mis", permission: "mis_report", schedule: "Daily and weekly", mis: true },
-        { id: "monthly-mis", title: "Month-to-Date MIS Report", description: "Revenue, patient volumes and collections from the first of the month through the report date.", path: "/mis", permission: "mis_report", schedule: "Monthly", mis: true },
+        { id: "daily-mis", title: "Daily MIS Report", description: "Report-day and month-to-date revenue, collections and patient volumes in one report.", path: "/mis", permission: "mis_report", schedule: "Daily, weekly and monthly", mis: true },
     ],
     BRM: [
         { id: "brm-doctor", title: "BRM Report (Doctor-wise)", description: "Doctor-wise and department revenue for the selected period.", path: "/brm", permission: "brm_report", schedule: "Weekly and monthly", brm: true },
@@ -25,7 +24,7 @@ const catalog = {
     Financial: [
         { id: "revenue", title: "Revenue Summary", description: "Revenue by service type and department.", path: "/financial?tab=revenue", permission: "financial" },
         { id: "collections", title: "Collection Report", description: "Collections by payment mode and patient type.", path: "/financial?tab=collections", permission: "financial" },
-        { id: "payers", title: "Payer-wise Report", description: "Revenue and patient counts by payer type.", path: "/financial?tab=payers", permission: "financial" },
+        { id: "payers", title: "Payer-wise Report", description: "Collections and transactions by payer type.", path: "/financial?tab=payers", permission: "financial" },
     ],
     Operational: [
         { id: "beds", title: "Bed Occupancy Report", description: "Ward-level occupancy and bed availability.", path: "/operational?tab=beds", permission: "operational" },
@@ -39,7 +38,7 @@ const catalog = {
     ],
 };
 
-const actionClass = "rounded-md border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:border-blue-500 disabled:opacity-50";
+const actionClass = "workspace-control";
 
 function reportActions(report, can) {
     if (report.brm) return can("brm_report.export") ? ["Excel"] : [];
@@ -123,7 +122,7 @@ export default function ReportCenter() {
     }
 
     return (
-        <AppLayout topbar={<PageHeader title="Report Center" description={`${reports.length} reports available`} />}>
+        <AppLayout topbar={<PageHeader title="Report Center" description="Open, download or email a report." />}>
             <main className="flex-1 overflow-y-auto p-5">
                 <FilterToolbar>
                     <div className="relative min-w-[220px] flex-1 sm:max-w-xs">
@@ -193,7 +192,7 @@ export default function ReportCenter() {
                             <h2 className="mb-3 text-sm font-bold">{category}</h2>
                             <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
                                 {group.map((report) => (
-                                    <article key={report.id} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+                                    <article key={report.id} className="workspace-panel flex flex-col gap-3 p-4">
                                         <h3 className="font-semibold text-slate-800">{report.title}</h3>
                                         <p className="grow text-sm text-slate-600">{report.description}</p>
                                         {report.schedule && (

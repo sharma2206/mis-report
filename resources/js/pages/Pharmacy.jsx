@@ -1,12 +1,12 @@
+import { PageHeader } from '../components/ui/PageHeader';
 import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { createColumnHelper } from '@tanstack/react-table';
-import { motion } from 'framer-motion';
 import EChart from '../components/ui/EChart';
 import DataTable from '../components/ui/DataTable';
-import { Pill, TrendingUp, ShoppingCart, Users, RefreshCw } from 'lucide-react';
+import { Pill, TrendingUp, Users, Receipt, CreditCard } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
 import { PageDateBar } from '../components/ui/PageDateBar';
@@ -14,11 +14,11 @@ import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
 import { selectAdvancedFilterParams, selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
-import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
+import { TableSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
-import { BRANCHES, CHART_PALETTE } from '../constants';
+import { CHART_PALETTE } from '../constants';
 import { fmtL } from '../utils/formatters';
-import { cn } from '../utils/cn';
+import { KpiCard } from '../components/ui/KpiCard';
 
 const colHelper = createColumnHelper();
 
@@ -60,10 +60,8 @@ export default function Pharmacy() {
     if (!token) return <Navigate to="/login" replace />;
 
     const svcData    = pharmacySelected && svcQ?.success ? (svcQ.data ?? {}) : {};
-    const branchLabel = BRANCHES[branch]?.label || branch;
 
     const allItems      = svcData.top_items ?? [];
-    const byServiceType = svcData.by_service_type ?? [];
     const byPayerType   = svcData.by_payer_type ?? [];
     const byDept        = svcData.by_department ?? [];
     const byPatientType = svcData.by_patient_type ?? [];
@@ -83,39 +81,20 @@ export default function Pharmacy() {
         }));
     }, [allItems, pharmRevenue]);
 
-    const topItem = items[0]?.service_item_name || '—';
 
     const kpis = [
-        { label: 'Pharmacy Net Revenue', value: isLoading ? '—' : fmtL(pharmRevenue),                 color: 'green'  },
-        { label: 'Top Item',           value: isLoading ? '—' : (topItem.length > 16 ? topItem.substring(0, 14) + '…' : topItem), color: 'blue'   },
-        { label: 'Transactions',       value: isLoading ? '—' : Number(pharmTxns).toLocaleString('en-IN'), color: 'violet' },
-        { label: 'Items Listed',       value: isLoading ? '—' : items.length,                         color: 'amber'  },
-        { label: 'Total Discount',     value: isLoading ? '—' : fmtL(totalDiscount),                  color: 'red'    },
-        { label: 'Service Types',      value: isLoading ? '—' : byServiceType.length,                 color: 'teal'   },
+        { label: 'Pharmacy net revenue', value: fmtL(pharmRevenue), icon: TrendingUp },
+        { label: 'Transactions', value: Number(pharmTxns).toLocaleString('en-IN'), icon: Receipt },
+        { label: 'Billing discounts', value: fmtL(totalDiscount), icon: CreditCard },
     ];
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-green-100 flex items-center justify-center flex-shrink-0">
-                    <Pill className="w-3.5 h-3.5 text-green-600" />
-                </div>
-                <div className="flex-1">
-                    <h1 className="text-[15px] font-700 text-slate-800">Pharmacy Analytics</h1>
-                    <p className="text-[11px] text-slate-400">{branchLabel} · {from} – {to}</p>
-                </div>
-                <button onClick={refetch}
-                    className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">
-                    <RefreshCw className={cn('w-3.5 h-3.5', isFetching && 'animate-spin text-green-600')} />
-                </button>
-            </div>
-        }>
+        <AppLayout topbar={<PageHeader title="Pharmacy Analytics" icon={Pill} description="Review pharmacy revenue, item performance and payer mix." />}>
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
 
                 {/* Date range filter */}
                 <PageDateBar
                     from={from} to={to}
-                    accentColor="green"
                     onRange={setPageRange}
                     onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={enabled ? refetch : undefined}
@@ -123,39 +102,13 @@ export default function Pharmacy() {
                 />
 
                 {/* KPI cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
-                    {kpis.map(({ label, value, color }, i) => (
-                        <motion.div key={label} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
-                            className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-                            <div className="text-[10px] font-700 uppercase tracking-wider text-slate-400 mb-1">{label}</div>
-                            <div className={`text-[1.1rem] font-800 tabular-nums text-${color}-700 truncate`}>{value}</div>
-                        </motion.div>
-                    ))}
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    {kpis.map((card) => <KpiCard key={card.label} {...card} value={isLoading ? '—' : card.value} />)}
                 </div>
 
-                {/* Charts */}
-                {!isLoading && items.length > 0 && (
-                    <Section title="Top Pharmacy Items by Revenue" icon={TrendingUp}>
-                        <EChart height={300} option={{
-                            grid: { top: 8, right: 90, bottom: 8, left: 8, containLabel: true },
-                            tooltip: { trigger: 'axis', valueFormatter: v => fmtL(v), backgroundColor: '#fff', borderColor: '#e2e8f0', borderWidth: 1, textStyle: { fontSize: 11 }, extraCssText: 'border-radius:10px' },
-                            xAxis: { type: 'value', axisLabel: { fontSize: 9, color: '#94a3b8', formatter: v => `₹${(v/100000).toFixed(1)}L` }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: '#f1f5f9' } } },
-                            yAxis: { type: 'category', data: items.map(d => (d.service_item_name || '').substring(0, 24)), axisLabel: { fontSize: 9, color: '#64748b' }, axisLine: { show: false }, axisTick: { show: false } },
-                            series: [{
-                                type: 'bar', barMaxWidth: 16,
-                                label: { show: true, position: 'right', formatter: p => fmtL(p.value), fontSize: 9, color: '#64748b' },
-                                data: items.map((d, i) => ({
-                                    value: d.revenue,
-                                    itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length], borderRadius: [0, 4, 4, 0] },
-                                })),
-                            }],
-                        }} />
-                    </Section>
-                )}
-
                 {/* Pies */}
-                {!isLoading && (byPayerType.length > 0 || byServiceType.length > 0 || byPatientType.length > 0) && (
-                    <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                {!isLoading && (byPayerType.length > 0 || byPatientType.length > 0) && (
+                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                         {byPayerType.length > 0 && (
                             <Section title="By Payer Type" icon={Users}>
                                 <EChart height={200} option={{
@@ -167,23 +120,6 @@ export default function Pharmacy() {
                                             name: d.payer_type || 'Unknown',
                                             value: parseFloat(d.revenue || 0),
                                             itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length] },
-                                        })),
-                                        label: { show: false },
-                                    }],
-                                }} />
-                            </Section>
-                        )}
-                        {byServiceType.length > 0 && (
-                            <Section title="By Service Type" icon={ShoppingCart}>
-                                <EChart height={200} option={{
-                                    tooltip: { trigger: 'item', formatter: p => `${p.name}: ${fmtL(p.value)} (${p.percent}%)`, backgroundColor: '#fff', borderColor: '#e2e8f0', borderWidth: 1, textStyle: { fontSize: 11 }, extraCssText: 'border-radius:10px' },
-                                    legend: { bottom: 0, textStyle: { fontSize: 10 }, itemWidth: 10, itemHeight: 10 },
-                                    series: [{
-                                        type: 'pie', radius: ['36%', '62%'], center: ['50%', '42%'],
-                                        data: byServiceType.map((d, i) => ({
-                                            name: (d.service_type || 'Unknown').substring(0, 16),
-                                            value: parseFloat(d.revenue || 0),
-                                            itemStyle: { color: CHART_PALETTE[(i + 2) % CHART_PALETTE.length] },
                                         })),
                                         label: { show: false },
                                     }],

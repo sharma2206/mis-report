@@ -1,73 +1,64 @@
-import {
-    Activity, BedDouble, CreditCard, HeartPulse, Pill, Scissors,
-    TrendingUp, Users, Wallet,
-} from 'lucide-react';
-import { KpiCard } from '../ui/KpiCard';
-import { ChartCard } from '../ui/ChartCard';
-import {
-    DeptRevenueChart, PatientMixChartE, PayerChartE, RevenueTrendChart,
-} from '../ui/DashboardCharts';
+import { ArrowRight, BedDouble, ChartNoAxesCombined, HeartPulse, TrendingUp, Users, Wallet } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { usePermissions } from '../../hooks/usePermissions';
 import { fmtL, fmtPct } from '../../utils/formatters';
+import { ChartCard } from '../ui/ChartCard';
+import { RevenueTrendChart } from '../ui/DashboardCharts';
+import { KpiCard } from '../ui/KpiCard';
 
-const count = (value) => value == null ? '—' : Number(value).toLocaleString('en-IN');
+const count = (value) => value == null ? null : Number(value).toLocaleString('en-IN');
 
-export const CommandCenter = ({
-    kpi,
-    trend,
-    payer,
-    patientMix,
-    serviceRevenue,
-    isServiceLoading,
-    loading,
-    onDrilldown,
-}) => {
+const reports = [
+    { to: '/financial', label: 'Financial reports', detail: 'Billing, collections and payer mix', permission: 'financial.view' },
+    { to: '/operational', label: 'Operations center', detail: 'Capacity, patient flow and theatre activity', permission: 'operational.view' },
+    { to: '/business-review', label: 'Business review', detail: 'Targets, variances and management actions', permission: 'brm_report.view' },
+    { to: '/branch-comparison', label: 'Branch comparison', detail: 'Compare hospitals over the same period', permission: 'dashboard.drill_down' },
+];
+
+export const CommandCenter = ({ kpi, trend, loading, isTrendLoading, onDrilldown }) => {
+    const { can } = usePermissions();
+    const visibleReports = reports.filter(({ permission }) => can(permission));
     const cards = [
-        { key: 'bills', label: 'Net Revenue', value: fmtL(kpi?.total_revenue), icon: TrendingUp },
-        { key: 'collections', label: 'Collections', value: fmtL(kpi?.net_collection), icon: Wallet },
-        { key: 'bills', label: 'OP Visits', value: count(kpi?.op_count), icon: Users },
-        { key: 'admissions', label: 'IP Admissions', value: count(kpi?.ip_count), icon: BedDouble },
-        { key: 'discharges', label: 'IP Discharges', value: count(kpi?.discharge_count), icon: Activity },
-        { label: 'ER Visits', value: count(kpi?.er_count), icon: HeartPulse },
-        {
-            label: 'Bed Occupancy (Report Day)',
-            value: fmtPct(kpi?.bed_occupancy_pct),
-            comparison: kpi?.bed_occupancy != null ? `${count(kpi.bed_occupancy)} of ${count(kpi.bed_count)} beds` : null,
-            icon: BedDouble,
-        },
-        { key: 'surgeries', label: 'Surgeries', value: count(kpi?.surgery_count), icon: Scissors },
-        { key: 'bills', label: 'Pharmacy Sales', value: fmtL(kpi?.pharmacy_sales), icon: Pill },
-        { key: 'bills', label: 'Discounts', value: fmtL(kpi?.discount_amount), icon: CreditCard },
+        { key: 'bills', label: 'Net revenue', value: fmtL(kpi?.total_revenue ?? null), icon: TrendingUp },
+        { key: 'collections', label: 'Collections', value: fmtL(kpi?.net_collection ?? null), icon: Wallet },
+        { label: 'Bed occupancy', value: fmtPct(kpi?.bed_occupancy_pct ?? null), icon: BedDouble,
+            detail: kpi?.bed_occupancy != null ? `${count(kpi.bed_occupancy)} of ${count(kpi.bed_count)} beds on report day` : 'Report day' },
+        { label: 'OP visits', value: count(kpi?.op_count), icon: Users },
+        { key: 'admissions', label: 'IP admissions', value: count(kpi?.ip_count), icon: BedDouble },
+        { label: 'ER visits', value: count(kpi?.er_count), icon: HeartPulse },
     ];
 
     return (
-        <div className="space-y-4">
-            <section aria-label="Hospital performance KPIs" className="grid grid-cols-1 min-[420px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5 gap-3">
-                {cards.map((card, index) => (
+        <div className="space-y-5">
+            <section aria-label="Key performance indicators" className="grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-6">
+                {cards.map(({ key, ...card }) => (
                     <KpiCard
-                        key={`${card.label}-${index}`}
+                        key={card.label}
                         {...card}
                         value={loading ? '—' : card.value}
-                        onClick={onDrilldown && card.key ? () => onDrilldown(card.key, card.label) : undefined}
+                        onClick={key && onDrilldown ? () => onDrilldown(key, card.label) : undefined}
                     />
                 ))}
             </section>
-
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4">
-                <ChartCard title="Revenue Trend" description="Net billing across the selected period" icon={TrendingUp} className="xl:col-span-2">
-                    <RevenueTrendChart data={trend} isLoading={loading} />
+            <div className={visibleReports.length ? 'grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]' : undefined}>
+                <ChartCard title="Daily net revenue" icon={TrendingUp} description="Net billing after refunds">
+                    <RevenueTrendChart data={trend} isLoading={isTrendLoading} />
                 </ChartCard>
-                <ChartCard title="Payer Mix" description="Collections by payer category" icon={CreditCard}>
-                    <PayerChartE data={payer} isLoading={loading} />
-                </ChartCard>
-            </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                <ChartCard title="Billed Visit Trend" description="Daily billed visits by patient type" icon={Users}>
-                    <PatientMixChartE data={patientMix} isLoading={loading} />
-                </ChartCard>
-                <ChartCard title="Revenue by Treating Department" icon={Activity}>
-                    <DeptRevenueChart data={serviceRevenue} isLoading={isServiceLoading} />
-                </ChartCard>
+                {visibleReports.length > 0 && (
+                    <ChartCard title="Explore reports" icon={ChartNoAxesCombined}>
+                        <div className="divide-y divide-[var(--color-border)]">
+                            {visibleReports.map(({ to, label, detail }) => (
+                                <Link key={to} to={to} className="group flex min-h-14 items-center justify-between gap-3 rounded px-1.5 py-2 text-[var(--color-text)] no-underline hover:bg-[var(--color-hover-bg)] focus-ring">
+                                    <span>
+                                        <span className="block text-sm font-semibold">{label}</span>
+                                        <span className="block text-xs text-[var(--color-muted)]">{detail}</span>
+                                    </span>
+                                    <ArrowRight className="size-4 shrink-0 text-[var(--color-primary)]" aria-hidden="true" />
+                                </Link>
+                            ))}
+                        </div>
+                    </ChartCard>
+                )}
             </div>
         </div>
     );

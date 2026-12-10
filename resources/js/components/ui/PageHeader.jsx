@@ -1,8 +1,8 @@
 import { ChevronRight, Home } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
 
-export const PageHeader = ({ title, description, eyebrow, breadcrumbs = [], actions }) => (
-    <div className="px-4 sm:px-5 py-4" style={{ background: 'var(--color-surface)', borderBottom: '1px solid var(--color-border)' }}>
+export const PageHeader = ({ title, description, eyebrow, breadcrumbs = [], actions, icon: Icon }) => (
+    <header className="page-heading">
         {breadcrumbs.length > 0 && (
             <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-[11px] mb-2" style={{ color: 'var(--color-muted)' }}>
                 <NavLink to="/dashboard" aria-label="Dashboard" style={{ color: 'var(--color-muted)' }}>
@@ -16,13 +16,14 @@ export const PageHeader = ({ title, description, eyebrow, breadcrumbs = [], acti
                 ))}
             </nav>
         )}
-        <div className="flex flex-col sm:flex-row sm:items-start gap-3">
-            <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+            {Icon && <span className="workspace-icon size-9"><Icon className="size-[18px]" aria-hidden="true" /></span>}
+            <div className="min-w-0 flex-1">
                 {eyebrow && <p className="text-[11px] font-600 uppercase tracking-wider mb-1" style={{ color: 'var(--color-primary)' }}>{eyebrow}</p>}
-                <h1 className="text-[20px] font-650 tracking-tight" style={{ color: 'var(--color-text)' }}>{title}</h1>
-                {description && <p className="text-[12px] mt-1 max-w-3xl" style={{ color: 'var(--color-muted)' }}>{description}</p>}
+                <h1>{title}</h1>
+                {description && <p className="mt-1.5 max-w-3xl leading-relaxed">{description}</p>}
             </div>
             {actions && <div className="sm:ml-auto flex flex-wrap items-center gap-2">{actions}</div>}
         </div>
-    </div>
+    </header>
 );

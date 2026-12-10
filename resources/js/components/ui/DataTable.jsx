@@ -72,8 +72,8 @@ export default function DataTable({
     return (
         <div className={cn('space-y-3', className)}>
             {searchable && (
-                <div className="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-1.5 focus-within:border-blue-400 bg-white max-w-sm">
-                    <Search className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                <div className="design-input flex max-w-sm items-center gap-2 focus-within:border-[var(--color-primary)]">
+                    <Search className="size-4 shrink-0 text-[var(--color-muted)]" aria-hidden="true" />
                     <input
                         type="search"
                         aria-label="Search table"
@@ -88,11 +88,11 @@ export default function DataTable({
                 </div>
             )}
 
-            <div className="overflow-x-auto rounded-lg border border-slate-200" tabIndex={0} role="region" aria-label="Table rows" aria-busy={loading || updating}>
+            <div className="report-table" tabIndex={0} role="region" aria-label="Table rows" aria-busy={loading || updating}>
                 <table className="w-full text-[13px]">
                     <thead>
                         {table.getHeaderGroups().map(hg => (
-                            <tr key={hg.id} className="border-b border-slate-200 bg-slate-100">
+                            <tr key={hg.id}>
                                 {hg.headers.map(header => (
                                     <th
                                         key={header.id}
@@ -104,7 +104,7 @@ export default function DataTable({
                                             !server && header.column.getCanSort()  ? 'none'       : undefined
                                         }
                                         className={cn(
-                                            'px-3 py-2.5 text-left text-xs font-semibold text-slate-700 whitespace-nowrap',
+                                            'whitespace-nowrap px-3 py-2.5 text-left text-xs font-semibold',
                                             header.column.columnDef.meta?.align === 'right' && 'text-right',
                                         )}
                                     >
@@ -123,21 +123,21 @@ export default function DataTable({
                     <tbody>
                         {loading ? (
                             <tr>
-                                <td colSpan={columns.length} className="py-10 text-center text-[12px] text-slate-400" role="status">
+                                <td colSpan={columns.length} className="py-10 text-center text-xs text-[var(--color-muted)]" role="status">
                                     Loading records…
                                 </td>
                             </tr>
                         ) : rows.length === 0 ? (
                             <tr>
-                                <td colSpan={columns.length} className="py-8 text-center text-[12px] text-slate-400">{emptyText}</td>
+                                <td colSpan={columns.length} className="py-8 text-center text-xs text-[var(--color-muted)]">{emptyText}</td>
                             </tr>
                         ) : rows.map(row => (
-                            <tr key={row.id} className="border-b border-slate-100 last:border-b-0 even:bg-slate-50/70 hover:bg-blue-50/70">
+                            <tr key={row.id}>
                                 {row.getVisibleCells().map(cell => (
                                     <td
                                         key={cell.id}
                                         className={cn(
-                                            'px-3 py-2.5 text-slate-700',
+                                            'px-3 py-2.5 text-[var(--color-text)]',
                                             cell.column.columnDef.meta?.align === 'right' && 'text-right whitespace-nowrap tabular-nums',
                                             cell.column.columnDef.meta?.className,
                                         )}

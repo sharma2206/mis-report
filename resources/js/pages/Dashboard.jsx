@@ -9,15 +9,13 @@ import {
     BarChart3,
     PieChart as PieIcon,
     BedDouble,
+    Building2,
     Scissors,
     Users,
     Wallet,
     Package,
     Stethoscope,
     CreditCard,
-    HeartPulse,
-    ShoppingBag,
-    Activity,
     Star,
     RefreshCw,
 } from "lucide-react";
@@ -42,19 +40,13 @@ import { SourceHealth } from "../components/dashboard/SourceHealth";
 import { usePermissions } from "../hooks/usePermissions";
 import { TableSkeleton, ChartSkeleton } from "../components/ui/Skeleton";
 import DataTable from "../components/ui/DataTable";
+import { KpiCard } from "../components/ui/KpiCard";
 import { EmptyState } from "../components/ui/EmptyState";
 import { RankedList, PayerChips } from "../components/ui/RankedList";
-import { KPIStrip } from "../components/ui/KPIStrip";
-import { QuickActions } from "../components/ui/QuickActions";
-import { AIInsightsPanel } from "../components/ui/AIInsightsPanel";
 import { ErrorBoundary } from "../components/ui/ErrorBoundary";
 import EChart from "../components/ui/EChart";
 import {
-    AdmissionsChart,
     DeptRevenueChart,
-    PharmacyTrendChart,
-    BedOccupancyChart,
-    RevenueTrendChart,
     PatientMixChartE as PatientMixChart,
     PayerChartE as PayerChart,
 } from "../components/ui/DashboardCharts";
@@ -66,12 +58,12 @@ import { fmtPct } from "../utils/formatters";
 const TABS = [
     { key: "overview", label: "Overview", icon: LayoutDashboard },
     { key: "revenue", label: "Revenue", icon: TrendingUp },
-    { key: "volume", label: "Volume", icon: BarChart3 },
-    { key: "analytics", label: "Analytics", icon: PieIcon },
+    { key: "volume", label: "Patient flow", icon: BarChart3 },
+    { key: "analytics", label: "Payers", icon: PieIcon },
     { key: "ip", label: "IP", icon: BedDouble },
     { key: "surgery", label: "Surgery", icon: Scissors },
     { key: "op", label: "OP", icon: Users },
-    { key: "collection", label: "Collection", icon: Wallet },
+    { key: "collection", label: "Collections", icon: Wallet },
     { key: "service", label: "Service Mix", icon: Package },
     { key: "doctors", label: "Doctors", icon: Stethoscope },
 ];
@@ -464,72 +456,13 @@ const CollectionTab = ({ data, isLoading }) => {
     const fmt = (v) =>
         `₹${Number(v || 0).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
 
-    const paymentTotal = (pattern) => byMode.reduce((sum, row) => pattern.test(row.mode) ? sum + Number(row.amount) : sum, 0);
-    const summaryStats = [
-        ["blue", "Total Collection", fmt(total)],
-        ["green", "Cash", fmt(paymentTotal(/^cash$/i))],
-        [
-            "violet",
-            "Digital",
-            fmt(paymentTotal(/UPI|Digital/i)),
-        ],
-    ];
+    const transactions = byType.reduce((sum, row) => sum + Number(row.transactions ?? 0), 0);
 
     return (
         <div className="space-y-4">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {summaryStats.map(([color, label, val]) => {
-                    const cls = STAT_CLS[color] || STAT_CLS.blue;
-                    return (
-                        <div
-                            key={label}
-                            className={`${cls.bg} border ${cls.border} rounded-xl p-3`}
-                        >
-                            <div className="text-[10px] font-700 uppercase tracking-wider text-slate-500 mb-1">
-                                {label}
-                            </div>
-                            <div
-                                className={`text-[1.05rem] font-800 ${cls.text}`}
-                            >
-                                {val || "₹0"}
-                            </div>
-                        </div>
-                    );
-                })}
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Section title="Payment Mode Breakdown" icon={Wallet}>
-                    <RankedList items={byMode} nameKey="mode" valueKey="amount" valueFormat={fmt} />
-                </Section>
-
-                <Section title="By Patient Type" icon={Users}>
-                    {byType.length ? (
-                        <RankedList
-                            items={byType}
-                            nameKey="patient_type"
-                            valueKey="amount"
-                            barColor="#1d4ed8"
-                            valueFormat={fmt}
-                        />
-                    ) : (
-                        <EmptyState title="No patient type data" />
-                    )}
-                    {byTxn.length > 0 && (
-                        <div className="mt-4">
-                            <p className="text-[11px] font-700 uppercase tracking-wider text-slate-400 mb-2">
-                                By Transaction Category
-                            </p>
-                            <RankedList
-                                items={byTxn}
-                                nameKey="category"
-                                valueKey="amount"
-                                barColor="#7c3aed"
-                                valueFormat={fmt}
-                            />
-                        </div>
-                    )}
-                </Section>
+            <div className="grid grid-cols-2 gap-3">
+                <KpiCard label="Net collections" value={fmt(total)} icon={Wallet} />
+                <KpiCard label="Cashier transactions" value={transactions.toLocaleString("en-IN")} icon={CreditCard} />
             </div>
 
             {daily.length > 0 && (
@@ -594,6 +527,20 @@ const CollectionTab = ({ data, isLoading }) => {
                     />
                 </Section>
             )}
+            <details className="workspace-panel">
+                <summary className="cursor-pointer p-4 text-sm font-semibold">Collection breakdown</summary>
+                <div className="grid gap-4 px-4 pb-4 md:grid-cols-2 xl:grid-cols-3">
+                    <Section title="Payment modes" icon={Wallet}>
+                        <RankedList items={byMode} nameKey="mode" valueKey="amount" valueFormat={fmt} />
+                    </Section>
+                    <Section title="Patient types" icon={Users}>
+                        <RankedList items={byType} nameKey="patient_type" valueKey="amount" valueFormat={fmt} />
+                    </Section>
+                    {byTxn.length > 0 && <Section title="Transaction categories" icon={CreditCard}>
+                        <RankedList items={byTxn} nameKey="category" valueKey="amount" valueFormat={fmt} />
+                    </Section>}
+                </div>
+            </details>
         </div>
     );
 };
@@ -824,134 +771,41 @@ const DoctorPerfTab = ({ data, isLoading }) => {
 };
 
 // ── Analytics Tab ──────────────────────────────────────────────────────────────
-const AnalyticsTab = ({ payer, mix, isPayerLoading, isMixLoading }) => (
-    <div className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Section title="Payer Mix Breakdown" icon={PieIcon}>
-                <PayerChart data={payer} isLoading={isPayerLoading} />
-                {!isPayerLoading && payer?.length > 0 && (
-                    <div className="mt-3">
-                        <PayerChips
-                            items={payer}
-                            nameKey="payer_type"
-                            countKey="transactions"
-                        />
-                    </div>
-                )}
-            </Section>
-            <Section title="Billed Visit Mix" icon={Users}>
-                <PatientMixChart data={mix} isLoading={isMixLoading} />
-            </Section>
-        </div>
-    </div>
+const PayerTab = ({ payer, isLoading }) => (
+    <Section title="Collections by payer" icon={PieIcon}>
+        <PayerChart data={payer} isLoading={isLoading} />
+        {!isLoading && payer?.length > 0 && (
+            <div className="mt-4">
+                <PayerChips items={payer} nameKey="payer_type" countKey="transactions" />
+            </div>
+        )}
+    </Section>
 );
 
-// ── Overview Tab ───────────────────────────────────────────────────────────────
-const OverviewTab = ({
-    kpi,
-    trend,
-    payer,
-    mix,
-    serviceRev,
-    isLoading,
-    isTrendLoading,
-    isPayerLoading,
-    isMixLoading,
-    isSvcLoading,
-    onDrilldown,
-}) => {
-    return (
-        <div className="space-y-4">
-            <CommandCenter
-                kpi={kpi}
-                trend={trend}
-                payer={payer}
-                patientMix={mix}
-                serviceRevenue={serviceRev}
-                isServiceLoading={isSvcLoading}
-                loading={
-                    isLoading ||
-                    isTrendLoading ||
-                    isPayerLoading ||
-                    isMixLoading
-                }
-                onDrilldown={onDrilldown}
-            />
-            <SourceHealth />
-        </div>
-    );
-};
+const primaryTabs = ['overview', 'revenue', 'volume', 'collection'];
 
-// ── Horizontal Tab Strip — WAI-ARIA tablist pattern ───────────────────────────
-const TabStrip = ({ tab, onChange }) => {
-    const handleKey = useCallback(
-        (e, index) => {
-            if (e.key === "ArrowRight") {
-                e.preventDefault();
-                onChange(TABS[Math.min(index + 1, TABS.length - 1)].key);
-            }
-            if (e.key === "ArrowLeft") {
-                e.preventDefault();
-                onChange(TABS[Math.max(index - 1, 0)].key);
-            }
-            if (e.key === "Home") {
-                e.preventDefault();
-                onChange(TABS[0].key);
-            }
-            if (e.key === "End") {
-                e.preventDefault();
-                onChange(TABS[TABS.length - 1].key);
-            }
-        },
-        [onChange],
-    );
+const TabStrip = ({ tab, onChange }) => (
+    <nav aria-label="Dashboard sections" className="flex flex-wrap items-center gap-2 px-4 pb-1 sm:px-6">
+        {primaryTabs.map((key) => {
+            const { label, icon: Icon } = TABS.find((item) => item.key === key);
+            return (
+                <button key={key} type="button" aria-pressed={tab === key}
+                    className="workspace-control" onClick={() => onChange(key)}>
+                    <Icon className="size-4" aria-hidden="true" />
+                    {label}
+                </button>
+            );
+        })}
+        <select aria-label="More analysis" className="workspace-control min-w-0 sm:ml-auto"
+            value={primaryTabs.includes(tab) ? '' : tab} onChange={(event) => onChange(event.target.value)}>
+            <option value="" disabled>More analysis</option>
+            {TABS.filter(({ key }) => !primaryTabs.includes(key)).map(({ key, label }) => (
+                <option key={key} value={key}>{label}</option>
+            ))}
+        </select>
+    </nav>
+);
 
-    return (
-        <div
-            role="tablist"
-            aria-label="Dashboard sections"
-            className="overflow-x-auto scrollbar-none flex-shrink-0"
-            style={{
-                background: "var(--color-surface)",
-                borderBottom: "1px solid var(--color-border)",
-            }}
-        >
-            <div className="flex gap-0 min-w-max px-1">
-                {TABS.map(({ key, label, icon: Icon }, index) => {
-                    const active = tab === key;
-                    return (
-                        <button
-                            key={key}
-                            role="tab"
-                            id={`tab-${key}`}
-                            aria-selected={active}
-                            aria-controls={`tabpanel-${key}`}
-                            tabIndex={active ? 0 : -1}
-                            onClick={() => onChange(key)}
-                            onKeyDown={(e) => handleKey(e, index)}
-                            className={cn(
-                                "relative flex items-center gap-1.5 px-3.5 py-3 text-[12px] font-600 border-b-2 transition-all cursor-pointer whitespace-nowrap border-0 bg-transparent",
-                                active
-                                    ? "border-blue-600 text-blue-700"
-                                    : "border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text)] hover:border-[var(--color-border)]",
-                            )}
-                        >
-                            <Icon
-                                className={cn(
-                                    "w-3.5 h-3.5",
-                                    active ? "text-blue-600" : "text-slate-400",
-                                )}
-                            />
-                            {label}
-                        </button>
-                    );
-                })}
-            </div>
-        </div>
-    );
-};
-
-// ── Main Dashboard ─────────────────────────────────────────────────────────────
 export default function Dashboard() {
     const token = useSelector(selectToken);
     const branch = useSelector(selBranch);
@@ -961,6 +815,7 @@ export default function Dashboard() {
     const effectiveFrom = useSelector(selectGlobalFrom);
     const advancedFilters = useSelector(selectAdvancedFilterParams);
     const { canAny } = usePermissions();
+    const [showSources, setShowSources] = useState(false);
     const [drilldown, setDrilldown] = useState(null);
     const closeDrilldown = useCallback(() => setDrilldown(null), []);
 
@@ -1003,22 +858,14 @@ export default function Dashboard() {
         switch (tab) {
             case "overview":
                 return (
-                    <OverviewTab
-                        kpi={kpi}
-                        trend={trend}
-                        payer={payer}
-                        mix={mix}
-                        serviceRev={serviceRev}
-                        isLoading={isLoading}
-                        isTrendLoading={isTrendLoading}
-                        isPayerLoading={isPayerLoading}
-                        isMixLoading={isMixLoading}
-                        isSvcLoading={isSvcLoading}
-                        onDrilldown={(type, label) => {
-                            if (canAny("dashboard.drill_down"))
-                                setDrilldown({ type, label });
-                        }}
-                    />
+                    <div className="space-y-4">
+                        <CommandCenter kpi={kpi} trend={trend} loading={isLoading} isTrendLoading={isTrendLoading}
+                            onDrilldown={canAny("dashboard.drill_down") ? (type, label) => setDrilldown({ type, label }) : undefined} />
+                        <details className="workspace-panel" open={showSources} onToggle={(event) => setShowSources(event.currentTarget.open)}>
+                            <summary className="cursor-pointer p-4 text-sm font-semibold">Data source status</summary>
+                            <div className="px-4 pb-4"><SourceHealth enabled={showSources} /></div>
+                        </details>
+                    </div>
                 );
             case "revenue":
                 return (
@@ -1026,11 +873,8 @@ export default function Dashboard() {
                         <Section title="Net Revenue by Report Day and Selected Period" icon={CreditCard}>
                             <RevenueTable trend={trend} date={date} isLoading={isTrendLoading} />
                         </Section>
-                        <Section title="Daily Revenue Trend" icon={TrendingUp}>
-                            <RevenueTrendChart
-                                data={trend}
-                                isLoading={isTrendLoading}
-                            />
+                        <Section title="Top treating departments by net revenue" icon={Building2}>
+                            <DeptRevenueChart data={serviceRev} isLoading={isSvcLoading} />
                         </Section>
                     </div>
                 );
@@ -1054,12 +898,7 @@ export default function Dashboard() {
                 );
             case "analytics":
                 return (
-                    <AnalyticsTab
-                        payer={payer}
-                        mix={mix}
-                        isPayerLoading={isPayerLoading}
-                        isMixLoading={isMixLoading}
-                    />
+                    <PayerTab payer={payer} isLoading={isPayerLoading} />
                 );
             case "ip":
                 return (
@@ -1116,15 +955,14 @@ export default function Dashboard() {
             }
         >
             <PageHeader
-                eyebrow="Executive analytics"
                 title="Executive Dashboard"
-                description={`Hospital performance for ${effectiveFrom} to ${date}. Data refreshes from verified connected sources.`}
+                description="Track revenue, collections, capacity and patient activity."
                 actions={
                     <button
                         type="button"
                         onClick={() => refetch()}
                         disabled={isLoading}
-                        className="inline-flex h-10 items-center gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 text-[13px] font-700 text-[var(--color-text-secondary)] hover:border-[var(--color-primary)] hover:text-[var(--color-primary)] disabled:cursor-not-allowed disabled:opacity-50"
+                        className="workspace-control"
                     >
                         <RefreshCw
                             className={`h-3.5 w-3.5 ${isLoading ? "animate-spin" : ""}`}
@@ -1133,7 +971,7 @@ export default function Dashboard() {
                     </button>
                 }
             />
-            <GlobalFilterBar />
+            <div className="pt-4"><GlobalFilterBar /></div>
 
             {/* Horizontal tab strip */}
             <TabStrip
@@ -1142,9 +980,7 @@ export default function Dashboard() {
             />
 
             <main
-                role="tabpanel"
-                id={`tabpanel-${tab}`}
-                aria-labelledby={`tab-${tab}`}
+                aria-label={TABS.find(({ key }) => key === tab)?.label ?? "Dashboard"}
                 className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-4"
             >
                 <AnimatePresence mode="wait">

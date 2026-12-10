@@ -115,7 +115,7 @@ export const GlobalFilterBar = () => {
     ].length;
 
     return (
-        <section aria-label="Dashboard filters" className="@container relative z-20 mx-3 mb-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] shadow-sm sm:mx-5">
+        <section aria-label="Dashboard filters" className="workspace-panel @container relative z-20 mx-3 mb-4 sm:mx-5">
             <div className="grid items-end gap-3 p-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] @3xl:p-4">
                 <MultiSelectDropdown
                     label="Branch"

@@ -21,6 +21,8 @@ use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Reader\Csv;
+use PhpOffice\PhpSpreadsheet\Reader\Csv\Delimiter;
 
 class CsvProcessingService
 {
@@ -235,11 +237,7 @@ class CsvProcessingService
             $log['rows_read'] = $rowsRead;
 
             if ($rowsRead === 0) {
-                $log['error_message'] = 'CSV file is empty or contains only a header row.';
-                $log['duration_ms'] = (int) round(microtime(true) * 1000) - $startMs;
-                $this->writeImportLog($log, $userId, $uploadedBy, $date);
-
-                return $log;
+                throw new \DomainException('CSV file is empty or contains only a header row.');
             }
 
             // ── Step 2: Advisory lock — serialise concurrent uploads for same key ─
@@ -257,14 +255,14 @@ class CsvProcessingService
                     // and can never appear as ghost/duplicate entries in queries.
                     $deleted = $model::where('tenant_id', \App\Support\TenantContext::id())
                         ->where('branch', $branch->value)
-                        ->whereDate($dateCol, $date)
+                        ->where($dateCol, $date)
                         ->forceDelete();   // hard delete — bypasses SoftDeletes
 
                     $log['deleted'] = (int) $deleted;
 
                     // Import new rows (chunk-read + batch-insert inside the importer)
                     $importer = new $importClass($branch, $date);
-                    Excel::import($importer, $file);
+                    $this->readCsv($importer, $file, $log['rows_read']);
 
                     $log['inserted'] = $importer->rowCount ?? 0;
                     if ($log['inserted'] === 0) {
@@ -296,44 +294,121 @@ class CsvProcessingService
 
         $log['duration_ms'] = (int) round(microtime(true) * 1000) - $startMs;
 
-        $this->writeImportLog($log, $userId, $uploadedBy, $date);
+        try {
+            $this->writeImportLog($log, $userId, $uploadedBy, $date);
+        } catch (\Throwable $e) {
+            Log::error('Failed to write ImportLog', ['exception_type' => $e::class, 'error_code' => $e->getCode()]);
+        }
 
         return $log;
     }
 
-    /**
-     * Write a per-file ImportLog record.
-     * Wrapped in its own try/catch so a logging failure never breaks the import response.
-     */
     private function writeImportLog(array $log, ?int $userId, ?string $uploadedBy, string $date): void
     {
-        try {
-            ImportLog::create([
-                'branch' => $log['branch'],
-                'report_type' => $log['key'] === 'bill' ? 'bill_items' : $log['key'],
-                'report_date' => $date,
-                'uploaded_by' => $uploadedBy ?? 'system',
-                'user_id' => $userId,
-                'files_uploaded' => [$log['key'] === 'bill' ? 'bill_items' : $log['key']],
-                'rows_imported' => $log['inserted'],
+        $type = $log['key'] === 'bill' ? 'bill_items' : $log['key'];
+        $attributes = [
+            'branch' => $log['branch'],
+            'report_type' => $type,
+            'report_date' => $date,
+            'uploaded_by' => $uploadedBy ?? 'system',
+            'user_id' => $userId,
+            'files_uploaded' => [$type],
+            'rows_imported' => $log['inserted'],
+            'rows_skipped' => $log['skipped'],
+            'rows_errored' => $log['errors'],
+            'period_from' => $date,
+            'period_to' => $date,
+            'duration_ms' => $log['duration_ms'],
+            'status' => $log['success'] ? 'success' : ($log['rows_read'] === 0 ? 'skipped' : 'failed'),
+            'notes' => json_encode([
+                'file_name' => $log['file_name'],
+                'billing_date' => $log['billing_date'],
+                'rows_read' => $log['rows_read'],
+                'rows_deleted' => $log['deleted'],
+                'rows_inserted' => $log['inserted'],
                 'rows_skipped' => $log['skipped'],
-                'rows_errored' => $log['errors'],
-                'period_from' => $date,
-                'period_to' => $date,
-                'duration_ms' => $log['duration_ms'],
-                'status' => $log['success'] ? 'success' : ($log['rows_read'] === 0 ? 'skipped' : 'failed'),
-                'notes' => json_encode([
-                    'file_name' => $log['file_name'],
-                    'billing_date' => $log['billing_date'],
-                    'rows_read' => $log['rows_read'],
-                    'rows_deleted' => $log['deleted'],
-                    'rows_inserted' => $log['inserted'],
-                    'rows_skipped' => $log['skipped'],
-                    'error' => $log['error_message'],
-                ], JSON_UNESCAPED_UNICODE),
-            ]);
-        } catch (\Throwable $e) {
-            Log::error('Failed to write ImportLog', ['exception_type' => $e::class, 'error_code' => $e->getCode()]);
+                'error' => $log['error_message'],
+            ], JSON_UNESCAPED_UNICODE),
+        ];
+        ImportLog::create($attributes);
+    }
+
+    private function readCsv(object $importer, UploadedFile $file, int $rowsRead): void
+    {
+        $path = $file->getRealPath();
+        $settings = config('excel.imports.csv');
+        if ($rowsRead <= $importer->chunkSize() || $settings['contiguous']
+            || ! in_array($settings['input_encoding'], [Csv::GUESS_ENCODING, 'UTF-8'], true)
+            || Csv::guessEncoding($path) !== 'UTF-8') {
+            Excel::import($importer, $file);
+
+            return;
+        }
+
+        $source = fopen($path, 'rb');
+        $chunk = tmpfile();
+        if ($source === false || $chunk === false) {
+            if (is_resource($source)) {
+                fclose($source);
+            }
+            if (is_resource($chunk)) {
+                fclose($chunk);
+            }
+            throw new \RuntimeException('Could not open CSV import streams.');
+        }
+
+        try {
+            $enclosure = $settings['enclosure'];
+            $escape = $settings['escape_character'];
+            $headerStart = fread($source, 3) === "\xEF\xBB\xBF" ? 3 : 0;
+            fseek($source, $headerStart);
+            $firstLine = fgets($source);
+            fseek($source, $headerStart);
+            $delimiter = $settings['delimiter'] ?? (new Delimiter($source, $escape, $enclosure))->infer() ?? ',';
+            if ($delimiter !== ',' || preg_match('/^sep=.$/i', rtrim($firstLine, "\r\n"))) {
+                Excel::import($importer, $file);
+
+                return;
+            }
+
+            fseek($source, $headerStart);
+            fgetcsv($source, 0, ',', $enclosure, $escape);
+            $dataStart = ftell($source);
+            fseek($source, $headerStart);
+            $header = fread($source, $dataStart - $headerStart);
+            $chunkPath = stream_get_meta_data($chunk)['uri'];
+            $rowOffset = 0;
+
+            // The spreadsheet CSV reader scans the entire input for each chunk.
+            // Give it one record-aligned block at a time to keep the work linear.
+            while (! feof($source)) {
+                $start = ftell($source);
+                $count = 0;
+                while ($count < $importer->chunkSize() && fgetcsv($source, 0, ',', $enclosure, $escape) !== false) {
+                    $count++;
+                }
+                if ($count === 0) {
+                    break;
+                }
+
+                $length = ftell($source) - $start;
+                fseek($source, $start);
+                rewind($chunk);
+                $chunkHeader = "\xEF\xBB\xBFsep=,\n".$header;
+                if (! ftruncate($chunk, 0) || fwrite($chunk, $chunkHeader) !== strlen($chunkHeader)
+                    || stream_copy_to_stream($source, $chunk, $length) !== $length || ! fflush($chunk)) {
+                    throw new \RuntimeException('Could not prepare CSV import chunk.');
+                }
+
+                if ($importer instanceof BillItemImport) {
+                    $importer->sourceRowOffset = $rowOffset;
+                }
+                Excel::import($importer, new UploadedFile($chunkPath, 'chunk.csv', 'text/csv', null, true));
+                $rowOffset += $count;
+            }
+        } finally {
+            fclose($chunk);
+            fclose($source);
         }
     }
 

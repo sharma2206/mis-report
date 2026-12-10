@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Enums\Branch;
+use App\Imports\BillItemImport;
 use App\Imports\SurgeryImport;
 use App\Support\TenantContext;
 use Illuminate\Http\UploadedFile;
@@ -13,31 +14,31 @@ use Maatwebsite\Excel\Imports\HeadingRowFormatter;
 
 class ReportRangeImport
 {
-    public function handle(UploadedFile $file, string $branch, int $user, string $name, ?string $approval, bool $surgery = false): array
+    public function handle(UploadedFile $file, string $branch, int $user, string $name, ?string $approval, string $report = 'admission'): array
     {
         $tenant = TenantContext::id();
         abort_unless($tenant, 403);
         abort_unless(Branch::tryFrom($branch), 422, 'Select a supported branch for report imports.');
-        [$type, $headers, $groups, $errors] = $this->read($file, $branch, $surgery);
+        [$type, $headers, $groups, $errors] = $this->read($file, $branch, $report);
         if ($errors || !$groups) {
             throw ValidationException::withMessages(['file' => $errors ?: ['No report records found.']]);
         }
 
         $identity = [$tenant, $user, $branch, $type, hash_file('sha256', $file->getRealPath())];
         $snapshot = function (bool $lock = false) use ($groups, $tenant, $branch, $type) {
-            $table = match ($type) {
-                'ip' => 'ip_admissions',
-                'er' => 'er_admissions',
-                'surgery' => 'surgeries',
+            [$table, $dateColumn] = match ($type) {
+                'ip' => ['ip_admissions', 'admission_date'],
+                'er' => ['er_admissions', 'admission_date'],
+                'surgery' => ['surgeries', 'surgery_date'],
+                'bill_items' => ['bill_items', 'bill_date'],
             };
-            $dateColumn = $type === 'surgery' ? 'surgery_date' : 'admission_date';
             $impact = $hashes = [];
             foreach ($groups as $day => $rows) {
                 $existing = DB::table($table)->where('tenant_id', $tenant)->where('branch', $branch)
                     ->where($dateColumn, $day)->orderBy('id')->when($lock, fn ($query) => $query->lockForUpdate())->get();
-                $matches = $type === 'surgery' ? null : count(array_intersect_key(
+                $matches = in_array($type, ['ip', 'er'], true) ? count(array_intersect_key(
                     $rows, $existing->keyBy(fn ($row) => strtoupper(trim((string) $row->admission_no)))->all()
-                ));
+                )) : null;
                 $impact[] = [
                     'date' => $day, 'incoming' => count($rows), 'existing' => $existing->count(),
                     'new' => $matches === null ? null : count($rows) - $matches, 'duplicates' => $matches,
@@ -62,10 +63,11 @@ class ReportRangeImport
             abort(409, 'Preview expired or invalid. Generate a new preview.');
         }
         abort_unless($identity === $approvedIdentity && $expires >= now()->timestamp, 409, 'Preview expired or file changed. Generate a new preview.');
+        $sourceKey = $type === 'bill_items' ? 'bill' : $type;
         $locks = [];
         try {
             foreach (array_keys($groups) as $day) {
-                $lock = "mis_import:{$branch}:{$day}:{$type}";
+                $lock = "mis_import:{$branch}:{$day}:{$sourceKey}";
                 abort_unless((int) DB::selectOne('SELECT GET_LOCK(?, 5) AS acquired', [$lock])->acquired === 1, 409, 'Another import is processing this date.');
                 $locks[] = $lock;
             }
@@ -90,7 +92,7 @@ class ReportRangeImport
         }
     }
 
-    private function read(UploadedFile $file, string $branch, bool $surgery): array
+    private function read(UploadedFile $file, string $branch, string $report): array
     {
         $stream = fopen($file->getRealPath(), 'rb');
         try {
@@ -99,8 +101,8 @@ class ReportRangeImport
                 $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $headers[0]);
             }
             $keys = HeadingRowFormatter::format($headers);
-            if ($surgery) {
-                return $this->readSurgery($stream, $headers, $keys);
+            if ($report === 'surgery' || $report === 'bill_items') {
+                return $this->readDatedRows($stream, $headers, $keys, $report);
             }
             $ip = in_array('ip_conversion_date_time', $keys, true);
             $er = in_array('arrival_time', $keys, true);
@@ -198,14 +200,19 @@ class ReportRangeImport
         }
     }
 
-    private function readSurgery($stream, array $headers, array $keys): array
+    private function readDatedRows($stream, array $headers, array $keys, string $type): array
     {
-        if (! in_array('surgery_name', $keys, true) || ! array_intersect(SurgeryImport::DATE_COLUMNS, $keys)) {
+        $bill = $type === 'bill_items';
+        if ($bill && ! in_array(BillItemImport::CREATION_DATE_COLUMN, $keys, true)) {
+            throw ValidationException::withMessages(['file' => ['Use a Bill Item CSV with a Bill / Refund Creation Date Time column.']]);
+        }
+        if (! $bill && (! in_array('surgery_name', $keys, true) || ! array_intersect(SurgeryImport::DATE_COLUMNS, $keys))) {
             throw ValidationException::withMessages(['file' => ['Use a Surgery Detail CSV with a Surgery Name column and a surgery start or scheduled date column.']]);
         }
 
         $groups = $errors = [];
         $number = 1;
+        $today = now()->toDateString();
         while (($row = fgetcsv($stream, 0, ',', '"', '')) !== false) {
             $number++;
             if ($number - 1 > config('imports.max_rows')) {
@@ -216,11 +223,16 @@ class ReportRangeImport
                 continue;
             }
             $fields = count($row) === count($keys) ? array_combine($keys, $row) : null;
-            $day = $fields === null ? null : SurgeryImport::reportDate($fields);
+            $day = $fields === null ? null : ($bill
+                ? BillItemImport::reportDate($fields[BillItemImport::CREATION_DATE_COLUMN] ?? null)
+                : SurgeryImport::reportDate($fields));
             $error = match (true) {
                 $fields === null => 'Column count differs from the header.',
+                ! $day || $day > $today => $bill
+                    ? 'Invalid, missing or future Bill / Refund Creation Date Time.'
+                    : 'Invalid or missing surgery start or scheduled date.',
+                $bill => $this->validateBillFields($fields),
                 trim((string) ($fields['surgery_name'] ?? '')) === '' && trim((string) ($fields['admission_no'] ?? '')) === '' => 'Surgery name or admission number is required.',
-                ! $day || $day > now()->toDateString() => 'Invalid or missing surgery start or scheduled date.',
                 default => null,
             };
             if ($error !== null) {
@@ -233,7 +245,21 @@ class ReportRangeImport
         }
         ksort($groups);
 
-        return ['surgery', $headers, $groups, $errors];
+        return [$type, $headers, $groups, $errors];
+    }
+
+    private function validateBillFields(array $fields): ?string
+    {
+        if (! array_filter(array_intersect_key($fields, array_flip(['uhid', 'bill_no', 'billno', 'bill_number'])), fn ($value) => ! empty(trim((string) $value)))) {
+            return 'Bill number or UHID is required.';
+        }
+
+        $quantity = $fields['quantity'] ?? $fields['qty'] ?? '1';
+        if (trim((string) $quantity) === '' && isset($fields['qty'])) {
+            $quantity = $fields['qty'];
+        }
+
+        return BillItemImport::quantityError(trim((string) $quantity));
     }
 
     private function importDay(UploadedFile $source, array $headers, array $rows, string $day, Branch $branch, string $type, int $user, string $name): void
@@ -254,13 +280,15 @@ class ReportRangeImport
             $history = DB::table('import_logs')->where('tenant_id', TenantContext::id())
                 ->where('branch', $branch->value)->where('report_type', $type)->where('report_date', $day);
             $lastLog = (int) (clone $history)->max('id');
+            $sourceKey = $type === 'bill_items' ? 'bill' : $type;
             $result = app(CsvProcessingService::class)->process($branch, $day, ...[
-                $type.'File' => $file, 'userId' => $user, 'uploadedBy' => $name,
+                $sourceKey.'File' => $file, 'userId' => $user, 'uploadedBy' => $name,
             ]);
-            $log = $result['logs'][$type];
+            $log = $result['logs'][$sourceKey];
             if (!$log['success'] || $log['inserted'] !== count($rows)
                 || !$history->where('id', '>', $lastLog)->where('status', 'success')->exists()) {
-                throw ValidationException::withMessages(['file' => ["{$day}: {$type} import failed. No dates were replaced."]]);
+                $reason = $log['error_message'] ?? 'The expected records could not be imported.';
+                throw ValidationException::withMessages(['file' => ["{$day}: {$reason} No dates were replaced."]]);
             }
         } finally {
             unlink($path);

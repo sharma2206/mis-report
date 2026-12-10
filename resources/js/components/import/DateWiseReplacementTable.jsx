@@ -36,13 +36,13 @@ const columns = [
     }),
 ];
 
-const surgeryColumns = columns.filter((column) => !["new", "duplicates"].includes(column.accessorKey));
+const replacementColumns = columns.filter((column) => !["new", "duplicates"].includes(column.accessorKey));
 
 export const DateWiseReplacementTable = ({ days = [], reportType }) => (
     <div className="rounded-[var(--radius-panel)] border border-[var(--color-border)] bg-[var(--color-surface)]">
         <DataTable
             data={days}
-            columns={reportType === "surgery" ? surgeryColumns : columns}
+            columns={["surgery", "bill_items"].includes(reportType) ? replacementColumns : columns}
             searchable={false}
             pageSize={20}
             emptyText="No affected dates in this preview."

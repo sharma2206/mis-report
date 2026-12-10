@@ -19,7 +19,11 @@ class BillItemImport extends DefaultValueBinder implements ToCollection, WithHea
 {
     use RemembersChunkOffset;
 
+    public const CREATION_DATE_COLUMN = 'bill_refund_creation_date_time';
+
     private array $quantityColumns = [];
+
+    public int $sourceRowOffset = 0;
 
     public function bindValue(Cell $cell, mixed $value): bool
     {
@@ -48,7 +52,7 @@ class BillItemImport extends DefaultValueBinder implements ToCollection, WithHea
     {
         $insert = [];
 
-        $sourceRow = $this->getChunkOffset() ?? 2;
+        $sourceRow = ($this->getChunkOffset() ?? 2) + $this->sourceRowOffset;
         foreach ($rows as $row) {
             $rowNumber = $sourceRow++;
             $uhid   = trim($this->getValue($row, ['uhid'], ''));
@@ -95,7 +99,7 @@ class BillItemImport extends DefaultValueBinder implements ToCollection, WithHea
             $billCreationDateTime = $this->getValue(
                 $row,
                 [
-                    'bill_refund_creation_date_time',
+                    self::CREATION_DATE_COLUMN,
                     'bill / refund creation date time',
                     'bill/refund creation date time',
                     'bill refund creation date time',
@@ -108,17 +112,16 @@ class BillItemImport extends DefaultValueBinder implements ToCollection, WithHea
                 trim((string) $billCreationDateTime) === ''
             ) {
 
-                throw new \RuntimeException(
-                    'Bill / Refund Creation Date Time is missing for Bill No: '
-                        . ($billNo ?: 'Unknown')
-                );
+                throw new \DomainException("CSV row {$rowNumber}: Bill / Refund Creation Date Time is missing.");
             }
 
-            $billDate = $this->parseDateOnly($billCreationDateTime);
+            $billDate = self::reportDate($billCreationDateTime);
             if ($billDate === null) {
-                throw new \RuntimeException('Invalid Bill / Refund Creation Date Time in CSV.');
+                throw new \DomainException("CSV row {$rowNumber}: Bill / Refund Creation Date Time is invalid.");
             }
-            $this->assertExpectedDate($billDate, $billNo ?: 'Unknown bill');
+            if ($billDate !== $this->date) {
+                throw new \DomainException("CSV row {$rowNumber}: bill date {$billDate} differs from the selected date {$this->date}. Use the Bill Items card to preview a multi-day CSV.");
+            }
 
             /*
              * ---------------------------------------------------------
@@ -164,11 +167,8 @@ class BillItemImport extends DefaultValueBinder implements ToCollection, WithHea
             // Historical CSV callers can omit the column entirely.
             $hasQuantity = $row->has('quantity') || $row->has('qty');
             $token = trim((string) $this->getValue($row, ['quantity', 'qty'], $hasQuantity ? '' : '1'));
-            if (! preg_match('/^[+-]?[0-9]+(?:\.0+)?$/D', $token)) {
-                throw new \DomainException("CSV row {$rowNumber}: quantity must be a non-blank whole number.");
-            }
-            if ($token < -2147483648 || $token > 2147483647) {
-                throw new \DomainException("CSV row {$rowNumber}: quantity is outside the signed INT range.");
+            if ($error = self::quantityError($token)) {
+                throw new \DomainException("CSV row {$rowNumber}: {$error}");
             }
             $quantity = (int) $token;
 
@@ -233,13 +233,13 @@ class BillItemImport extends DefaultValueBinder implements ToCollection, WithHea
         return 1000;
     }
 
-    private function assertExpectedDate(string $rowDate, string $identifier): void
+    public static function quantityError(string $token): ?string
     {
-        if ($rowDate !== $this->date) {
-            throw new \RuntimeException(
-                "Bill date {$rowDate} for {$identifier} does not match selected import date {$this->date}."
-            );
-        }
+        return match (true) {
+            ! preg_match('/^[+-]?[0-9]+(?:\.0+)?$/D', $token) => 'Quantity must be a non-blank whole number.',
+            $token < -2147483648 || $token > 2147483647 => 'Quantity is outside the signed INT range.',
+            default => null,
+        };
     }
 
     private function getValue($row, array $keys, $default = 0)
@@ -282,7 +282,7 @@ class BillItemImport extends DefaultValueBinder implements ToCollection, WithHea
         return $default;
     }
 
-    private function parseDateOnly($value): ?string
+    public static function reportDate(mixed $value): ?string
     {
         if (!$value || trim((string) $value) === '') {
             return null;

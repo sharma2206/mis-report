@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useEffect, useState, useRef } from "react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { useSelector, useDispatch } from "react-redux";
 import { motion, AnimatePresence } from "framer-motion";
@@ -37,7 +37,6 @@ import {
     detectFile,
     REQUIRED_FIELDS,
 } from "../utils/fileDetect";
-import { waitForImport } from "../utils/importPoll";
 import { scanCsvFile, tsToYMD } from "../utils/csvScanner";
 import { DropZone } from "../components/import/DropZone";
 import { FileCard } from "../components/import/FileCard";
@@ -201,6 +200,7 @@ const PeriodBar = ({ overallFrom, overallTo }) => {
 // ── Batch import state (reused from original) ─────────────────────────────────
 export function useBatchState() {
     const scanVersion = useRef(0);
+    const fileScans = useRef(new WeakMap());
     const nextId = useRef(0);
     const [items, setItems] = useState([]);
     const [isDragging, setIsDragging] = useState(false);
@@ -227,9 +227,12 @@ export function useBatchState() {
             scanCount: files.length,
         });
         const results = await Promise.all(
-            files.map((item) =>
-                scanCsvFile(item.file, detectFile(item.name).typeKey),
-            ),
+            files.map((item) => {
+                if (!fileScans.current.has(item.file)) {
+                    fileScans.current.set(item.file, scanCsvFile(item.file, item.typeKey));
+                }
+                return fileScans.current.get(item.file);
+            }),
         );
         if (version !== scanVersion.current) return;
         const collectedPerFile = [];
@@ -360,23 +363,21 @@ export default function ImportCenter() {
     const [historyOpen, setHistoryOpen] = useState(false);
     const [historyType, setHistoryType] = useState(null);
     const [isImporting, setIsImporting] = useState(false);
+    const activeBatch = useRef(null);
     const [batchResult, setBatchResult] = useState(null);
     // Individual mode — report date (defaults to today, user can override)
     const [indivDate, setIndivDate] = useState(today());
 
     const batch = useBatchState();
+    useEffect(() => () => activeBatch.current?.abort(), []);
 
     // ── Fetch per-type status ─────────────────────────────────────────────────
     const { data: statusData, refetch: refetchStatus } = useQuery({
         queryKey: ["import-status", branch],
-        queryFn: () => misApi.importStatus(branch).then((r) => r.data),
+        queryFn: ({ signal }) => misApi.importStatus(branch, signal).then((r) => r.data),
         enabled: !!branch && !!token,
         staleTime: 15_000,
-        refetchInterval: (query) => {
-            const rows = Object.values(query.state.data?.data || {});
-            if (rows.some((row) => row?.status === "processing")) return 2_000;
-            return mode === "individual" ? 30_000 : false;
-        },
+        refetchOnMount: "always",
     });
 
     const statuses = statusData?.data || {};
@@ -419,11 +420,11 @@ export default function ImportCenter() {
     // ── Batch import handler (original logic) ─────────────────────────────────
     const handleBatchImport = async () => {
         const { items, period, periodMode, manualTo, perFilePeriods } = batch;
-        if (!items.length) return;
+        if (!items.length || activeBatch.current) return;
         if (
             perFilePeriods.some(
                 (file) =>
-                    ["ip", "er", "surgery"].includes(file.typeKey) &&
+                    ["bill_items", "ip", "er", "surgery"].includes(file.typeKey) &&
                     file.from &&
                     file.to &&
                     file.from !== file.to,
@@ -432,10 +433,12 @@ export default function ImportCenter() {
             setBatchResult({
                 success: false,
                 message:
-                    "For multi-day IP, ER or Surgery files, use the matching Individual Import card to preview and confirm replacement.",
+                    "For multi-day Bill Items, IP, ER or Surgery files, use the matching Individual Import card to preview and confirm replacement.",
             });
             return;
         }
+        const operation = new AbortController();
+        activeBatch.current = operation;
         setIsImporting(true);
         setBatchResult(null);
         const importDate = getApiDate(periodMode, period, manualTo);
@@ -455,35 +458,16 @@ export default function ImportCenter() {
 
             batch.setItems((prev) => prev.map((f) => ({ ...f, progress: 60 })));
             const { data } = await misApi.upload(branch, fd);
+            if (operation.signal.aborted) return;
             if (!data.success) throw new Error(data.message || "Import failed");
 
             let totalImported = 0,
                 totalSkipped = 0,
                 totalErrors = 0;
-            if (data.queued) {
-                batch.setItems((prev) =>
-                    prev.map((f) => ({
-                        ...f,
-                        status: "importing",
-                        progress: 80,
-                    })),
-                );
-                const status = await waitForImport(
-                    branch,
-                    items.map((item) => item.typeKey),
-                );
-                for (const item of items) {
-                    const row = status.data[item.typeKey];
-                    totalImported += Number(row.rows);
-                    totalSkipped += Number(row.skipped);
-                    totalErrors += Number(row.errors);
-                }
-            } else {
-                for (const row of Object.values(data.logs || {})) {
-                    totalImported += row.inserted;
-                    totalSkipped += row.skipped;
-                    totalErrors += row.errors;
-                }
+            for (const row of Object.values(data.logs || {})) {
+                totalImported += row.inserted;
+                totalSkipped += row.skipped;
+                totalErrors += row.errors;
             }
 
             batch.setItems((prev) =>
@@ -518,15 +502,11 @@ export default function ImportCenter() {
                 imported: totalImported,
                 skipped: totalSkipped,
                 errors: totalErrors,
-                message: data.queued
-                    ? "Import complete"
-                    : data.message || "Import complete",
+                message: data.message || "Import complete",
             });
         } catch (err) {
-            if (err.code === "IMPORT_TIMEOUT") {
-                setBatchResult({ success: false, message: err.message });
-                return;
-            }
+            if (operation.signal.aborted) return;
+            refreshImportResults();
             const apiErrors = err.response?.data?.errors || {};
             const topMsg =
                 err.response?.data?.message || err.message || "Upload failed";
@@ -555,6 +535,7 @@ export default function ImportCenter() {
                 errorLines: allMessages,
             });
         } finally {
+            activeBatch.current = null;
             setIsImporting(false);
         }
     };

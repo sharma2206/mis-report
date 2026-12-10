@@ -99,6 +99,8 @@ export const misApi = {
         client.post(`/mis/${branch}/admission-range`, fd),
     surgeryRange: (branch, fd) =>
         client.post(`/mis/${branch}/surgery-range`, fd),
+    billRange: (branch, fd) =>
+        client.post(`/mis/${branch}/bill-range`, fd),
     upload: (branch, fd) =>
         client.post(`/mis/${branch}/upload`, fd, {
             headers: { "Content-Type": "multipart/form-data" },
@@ -107,7 +109,8 @@ export const misApi = {
         client.post(`/mis/${branch}/upload-single`, fd, {
             headers: { "Content-Type": "multipart/form-data" },
         }),
-    importStatus: (branch) => client.get(`/mis/${branch}/import-status`),
+    importStatus: (branch, signal) =>
+        client.get(`/mis/${branch}/import-status`, { signal }),
     show: (branch, date) => client.get(`/mis/${branch}/${date}`),
     exportExcel: (branch, date) =>
         client.get(`/mis/${branch}/${date}/export`, { responseType: "blob" }),

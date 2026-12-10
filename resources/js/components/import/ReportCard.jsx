@@ -1,4 +1,4 @@
-import { useRef, useState, useCallback } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import {
     Upload,
@@ -15,7 +15,6 @@ import {
 } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { scanCsvFile, tsToYMD } from "../../utils/csvScanner";
-import { waitForImport } from "../../utils/importPoll";
 import { fmtSize } from "../../utils/fileDetect";
 import { misApi } from "../../services/api";
 import { DateWiseReplacementTable } from "./DateWiseReplacementTable";
@@ -35,7 +34,7 @@ const STATUS_CFG = {
         dot: "bg-blue-500 animate-pulse",
     },
     uploading: {
-        label: "Uploading…",
+        label: "Importing…",
         badge: "bg-violet-100 text-violet-600",
         border: "border-violet-300",
         dot: "bg-violet-500 animate-pulse",
@@ -191,6 +190,8 @@ export const ReportCard = ({
     onHistory,
 }) => {
     const inputRef = useRef(null);
+    const activeUpload = useRef(null);
+    useEffect(() => () => activeUpload.current?.abort(), []);
 
     // Local UI state
     const [localStatus, setLocalStatus] = useState(null); // 'scanning'|'uploading'|'error'|null
@@ -209,11 +210,19 @@ export const ReportCard = ({
             body.append("approval", approval);
             body.append("confirm", "1");
         }
-        const uploadRange = typeKey === "surgery" ? misApi.surgeryRange : misApi.admissionRange;
+        const uploadRange = {
+            bill_items: misApi.billRange,
+            surgery: misApi.surgeryRange,
+            ip: misApi.admissionRange,
+            er: misApi.admissionRange,
+        }[typeKey];
         return (await uploadRange(branch, body)).data;
     };
 
     const confirmRange = async () => {
+        if (!preview || activeUpload.current) return;
+        const operation = new AbortController();
+        activeUpload.current = operation;
         setLocalStatus("uploading");
         try {
             await submitRange(preview.file, preview.approval);
@@ -229,6 +238,8 @@ export const ReportCard = ({
                     error.response?.data?.message ||
                     error.message,
             );
+        } finally {
+            activeUpload.current = null;
         }
     };
 
@@ -247,7 +258,7 @@ export const ReportCard = ({
 
     const cfg = STATUS_CFG[displayStatus] || STATUS_CFG.pending;
     const isActive =
-        displayStatus === "scanning" || displayStatus === "uploading";
+        ["scanning", "uploading", "processing"].includes(localStatus);
     const isImported =
         displayStatus === "success" || displayStatus === "partial";
 
@@ -262,6 +273,9 @@ export const ReportCard = ({
     // ── Core upload logic ──────────────────────────────────────────────────
     const doUpload = useCallback(
         async (file) => {
+            if (activeUpload.current) return;
+            const operation = new AbortController();
+            activeUpload.current = operation;
             setPreview(null);
             setErrorMsg(null);
             setLocalRows(null);
@@ -274,11 +288,12 @@ export const ReportCard = ({
                 setLocalStatus("scanning");
                 setScanProgress(0);
                 const scan = await scanCsvFile(file, typeKey);
+                if (operation.signal.aborted) return;
                 setScanProgress(100);
                 const detectedFrom = scan.min ? tsToYMD(scan.min) : date;
                 const detectedTo = scan.max ? tsToYMD(scan.max) : date;
                 if (
-                    ["ip", "er", "surgery"].includes(typeKey) &&
+                    ["bill_items", "ip", "er", "surgery"].includes(typeKey) &&
                     scan.min &&
                     scan.max &&
                     scan.min !== scan.max
@@ -301,19 +316,10 @@ export const ReportCard = ({
 
                 setUploadProgress(40);
                 const { data } = await misApi.uploadSingle(branch, fd);
+                if (operation.signal.aborted) return;
                 setUploadProgress(100);
                 if (!data.success)
                     throw new Error(data.message || "Import failed");
-
-                if (data.queued) {
-                    setLocalStatus("processing");
-                    await waitForImport(branch, [typeKey]);
-                    onSuccess?.();
-                    setLocalStatus(null);
-                    setFilePreview(null);
-                    setLastFingerprint(`${file.name}|${file.size}`);
-                    return;
-                }
 
                 // Extract rows
                 const typeRows =
@@ -331,11 +337,7 @@ export const ReportCard = ({
                 setLastFingerprint(`${file.name}|${file.size}`);
                 onSuccess?.();
             } catch (err) {
-                if (err.code === "IMPORT_TIMEOUT") {
-                    setLocalStatus(null);
-                    onSuccess?.();
-                    return;
-                }
+                if (operation.signal.aborted) return;
                 const msg =
                     err.response?.data?.errors?.file?.join(" ") ||
                     err.response?.data?.message ||
@@ -345,6 +347,9 @@ export const ReportCard = ({
                 setLocalStatus("error");
                 setUploadProgress(0);
                 setScanProgress(0);
+                onSuccess?.();
+            } finally {
+                activeUpload.current = null;
             }
         },
         [typeKey, fieldName, branch, date, onSuccess],
@@ -353,7 +358,7 @@ export const ReportCard = ({
     // ── File entry point — check for duplicates ────────────────────────────
     const handleFile = useCallback(
         (file) => {
-            if (!file) return;
+            if (!file || isActive || activeUpload.current) return;
             const fp = `${file.name}|${file.size}`;
             if (fp === lastFingerprint) {
                 // Same file fingerprint — ask for confirmation
@@ -363,7 +368,7 @@ export const ReportCard = ({
                 doUpload(file);
             }
         },
-        [lastFingerprint, doUpload],
+        [lastFingerprint, doUpload, isActive],
     );
 
     const handleFileChange = (e) => {
@@ -571,7 +576,7 @@ export const ReportCard = ({
                             <p className={cn("text-[10px] mt-1.5", ac.text)}>
                                 {localStatus === "scanning"
                                     ? "Reading date columns from CSV…"
-                                    : "Uploading to server…"}
+                                    : "Sending and processing the CSV…"}
                             </p>
                         </motion.div>
                     )}
@@ -700,7 +705,7 @@ export const ReportCard = ({
                 {preview && (
                     <section className="space-y-2 rounded-lg border p-2 text-xs">
                         <p>
-                            {preview.type.toUpperCase()} · {preview.branch} ·{" "}
+                            {label} · {preview.branch} ·{" "}
                             {preview.days[0].date} to {preview.days.at(-1).date}
                         </p>
                         <p>

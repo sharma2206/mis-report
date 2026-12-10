@@ -8,7 +8,6 @@ use App\Http\Requests\MISRequest;
 use App\Http\Resources\ImportLogResource;
 use App\Http\Requests\MISUploadRequest;
 use App\Http\Requests\MISUploadSingleRequest;
-use App\Jobs\ProcessCsvImportJob;
 use App\Models\AuditLog;
 use App\Models\ImportLog;
 use App\Models\MisReport;
@@ -16,8 +15,6 @@ use App\Repositories\CachedMisRepository;
 use App\Services\CsvProcessingService;
 use App\Services\MISService;
 use App\Support\TenantContext;
-use Illuminate\Support\Facades\Bus;
-use Illuminate\Support\Str;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -28,15 +25,20 @@ class MISController extends Controller
 {
     public function admissionRange(Request $request, string $branch, \App\Services\ReportRangeImport $import): JsonResponse
     {
-        return $this->reportRange($request, $branch, $import, false);
+        return $this->reportRange($request, $branch, $import, 'admission');
     }
 
     public function surgeryRange(Request $request, string $branch, \App\Services\ReportRangeImport $import): JsonResponse
     {
-        return $this->reportRange($request, $branch, $import, true);
+        return $this->reportRange($request, $branch, $import, 'surgery');
     }
 
-    private function reportRange(Request $request, string $branch, \App\Services\ReportRangeImport $import, bool $surgery): JsonResponse
+    public function billRange(Request $request, string $branch, \App\Services\ReportRangeImport $import): JsonResponse
+    {
+        return $this->reportRange($request, $branch, $import, 'bill_items');
+    }
+
+    private function reportRange(Request $request, string $branch, \App\Services\ReportRangeImport $import, string $report): JsonResponse
     {
         $data = $request->validate([
             'file' => ['required', 'file', 'extensions:csv', 'mimes:csv,txt', 'max:' . config('imports.max_file_kilobytes')],
@@ -50,7 +52,7 @@ class MISController extends Controller
             $request->user()->id,
             $request->user()->name,
             $request->boolean('confirm') ? $data['approval'] : null,
-            $surgery,
+            $report,
         ));
     }
 
@@ -75,7 +77,7 @@ class MISController extends Controller
      */
     public function upload(MISUploadRequest $request, string $branch): JsonResponse
     {
-        return $this->dispatchImport($request, $branch, false);
+        return $this->processImport($request, false);
     }
 
     /**
@@ -85,181 +87,110 @@ class MISController extends Controller
      */
     public function uploadSingle(MISUploadSingleRequest $request, string $branch): JsonResponse
     {
-        return $this->dispatchImport($request, $branch, true);
+        return $this->processImport($request, true);
     }
 
-    /**
-     * Store the CSVs, then import them.
-     * The sync queue (tests) finishes before this response.
-     * The database queue returns immediately and a worker finishes the import.
-     */
-    private function dispatchImport(Request $request, string $branch, bool $single): JsonResponse
+    private function processImport(MISUploadRequest|MISUploadSingleRequest $request, bool $single): JsonResponse
     {
-        $date = $request->input('date');
-        $files = $this->storeImportFiles($request);
-        $tenantId = $request->user()?->tenant_id ?: TenantContext::id();
-        $uploadedBy = $request->user()?->name ?? 'system';
+        abort_unless(TenantContext::id(), 403);
+        $branch = $request->branch();
+        $date = $request->reportDate();
+        $user = $request->user();
 
-        $job = new ProcessCsvImportJob(
+        $imported = $this->csvService->process(
             branch: $branch,
             date: $date,
-            files: $files,
-            userId: $request->user()?->id,
-            uploadedBy: $uploadedBy,
-            tenantId: $tenantId ? (int) $tenantId : null,
-            single: $single,
+            billFile: $request->file('bill_file'),
+            cashierFile: $request->file('cashier_file'),
+            packageFile: $request->file('package_file'),
+            erFile: $request->file('er_file'),
+            ipFile: $request->file('ip_file'),
+            surgeryFile: $request->file('surgery_file'),
+            userId: $user->id,
+            uploadedBy: $user->name,
         );
 
-        if (config('imports.process_inline') || config('queue.default') === 'sync') {
-            $result = Bus::dispatchNow($job);
-            $failed = array_filter($result['imported']['logs'], fn($log) => ! $log['success']);
-            if ($failed) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Import failed for ' . implode(', ', array_keys($failed)) . '. Check the CSV headings and report date. See Import History for details.',
-                ], 422);
-            }
+        $logs = $imported['logs'];
+        abort_if($logs === [], 422, 'The selected branch has no supported CSV files in this upload.');
+        $sources = $imported['sources'];
+        $reportType = $single ? array_key_first($logs) : null;
+        $report = $this->misService->generateMIS($branch, $date, $sources);
+        unset($imported['logs'], $imported['sources']);
 
+        AuditLog::record($single ? 'upload_single' : 'upload', [
+            'branch' => $branch->value,
+            'date' => $date,
+            'type' => $reportType,
+            'imported' => $imported,
+            'sources' => $sources,
+            'queued' => false,
+        ], $branch->value, $date);
+
+        $failed = array_filter($logs, fn (array $log) => ! $log['success']);
+        if ($failed) {
             return response()->json([
-                'success'     => true,
-                'queued'      => false,
-                'message'     => $single
-                    ? 'File imported successfully.'
-                    : 'Files processed and MIS report generated successfully.',
-                'imported'    => array_diff_key($result['imported'], ['logs' => null, 'sources' => null]),
-                'logs'        => $result['imported']['logs'] ?? [],
-                'report_type' => $result['report_type'],
-                'data'        => $result['report'],
-            ]);
+                'success' => false,
+                'message' => 'Import failed for ' . implode(', ', array_keys($failed)) . '. Check the CSV headings and report date. See Import History for details.',
+                'errors' => ['file' => array_column($failed, 'error_message')],
+            ], 422);
         }
-
-        $this->markImportsProcessing($branch, $date, $files, $uploadedBy, $request->user()?->id);
-        Bus::dispatch($job);
 
         return response()->json([
-            'success'     => true,
-            'queued'      => true,
-            'message'     => 'Import queued. Processing continues in the background.',
-            'imported'    => [],
-            'logs'        => [],
-            'report_type' => $single ? array_key_first($files) : null,
-            'data'        => null,
-        ], 202);
-    }
-
-    /**
-     * @return array<string, array{path:string, name:string}>
-     */
-    private function storeImportFiles(Request $request): array
-    {
-        $fields = [
-            'bill'    => 'bill_file',
-            'cashier' => 'cashier_file',
-            'package' => 'package_file',
-            'er'      => 'er_file',
-            'ip'      => 'ip_file',
-            'surgery' => 'surgery_file',
-        ];
-
-        $dir = 'imports/' . Str::uuid();
-        $stored = [];
-
-        foreach ($fields as $key => $field) {
-            if (! $request->hasFile($field)) {
-                continue;
-            }
-
-            $file = $request->file($field);
-            $stored[$key] = [
-                'path' => $file->storeAs($dir, $key . '.csv', 'local'),
-                'name' => $file->getClientOriginalName(),
-            ];
-        }
-
-        return $stored;
-    }
-
-    /**
-     * @param  array<string, array{path:string, name:string}>  $files
-     */
-    private function markImportsProcessing(string $branch, string $date, array $files, string $uploadedBy, ?int $userId): void
-    {
-        foreach ($files as $key => $meta) {
-            $type = $key === 'bill' ? 'bill_items' : $key;
-
-            ImportLog::create([
-                'branch'         => $branch,
-                'report_type'    => $type,
-                'report_date'    => $date,
-                'uploaded_by'    => $uploadedBy,
-                'user_id'        => $userId,
-                'files_uploaded' => [$type],
-                'rows_imported'  => 0,
-                'rows_skipped'   => 0,
-                'rows_errored'   => 0,
-                'period_from'    => $date,
-                'period_to'      => $date,
-                'status'         => 'processing',
-                'notes'          => json_encode([
-                    'file_name' => $meta['name'],
-                    'queued'    => true,
-                ], JSON_UNESCAPED_UNICODE),
-            ]);
-        }
+            'success' => true,
+            'queued' => false,
+            'message' => $single
+                ? 'File imported successfully.'
+                : 'Files processed and MIS report generated successfully.',
+            'imported' => $imported,
+            'logs' => $logs,
+            'report_type' => $reportType,
+            'data' => $report,
+        ]);
     }
 
     /**
      * Return the latest import status for every report type for a branch.
      * GET /api/mis/{branch}/import-status
-     *
-     * Optimised: fetches all import logs for the branch in a single query,
-     * then resolves the latest per-type in PHP — replacing the previous 6
-     * separate queries (one per report type).
      */
-    public function importStatus(Request $request, string $branch): JsonResponse
+    public function importStatus(string $branch): JsonResponse
     {
         $types = ['bill_items', 'cashier', 'er', 'ip', 'surgery', 'package'];
+        $logs = ImportLog::where('branch', $branch);
 
-        // Single query: fetch all non-rolled-back logs for this branch, ordered newest-first.
-        $logs = ImportLog::where('branch', $branch)
-            ->whereNull('rolled_back_at')
-            ->orderByDesc('created_at')
-            ->orderByDesc('id')
-            ->get();
-
-        // Build per-type result by taking the first (most recent) match per type.
         $result = [];
         foreach ($types as $type) {
-            $log = $logs->first(function ($l) use ($type) {
-                return $l->report_type === $type
-                    || (is_array($l->files_uploaded) && in_array($type, $l->files_uploaded, true));
-            });
-
-            $result[$type] = $log ? [
-                'status'      => $log->status,
-                'log_id'      => $log->id,
-                'imported_at' => $log->created_at?->toIso8601String(),
-                'rows'        => $log->rows_imported,
-                'skipped'     => $log->rows_skipped,
-                'errors'      => $log->rows_errored,
-                'period_from' => $log->period_from?->toDateString(),
-                'period_to'   => $log->period_to?->toDateString(),
-                'report_date' => $log->report_date?->toDateString(),
-                'uploaded_by' => $log->uploaded_by,
-                'duration_ms' => $log->duration_ms,
-            ] : ['status' => 'pending'];
+            $log = (clone $logs)->whereNull('rolled_back_at')->where(fn ($query) => $query
+                ->where('report_type', $type)->orWhereJsonContains('files_uploaded', $type))
+                ->latest()->orderByDesc('id')->first();
+            $result[$type] = $log ? $this->importStatusRow($log) : ['status' => 'pending'];
         }
 
-        // Compute overall period from all uploaded types.
-        $froms = collect($result)->filter(fn($r) => ! empty($r['period_from']))->pluck('period_from');
-        $tos   = collect($result)->filter(fn($r) => ! empty($r['period_to']))->pluck('period_to');
+        $froms = array_column($result, 'period_from');
+        $tos = array_column($result, 'period_to');
 
         return response()->json([
             'success'      => true,
             'data'         => $result,
-            'overall_from' => $froms->min(),
-            'overall_to'   => $tos->max(),
+            'overall_from' => $froms ? min($froms) : null,
+            'overall_to'   => $tos ? max($tos) : null,
         ]);
+    }
+
+    private function importStatusRow(ImportLog $log): array
+    {
+        return [
+            'status'      => $log->status,
+            'log_id'      => $log->id,
+            'imported_at' => $log->created_at?->toIso8601String(),
+            'rows'        => $log->rows_imported,
+            'skipped'     => $log->rows_skipped,
+            'errors'      => $log->rows_errored,
+            'period_from' => $log->period_from?->toDateString(),
+            'period_to'   => $log->period_to?->toDateString(),
+            'report_date' => $log->report_date?->toDateString(),
+            'uploaded_by' => $log->uploaded_by,
+            'duration_ms' => $log->duration_ms,
+        ];
     }
 
     /**
@@ -317,6 +248,10 @@ class MISController extends Controller
         // Rollback URL has no {branch} segment — middleware cannot cover it; check explicitly
         if (! $request->user()->canAccessBranch($log->branch)) {
             return response()->json(['success' => false, 'message' => 'Access denied for this branch.'], 403);
+        }
+
+        if ($log->status === 'processing') {
+            return response()->json(['success' => false, 'message' => 'Wait for this import to finish before rolling it back.'], 409);
         }
 
         $branchEnum = Branch::from($log->branch);

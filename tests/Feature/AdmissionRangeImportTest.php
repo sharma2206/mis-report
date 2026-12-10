@@ -11,6 +11,46 @@ class AdmissionRangeImportTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_bill_range_uses_bill_creation_dates_and_replaces_only_confirmed_days(): void
+    {
+        $admin = User::factory()->admin()->create();
+        foreach (['2026-01-02', '2026-01-03', '2026-01-04'] as $index => $date) {
+            \App\Models\BillItem::create([
+                'tenant_id' => $admin->tenant_id, 'branch' => 'chromepet', 'bill_date' => $date, 'bill_no' => "OLD-{$index}",
+                'patient_id' => 'TEST-U', 'service_type' => 'Consultation',
+            ]);
+        }
+        $csv = "Bill No,UHID,Bill Date Time,Bill / Refund Creation Date Time,Quantity,Amount,Net Amount\n"
+            ."NEW-2,TEST-U,2026-01-01,\"03/01/2026, 10:00 am\",2,120,110\n"
+            ."NEW-1,TEST-U,2026-01-01,\"02/01/2026, 10:00 am\",1,100,90\n"
+            ."NEW-1,TEST-U,2026-01-01,\"02/01/2026, 10:00 am\",-1,-100,-90\n";
+        $submit = fn (array $extra = [], ?string $data = null) => $this->actingAs($admin)->post('/api/v1/mis/chromepet/bill-range', [
+            'file' => UploadedFile::fake()->createWithContent('bill.csv', $data ?? $csv),
+            ...$extra,
+        ], ['Accept' => 'application/json']);
+
+        $preview = $submit()->assertOk()
+            ->assertJsonPath('type', 'bill_items')
+            ->assertJsonPath('days.0.date', '2026-01-02')
+            ->assertJsonPath('days.0.incoming', 2)
+            ->assertJsonPath('days.0.replace', 1)
+            ->assertJsonPath('days.1.date', '2026-01-03');
+        $this->assertDatabaseCount('bill_items', 3);
+
+        $confirmation = ['confirm' => '1', 'approval' => $preview->json('approval')];
+        $submit($confirmation, str_replace('NEW-2', 'OTHER-BILL', $csv))->assertConflict();
+        $this->assertDatabaseCount('bill_items', 3);
+        $submit($confirmation)->assertOk();
+        $this->assertDatabaseCount('bill_items', 4);
+        $this->assertDatabaseMissing('bill_items', ['bill_no' => 'OLD-0']);
+        $this->assertDatabaseMissing('bill_items', ['bill_no' => 'OLD-1']);
+        $this->assertDatabaseHas('bill_items', ['bill_date' => '2026-01-04', 'bill_no' => 'OLD-2']);
+        $this->assertDatabaseHas('bill_items', ['bill_date' => '2026-01-02', 'bill_no' => 'NEW-1', 'quantity' => -1]);
+        $this->assertDatabaseHas('import_logs', [
+            'report_type' => 'bill_items', 'report_date' => '2026-01-02', 'rows_imported' => 2, 'status' => 'success',
+        ]);
+    }
+
     public function test_surgery_range_replaces_only_confirmed_dates_and_preserves_multiple_procedures(): void
     {
         $admin = User::factory()->admin()->create();

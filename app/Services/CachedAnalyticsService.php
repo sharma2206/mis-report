@@ -89,7 +89,7 @@ class CachedAnalyticsService extends AnalyticsService
         $bKey = $this->resolveBranchKey($branch);
         $fKey = $this->resolveFilterKey($filters);
 
-        return $this->rememberArray("admissions:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->admissions($branch, $from, $to, $filters));
+        return $this->rememberArray("admissions-v2:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->admissions($branch, $from, $to, $filters));
     }
 
     public function ipDemographics($branch, string $from, string $to, array $filters = []): array
@@ -97,7 +97,7 @@ class CachedAnalyticsService extends AnalyticsService
         $bKey = $this->resolveBranchKey($branch);
         $fKey = $this->resolveFilterKey($filters);
 
-        return $this->rememberArray("ip-demo-v2:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->ipDemographics($branch, $from, $to, $filters));
+        return $this->rememberArray("ip-demo-v3:{$bKey}:{$from}:{$to}{$fKey}", $branch, fn () => $this->inner->ipDemographics($branch, $from, $to, $filters));
     }
 
     public function surgeryDetail($branch, string $from, string $to, array $filters = []): array

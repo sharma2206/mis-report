@@ -81,6 +81,8 @@ class AnalyticsApiTest extends TestCase
             'treating_department' => 'Cardiology',
             'gender' => 'Male',
             'age' => 45,
+            'payer_type' => 'insurance',
+            'admission_source' => 'Emergency',
         ]);
 
         $response = $this->actingAs($user)->getJson('/api/v1/analytics/admissions?branch=chromepet&from=2026-10-31&to=2026-11-06');
@@ -89,7 +91,13 @@ class AnalyticsApiTest extends TestCase
             ->assertJsonPath('success', true)
             ->assertJsonPath('data.total', 1)
             ->assertJsonPath('data.by_dept.0.department', 'Cardiology')
-            ->assertJsonPath('data.by_dept.0.count', 1);
+            ->assertJsonPath('data.by_dept.0.count', 1)
+            ->assertJsonPath('data.by_gender.0.gender', 'Male')
+            ->assertJsonPath('data.by_gender.0.count', 1)
+            ->assertJsonPath('data.by_payer_type.0.payer_type', 'insurance')
+            ->assertJsonPath('data.by_payer_type.0.count', 1)
+            ->assertJsonPath('data.by_source.0.admission_source', 'Emergency')
+            ->assertJsonPath('data.by_source.0.count', 1);
     }
 
     public function test_ip_demographics_analytics_endpoint_calculates_age_brackets(): void
@@ -106,13 +114,32 @@ class AnalyticsApiTest extends TestCase
             'treating_department' => 'Orthopaedics',
             'gender' => 'Female',
             'age' => 25,
+            'actual_los' => 2.5,
+            'mlc' => true,
+        ]);
+        IpAdmission::create([
+            'tenant_id' => TenantContext::id(),
+            'branch' => 'chromepet',
+            'admission_no' => 'ADM003',
+            'admission_date' => '2026-11-03',
+            'age' => '30 Y',
         ]);
 
-        $response = $this->actingAs($user)->getJson('/api/v1/analytics/ip-demographics?branch=chromepet&from=2026-10-31&to=2026-11-06');
-
-        $response->assertOk()
+        $this->actingAs($user)
+            ->getJson('/api/v1/analytics/ip-demographics?branch=chromepet&from=2026-10-31&to=2026-11-06')
+            ->assertOk()
             ->assertJsonPath('success', true)
-            ->assertJsonPath('data.total', 1);
+            ->assertJsonPath('data.total', 2)
+            ->assertJsonPath('data.by_age_group.0.label', '19-40')
+            ->assertJsonPath('data.by_age_group.0.count', 2)
+            ->assertJsonPath('data.avg_los_days', 2.5)
+            ->assertJsonPath('data.mlc_count', 1);
+
+        $this->getJson('/api/v1/analytics/ip-demographics?branch=chromepet&from=2026-11-03&to=2026-11-03')
+            ->assertOk()
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.avg_los_days', null)
+            ->assertJsonPath('data.mlc_count', 0);
     }
 
     public function test_doctor_performance_returns_the_detailed_frontend_contract(): void

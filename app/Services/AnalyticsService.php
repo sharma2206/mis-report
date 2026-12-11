@@ -233,6 +233,12 @@ class AnalyticsService
                 ->get(),
             'by_gender' => (clone $base)->select('gender', DB::raw('COUNT(*) as count'))
                 ->groupBy('gender')->get(),
+            'by_payer_type' => (clone $base)->select('payer_type', DB::raw('COUNT(*) as count'))
+                ->whereNotNull('payer_type')->where('payer_type', '!=', '')
+                ->groupBy('payer_type')->orderByDesc('count')->get(),
+            'by_source' => (clone $base)->select('admission_source', DB::raw('COUNT(*) as count'))
+                ->whereNotNull('admission_source')->where('admission_source', '!=', '')
+                ->groupBy('admission_source')->orderByDesc('count')->get(),
         ];
     }
 
@@ -243,8 +249,15 @@ class AnalyticsService
             ->whereDate('admission_date', '>=', $from)
             ->whereDate('admission_date', '<=', $to);
 
+        $summary = (clone $base)->selectRaw(
+            'COUNT(*) as total, ROUND(AVG(actual_los), 2) as avg_los_days,
+            COUNT(CASE WHEN mlc = 1 THEN 1 END) as mlc_count'
+        )->first();
+
         return [
-            'total' => (clone $base)->count(),
+            'total' => (int) $summary->total,
+            'avg_los_days' => $summary->avg_los_days === null ? null : (float) $summary->avg_los_days,
+            'mlc_count' => (int) $summary->mlc_count,
             'by_age_group' => (clone $base)->select(
                 DB::raw("CASE
                     WHEN TRIM(age) REGEXP '^[0-9]+ *M(, *[0-9]+ *D)?$|^[0-9]+ *D$' THEN '0-18'

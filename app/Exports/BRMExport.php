@@ -14,7 +14,8 @@ class BRMExport extends DefaultValueBinder implements WithCustomValueBinder, Wit
     public function __construct(
         private string $branch,
         private string $from,
-        private string $to
+        private string $to,
+        private ?bool $ibr = null,
     ) {}
 
     public function bindValue(Cell $cell, mixed $value): bool
@@ -30,14 +31,14 @@ class BRMExport extends DefaultValueBinder implements WithCustomValueBinder, Wit
 
     public function sheets(): array
     {
-        $data = app(BrmService::class)->buildBrmData($this->branch, $this->from, $this->to);
+        $data = app(BrmService::class)->buildBrmData($this->branch, $this->from, $this->to, $this->ibr);
 
         return [
             new BRMSheetERIP(
                 $data['erip'], $data['specialities'],
                 $data['erCols'], $data['ipCols'],
                 $data['erCounts'], $data['ipCounts'],
-                $this->from, $this->to
+                $this->from, $this->to, $this->ibr === true
             ),
             new BRMSheetOPServices(
                 $data['opServices'], $data['specialities'],

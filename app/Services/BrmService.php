@@ -10,11 +10,18 @@ class BrmService
      * Fetch and transform all bill_items data needed for the BRM Excel export.
      * Returns structured arrays ready for the three BRM sheet classes.
      */
-    public function buildBrmData(string $branch, string $from, string $to): array
+    public function buildBrmData(string $branch, string $from, string $to, ?bool $ibr = null): array
     {
+        // An unspecified payer split preserves the full-branch export for existing callers.
+        $payer = "UPPER(TRIM(COALESCE(payer_name, '')))";
+        $payerMatch = "($payer = ? OR $payer LIKE ?)";
         $baseQuery = fn () => BillItem::query()
             ->where('branch', $branch)
             ->whereBetween('bill_date', [$from, $to])
+            ->when($ibr !== null, fn ($query) => $query->whereRaw(
+                $ibr ? $payerMatch : "NOT $payerMatch",
+                ['IBR TARIFF', 'PPPL-%'],
+            ))
             ->whereNotNull('treating_doctor')
             ->where('treating_doctor', '!=', '');
 

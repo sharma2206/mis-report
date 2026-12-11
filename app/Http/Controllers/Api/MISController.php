@@ -444,28 +444,33 @@ class MISController extends Controller
     /**
      * Export doctor-wise BRM (Business Revenue Management) report as multi-sheet Excel.
      * Sheets: ER IP | OP SERVICES | OP CONSULTATIONS
-     * Query params: from=Y-m-d&to=Y-m-d
+     * Query params: from=Y-m-d&to=Y-m-d&report=ibr (Chromepet only)
      */
     public function exportBrm(Request $request, string $branch)
     {
         $branchEnum = \App\Enums\Branch::from($branch);
+        $report = $request->validate(['report' => 'sometimes|in:ibr'])['report'] ?? null;
+        abort_if($report === 'ibr' && $branchEnum !== Branch::CHROMEPET, 422, 'The IBR export requires the Chromepet branch.');
+        $ibr = $branchEnum === Branch::CHROMEPET ? $report === 'ibr' : null;
+
         $from = $request->query('from') ?: Carbon::today()->toDateString();
         $to   = $request->query('to')   ?: $from;
 
         $fromDt = Carbon::createFromFormat('Y-m-d', $from);
         $toDt   = Carbon::createFromFormat('Y-m-d', $to);
 
-        $branchShort = strtoupper(substr($branch, 0, 3));
+        $branchShort = $ibr ? 'IBR' : strtoupper(substr($branch, 0, 3));
         $filename    = "BRM-{$branchShort}-{$fromDt->format('dMY')}-{$toDt->format('dMY')}";
 
         AuditLog::record('export_brm', [
             'branch' => $branch,
+            'report' => $ibr ? 'ibr' : $branch,
             'from' => $from,
             'to' => $to,
         ], $branch, $from, $request);
 
         return \Maatwebsite\Excel\Facades\Excel::download(
-            new \App\Exports\BRMExport($branchEnum->value, $from, $to),
+            new \App\Exports\BRMExport($branchEnum->value, $from, $to, $ibr),
             "{$filename}.xlsx"
         );
     }

@@ -13,6 +13,8 @@ use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 class BRMSheetERIP implements FromArray, WithTitle, WithEvents, ShouldAutoSize
 {
+    private bool $includeIp;
+
     public function __construct(
         private array  $data,         // [doc]['er'|'ip'][svc] = amt
         private array  $specialities, // [doc] = speciality
@@ -21,34 +23,44 @@ class BRMSheetERIP implements FromArray, WithTitle, WithEvents, ShouldAutoSize
         private array  $erCounts,     // [doctor_name] = count
         private array  $ipCounts,     // [treating_doctor] = count
         private string $from,
-        private string $to
-    ) {}
+        private string $to,
+        private bool $ibr = false,
+    ) {
+        $this->includeIp = ! $ibr || $ipCols !== [] || $ipCounts !== [];
+    }
 
     public function array(): array
     {
         $rows = [];
 
         // ── Row 1: group-level headers ──────────────────────────────────────
-        $h1 = ['DOCTOR', 'SPECIALITY', 'ER COUNT', 'IP COUNT'];
+        $h1 = ['DOCTOR', 'SPECIALITY', 'ER COUNT'];
+        if ($this->includeIp) {
+            $h1[] = 'IP COUNT';
+        }
         if ($this->erCols) {
             $h1[] = 'ER';
-            foreach (range(1, count($this->erCols) - 1) as $_) $h1[] = '';
+            $h1 = array_merge($h1, array_fill(0, count($this->erCols) - 1, ''));
         }
         $h1[] = 'ER Total';
         if ($this->ipCols) {
             $h1[] = 'IP';
-            foreach (range(1, count($this->ipCols) - 1) as $_) $h1[] = '';
+            $h1 = array_merge($h1, array_fill(0, count($this->ipCols) - 1, ''));
         }
-        $h1[] = 'IP Total';
+        if ($this->includeIp) {
+            $h1[] = 'IP Total';
+        }
         $h1[] = 'Grand Total';
         $rows[] = $h1;
 
         // ── Row 2: service-type sub-headers ─────────────────────────────────
-        $h2 = ['', '', '', ''];
+        $h2 = array_fill(0, $this->includeIp ? 4 : 3, '');
         foreach ($this->erCols as $c) $h2[] = $c;
         $h2[] = '';
         foreach ($this->ipCols as $c) $h2[] = $c;
-        $h2[] = '';
+        if ($this->includeIp) {
+            $h2[] = '';
+        }
         $h2[] = '';
         $rows[] = $h2;
 
@@ -67,7 +79,10 @@ class BRMSheetERIP implements FromArray, WithTitle, WithEvents, ShouldAutoSize
                 continue;
             }
 
-            $row = [$doc, $this->specialities[$doc] ?? '', $erCount ?: '', $ipCount ?: ''];
+            $row = [$doc, $this->specialities[$doc] ?? '', $erCount ?: ''];
+            if ($this->includeIp) {
+                $row[] = $ipCount ?: '';
+            }
             $erTotal = 0;
             foreach ($this->erCols as $svc) {
                 $amt = $this->data[$doc]['er'][$svc] ?? null;
@@ -81,13 +96,18 @@ class BRMSheetERIP implements FromArray, WithTitle, WithEvents, ShouldAutoSize
                 $row[] = $amt !== null ? round($amt, 2) : '';
                 $ipTotal += (float)($amt ?? 0);
             }
-            $row[] = $ipTotal ?: '';
+            if ($this->includeIp) {
+                $row[] = $ipTotal ?: '';
+            }
             $row[] = ($erTotal + $ipTotal) ?: '';
             $rows[] = $row;
         }
 
         // ── Grand Total row ──────────────────────────────────────────────────
-        $tot = ['Grand Total', '', array_sum($this->erCounts) ?: '', array_sum($this->ipCounts) ?: ''];
+        $tot = ['Grand Total', '', array_sum($this->erCounts) ?: ''];
+        if ($this->includeIp) {
+            $tot[] = array_sum($this->ipCounts) ?: '';
+        }
         $erGT = 0;
         foreach ($this->erCols as $svc) {
             $s = array_sum(array_column(array_map(fn($d) => ['v' => $d['er'][$svc] ?? 0], $this->data), 'v'));
@@ -101,7 +121,9 @@ class BRMSheetERIP implements FromArray, WithTitle, WithEvents, ShouldAutoSize
             $tot[] = round($s, 2) ?: '';
             $ipGT += $s;
         }
-        $tot[] = round($ipGT, 2) ?: '';
+        if ($this->includeIp) {
+            $tot[] = round($ipGT, 2) ?: '';
+        }
         $tot[] = round($erGT + $ipGT, 2);
         $rows[] = $tot;
 
@@ -110,7 +132,7 @@ class BRMSheetERIP implements FromArray, WithTitle, WithEvents, ShouldAutoSize
 
     public function title(): string
     {
-        return 'ER IP';
+        return $this->ibr ? 'ER IBR' : 'ER IP';
     }
 
     public function registerEvents(): array
@@ -124,13 +146,13 @@ class BRMSheetERIP implements FromArray, WithTitle, WithEvents, ShouldAutoSize
                 $cl      = fn($n) => Coordinate::stringFromColumnIndex($n);
 
                 // Column index positions (1-based)
-                $erStartIdx   = 5;
-                $erEndIdx     = 4 + max($erLen, 1);
-                $erTotalIdx   = 5 + $erLen;
-                $ipStartIdx   = 6 + $erLen;
-                $ipEndIdx     = 5 + $erLen + max($ipLen, 1);
-                $ipTotalIdx   = 6 + $erLen + $ipLen;
-                $grandTotIdx  = 7 + $erLen + $ipLen;
+                $erStartIdx   = $this->includeIp ? 5 : 4;
+                $erEndIdx     = $erStartIdx + $erLen - 1;
+                $erTotalIdx   = $erStartIdx + $erLen;
+                $ipStartIdx   = $erTotalIdx + 1;
+                $ipEndIdx     = $ipStartIdx + $ipLen - 1;
+                $ipTotalIdx   = $ipStartIdx + $ipLen;
+                $grandTotIdx  = $this->includeIp ? $ipTotalIdx + 1 : $erTotalIdx + 1;
                 $lastColLetter = $cl($grandTotIdx);
 
                 // Merge ER group header in row 1
@@ -163,7 +185,8 @@ class BRMSheetERIP implements FromArray, WithTitle, WithEvents, ShouldAutoSize
                 ]);
 
                 // Bold the Total columns
-                foreach ([$erTotalIdx, $ipTotalIdx, $grandTotIdx] as $idx) {
+                $totalColumns = $this->includeIp ? [$erTotalIdx, $ipTotalIdx, $grandTotIdx] : [$erTotalIdx, $grandTotIdx];
+                foreach ($totalColumns as $idx) {
                     $sheet->getStyle("{$cl($idx)}1:{$cl($idx)}{$lastRow}")->getFont()->setBold(true);
                 }
 
@@ -181,7 +204,7 @@ class BRMSheetERIP implements FromArray, WithTitle, WithEvents, ShouldAutoSize
                 $sheet->getRowDimension(2)->setRowHeight(40);
 
                 // Freeze header rows + first 2 columns
-                $sheet->freezePane('E3');
+                $sheet->freezePane($cl($erStartIdx).'3');
             },
         ];
     }

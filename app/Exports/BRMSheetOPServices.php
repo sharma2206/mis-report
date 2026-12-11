@@ -29,7 +29,7 @@ class BRMSheetOPServices implements FromArray, WithTitle, WithEvents, ShouldAuto
         $h1 = ['DOCTOR', 'SPECIALITY'];
         if ($this->opCols) {
             $h1[] = 'OP';
-            foreach (range(1, count($this->opCols) - 1) as $_) $h1[] = '';
+            $h1 = array_merge($h1, array_fill(0, count($this->opCols) - 1, ''));
         }
         $h1[] = 'OP Total';
         $h1[] = 'Grand Total';

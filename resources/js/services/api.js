@@ -124,9 +124,9 @@ export const misApi = {
         client.get(`/mis/${branch}/${date}/export-csv`, {
             responseType: "blob",
         }),
-    exportBrm: (branch, from, to) =>
+    exportBrm: (branch, from, to, report) =>
         client.get(`/mis/${branch}/export-brm`, {
-            params: { from, to },
+            params: { from, to, report },
             responseType: "blob",
         }),
     emailReport: (branch, date, to) =>

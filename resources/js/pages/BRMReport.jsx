@@ -10,7 +10,6 @@ import DataTable from "../components/ui/DataTable";
 import {
     BarChart3,
     Download,
-    RefreshCw,
     TrendingUp,
     Users,
     Stethoscope,
@@ -111,7 +110,7 @@ export default function BRMReport() {
     const { can } = usePermissions();
     const { branch, branches, setBranch: setPageBranch } = usePageBranch();
 
-    const [exporting, setExp] = useState(false);
+    const [exporting, setExporting] = useState(null);
     const [dlError, setDlErr] = useState(null);
     const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
@@ -144,23 +143,18 @@ export default function BRMReport() {
         0,
     );
 
-    const handleDownload = async () => {
-        const branchShort =
-            (typeof branch === "string" ? branch : "BRM")
-                .slice(0, 3)
-                .toUpperCase() || "BRM";
+    const isChromepet = branch === "chromepet";
+    const handleDownload = async (report) => {
+        const branchShort = report === "ibr" ? "IBR" : branch.slice(0, 3).toUpperCase();
         const f = from.replace(/-/g, "");
         const t = to.replace(/-/g, "");
         setDlErr(null);
         await triggerDownload(
-            () => misApi.exportBrm(branch, from, to),
+            () => misApi.exportBrm(branch, from, to, report === "ibr" ? report : undefined),
             `BRM-${branchShort}-${f}-${t}.xlsx`,
-            () => setExp(true),
-            () => setExp(false),
-            () =>
-                setDlErr(
-                    "Export failed — no data found for this branch and date range.",
-                ),
+            () => setExporting(report),
+            () => setExporting(null),
+            () => setDlErr(`Could not download the ${branchShort} BRM report.`),
         );
     };
 
@@ -169,10 +163,18 @@ export default function BRMReport() {
         <AppLayout topbar={<PageHeader title="Doctor-wise BRM" icon={BarChart3}
             description="Review revenue and activity by doctor or department."
             actions={can("brm_report.export") && (
-                <button type="button" className="workspace-control workspace-control-primary" onClick={handleDownload} disabled={exporting || !branch}>
-                    <Download className="size-4" aria-hidden="true" />
-                    {exporting ? "Downloading…" : "Download BRM Excel"}
-                </button>
+                <>
+                    <button type="button" className="workspace-control workspace-control-primary" onClick={() => handleDownload("branch")} disabled={!!exporting || !branch}>
+                        <Download className="size-4" aria-hidden="true" />
+                        {exporting === "branch" ? "Downloading…" : isChromepet ? "Download CHR Excel" : "Download BRM Excel"}
+                    </button>
+                    {isChromepet && (
+                        <button type="button" className="workspace-control workspace-control-primary" onClick={() => handleDownload("ibr")} disabled={!!exporting}>
+                            <Download className="size-4" aria-hidden="true" />
+                            {exporting === "ibr" ? "Downloading…" : "Download IBR Excel"}
+                        </button>
+                    )}
+                </>
             )} />}>
             <main className="space-y-4 p-4 sm:p-6">
                 <PageDateBar from={from} to={to} onRange={setPageRange} showBranch={false}
@@ -434,20 +436,6 @@ export default function BRMReport() {
                 <Section
                     title="Doctor Summary Table"
                     icon={Stethoscope}
-                    action={
-                        <button
-                            onClick={handleDownload}
-                            disabled={exporting}
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-600 text-sky-700 border border-sky-200 bg-sky-50 rounded-lg hover:bg-sky-100 transition-all cursor-pointer disabled:opacity-60"
-                        >
-                            {exporting ? (
-                                <RefreshCw className="w-3 h-3 animate-spin" />
-                            ) : (
-                                <Download className="w-3 h-3" />
-                            )}
-                            Download BRM
-                        </button>
-                    }
                 >
                     {loadPerf ? (
                         <TableSkeleton rows={8} cols={5} />

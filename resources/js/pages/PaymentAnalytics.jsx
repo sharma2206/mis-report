@@ -1,3 +1,6 @@
+import { PageHeader } from '../components/ui/PageHeader';
+import { KpiCard } from '../components/ui/KpiCard';
+import { PaginatedRows } from '../components/ui/TablePagination';
 /**
  * PaymentAnalytics — Cash/UPI/Card/Insurance/Corporate split, trends, multi-mode analysis.
  */
@@ -12,12 +15,9 @@ import {
     TrendingUp,
     BarChart3,
     DollarSign,
-    ArrowUpRight,
-    ArrowDownRight,
-} from "lucide-react";
+    } from "lucide-react";
 import { AppLayout } from "../components/layout/AppLayout";
 import { Section } from "../components/ui/Section";
-import { GlobalFilterBar } from "../components/ui/GlobalFilterBar";
 import { selectToken } from "../store/authSlice";
 import {
     selectBranch,
@@ -28,7 +28,6 @@ import { analyticsApi } from "../services/api";
 import { ChartSkeleton } from "../components/ui/Skeleton";
 import { EmptyState } from "../components/ui/EmptyState";
 import { fmtL } from "../utils/formatters";
-import { cn } from "../utils/cn";
 
 const PAL = [
     "#1d4ed8",
@@ -145,71 +144,11 @@ export default function PaymentAnalytics() {
     ];
 
     return (
-        <AppLayout
-            topbar={
-                <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                    <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center flex-shrink-0 shadow-sm">
-                        <CreditCard className="w-3.5 h-3.5 text-white" />
-                    </div>
-                    <div>
-                        <h1 className="text-[15px] font-700 text-slate-800">
-                            Payment Analytics
-                        </h1>
-                        <p className="text-[11px] text-slate-400">
-                            {from} – {to}
-                        </p>
-                    </div>
-                </div>
-            }
-        >
-            {/* <GlobalFilterBar /> */}
+        <AppLayout topbar={<PageHeader title="Payment Analytics" icon={CreditCard} description="Track collection trends and payment channels." />}>
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
                 {/* KPI Row */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    {summaryCards.map(
-                        ({ label, val, icon: Icon, color }, i) => {
-                            const colors = {
-                                blue: "text-blue-700 bg-blue-50 border-blue-100",
-                                green: "text-emerald-700 bg-emerald-50 border-emerald-100",
-                                violet: "text-violet-700 bg-violet-50 border-violet-100",
-                                amber: "text-amber-700 bg-amber-50 border-amber-100",
-                            };
-                            const cls = colors[color];
-                            return (
-                                <motion.div
-                                    key={label}
-                                    initial={{ opacity: 0, y: 8 }}
-                                    animate={{ opacity: 1, y: 0 }}
-                                    transition={{ delay: i * 0.04 }}
-                                    className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm"
-                                >
-                                    <div className="flex items-start gap-3">
-                                        <div
-                                            className={cn(
-                                                "w-8 h-8 rounded-lg flex items-center justify-center flex-shrink-0 border",
-                                                cls,
-                                            )}
-                                        >
-                                            <Icon className="w-4 h-4" />
-                                        </div>
-                                        <div>
-                                            <p className="text-[10px] font-700 uppercase tracking-wider text-slate-400">
-                                                {label}
-                                            </p>
-                                            <p
-                                                className={cn(
-                                                    "text-[1.1rem] font-800 tabular-nums mt-0.5",
-                                                    cls.split(" ")[0],
-                                                )}
-                                            >
-                                                {fmtRupee(val)}
-                                            </p>
-                                        </div>
-                                    </div>
-                                </motion.div>
-                            );
-                        },
-                    )}
+                    {summaryCards.map(({ label, val, icon }) => <KpiCard key={label} label={label} value={fmtRupee(val)} icon={icon} />)}
                 </div>
 
                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
@@ -445,58 +384,62 @@ export default function PaymentAnalytics() {
                         title="Transaction Category Breakdown"
                         icon={Wallet}
                     >
-                        <div className="overflow-x-auto">
-                            <table className="w-full text-[12px]">
-                                <thead>
-                                    <tr className="border-b border-slate-200">
-                                        <th className="text-left py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
-                                            Category
-                                        </th>
-                                        <th className="text-right py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
-                                            Amount
-                                        </th>
-                                        <th className="text-right py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
-                                            Share
-                                        </th>
-                                    </tr>
-                                </thead>
-                                <tbody className="divide-y divide-slate-50">
-                                    {byTxn.map((r, i) => (
-                                        <tr
-                                            key={r.category ?? i}
-                                            className="hover:bg-slate-50 transition-colors"
-                                        >
-                                            <td className="py-2 px-3">
-                                                <div className="flex items-center gap-2">
-                                                    <div
-                                                        className="w-2 h-2 rounded-full flex-shrink-0"
-                                                        style={{
-                                                            background:
-                                                                PAL[
-                                                                    i %
-                                                                        PAL.length
-                                                                ],
-                                                        }}
-                                                    />
-                                                    <span className="font-600 text-slate-700">
-                                                        {r.category}
-                                                    </span>
-                                                </div>
-                                            </td>
-                                            <td className="py-2 px-3 text-right font-700 text-slate-800 tabular-nums">
-                                                {fmtRupee(r.amount ?? r.total)}
-                                            </td>
-                                            <td className="py-2 px-3 text-right font-600 text-slate-500">
-                                                {fmtPctN(
-                                                    r.amount ?? r.total,
-                                                    total,
-                                                )}
-                                            </td>
-                                        </tr>
-                                    ))}
-                                </tbody>
-                            </table>
-                        </div>
+                        <PaginatedRows rows={byTxn}>
+                            {(visibleRows, start) => (
+                                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table rows">
+                                    <table className="w-full text-[12px]">
+                                        <thead className="bg-slate-100">
+                                            <tr className="border-b border-slate-200">
+                                                <th className="text-left py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
+                                                    Category
+                                                </th>
+                                                <th className="text-right py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
+                                                    Amount
+                                                </th>
+                                                <th className="text-right py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
+                                                    Share
+                                                </th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-slate-50">
+                                            {visibleRows.map((r, i) => (
+                                                <tr
+                                                    key={r.category ?? (start + i)}
+                                                    className="even:bg-slate-50/70 hover:bg-blue-50/70 transition-colors"
+                                                >
+                                                    <td className="py-2 px-3">
+                                                        <div className="flex items-center gap-2">
+                                                            <div
+                                                                className="w-2 h-2 rounded-full flex-shrink-0"
+                                                                style={{
+                                                                    background:
+                                                                        PAL[
+                                                                            (start + i) %
+                                                                                PAL.length
+                                                                        ],
+                                                                }}
+                                                            />
+                                                            <span className="font-600 text-slate-700">
+                                                                {r.category}
+                                                            </span>
+                                                        </div>
+                                                    </td>
+                                                    <td className="py-2 px-3 text-right font-700 text-slate-800 tabular-nums">
+                                                        {fmtRupee(r.amount ?? r.total)}
+                                                    </td>
+                                                    <td className="py-2 px-3 text-right font-600 text-slate-500">
+                                                        {fmtPctN(
+                                                            r.amount ?? r.total,
+                                                            total,
+                                                        )}
+                                                    </td>
+                                                </tr>
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            )}
+                        </PaginatedRows>
                     </Section>
                 )}
             </main>

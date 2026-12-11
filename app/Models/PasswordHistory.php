@@ -7,6 +7,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class PasswordHistory extends Model
 {
+    protected $table = 'password_history';
+
     public $timestamps = false;
 
     protected $fillable = ['user_id', 'password_hash'];

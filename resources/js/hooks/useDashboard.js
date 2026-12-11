@@ -5,12 +5,15 @@ import { monthStart } from '../utils/dateHelpers';
 const STALE = 1000 * 60 * 15;
 
 /**
- * Fetch all dashboard data for a given branch + date.
- * Tab-specific queries are deferred until that tab is first visited.
+ * Fetch only the data used by the selected dashboard section.
  */
-export const useDashboard = (branch, date, from = null, activeTab = 'overview') => {
+export const useDashboard = (branch, date, from = null, activeTab = 'overview', filters = {}) => {
     const rangeFrom = from || monthStart(date) || null;
     const base      = !!(branch && date);
+    const selectedBranches = Array.isArray(branch) ? branch : (branch || '').split(',');
+    const singleBranch = selectedBranches.length === 1 && !!selectedBranches[0] && selectedBranches[0] !== 'all';
+    const showMis = singleBranch && activeTab === 'volume';
+    const params    = { branch, from: rangeFrom, to: date, ...filters };
 
     const results = useQueries({
         queries: [
@@ -18,75 +21,75 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview') 
             {
                 queryKey: ['mis', branch, date],
                 queryFn:  () => misApi.show(branch, date).then(r => r.data),
-                enabled:  base,
+                enabled:  base && showMis,
                 staleTime: STALE,
                 retry: 1,
             },
             {
-                queryKey: ['kpi', branch, date],
-                queryFn:  () => analyticsApi.kpi(branch, date).then(r => r.data),
-                enabled:  base,
+                queryKey: ['kpi', branch, rangeFrom, date, filters],
+                queryFn:  () => analyticsApi.kpi(branch, date, { from: rangeFrom, to: date, ...filters }).then(r => r.data),
+                enabled:  base && activeTab === 'overview',
                 staleTime: STALE,
                 retry: 1,
             },
             {
-                queryKey: ['dailyTrend', branch, rangeFrom, date],
-                queryFn:  () => analyticsApi.dailyTrend({ branch, from: rangeFrom, to: date }).then(r => r.data),
-                enabled:  base,
+                queryKey: ['dailyTrend', branch, rangeFrom, date, filters],
+                queryFn:  () => analyticsApi.dailyTrend(params).then(r => r.data),
+                enabled:  base && ['overview', 'revenue'].includes(activeTab),
                 staleTime: STALE,
             },
             {
-                queryKey: ['payerMix', branch, rangeFrom, date],
-                queryFn:  () => analyticsApi.payerMix({ branch, from: rangeFrom, to: date }).then(r => r.data),
-                enabled:  base,
+                queryKey: ['payerMix', branch, rangeFrom, date, filters],
+                queryFn:  () => analyticsApi.payerMix(params).then(r => r.data),
+                enabled:  base && activeTab === 'analytics',
                 staleTime: STALE,
             },
             {
-                queryKey: ['patientMix', branch, rangeFrom, date],
-                queryFn:  () => analyticsApi.patientMix({ branch, from: rangeFrom, to: date }).then(r => r.data),
-                enabled:  base,
+                queryKey: ['patientMix', branch, rangeFrom, date, filters],
+                queryFn:  () => analyticsApi.patientMix(params).then(r => r.data),
+                enabled:  base && activeTab === 'volume',
                 staleTime: STALE,
             },
             {
-                queryKey: ['serviceRevenue', branch, rangeFrom, date],
-                queryFn:  () => analyticsApi.serviceRevenue({ branch, from: rangeFrom, to: date }).then(r => r.data),
-                enabled:  base,
+                queryKey: ['serviceRevenue', branch, rangeFrom, date, filters],
+                queryFn:  () => analyticsApi.serviceRevenue(params).then(r => r.data),
+                enabled:  base && ['revenue', 'service'].includes(activeTab),
                 staleTime: STALE,
             },
             {
-                queryKey: ['admissions', branch, rangeFrom, date],
-                queryFn:  () => analyticsApi.admissions({ branch, from: rangeFrom, to: date }).then(r => r.data),
-                enabled:  base,
+                queryKey: ['admissions', branch, rangeFrom, date, filters],
+                queryFn:  () => analyticsApi.admissions(params).then(r => r.data),
+                enabled:  base && activeTab === 'ip',
                 staleTime: STALE,
             },
             // ── Tab-specific: only load when that tab is first visited ───────
             {
-                queryKey: ['ipDemo', branch, rangeFrom, date],
-                queryFn:  () => analyticsApi.ipDemographics({ branch, from: rangeFrom, to: date }).then(r => r.data),
+                queryKey: ['ipDemo', branch, rangeFrom, date, filters],
+                queryFn:  () => analyticsApi.ipDemographics(params).then(r => r.data),
                 enabled:  base && activeTab === 'ip',
                 staleTime: STALE,
             },
             {
-                queryKey: ['surgeryDetail', branch, rangeFrom, date],
-                queryFn:  () => analyticsApi.surgeryDetail({ branch, from: rangeFrom, to: date }).then(r => r.data),
+                queryKey: ['surgeryDetail', branch, rangeFrom, date, filters],
+                queryFn:  () => analyticsApi.surgeryDetail(params).then(r => r.data),
                 enabled:  base && activeTab === 'surgery',
                 staleTime: STALE,
             },
             {
-                queryKey: ['opMetrics', branch, rangeFrom, date],
-                queryFn:  () => analyticsApi.opMetrics({ branch, from: rangeFrom, to: date }).then(r => r.data),
+                queryKey: ['opMetrics', branch, rangeFrom, date, filters],
+                queryFn:  () => analyticsApi.opMetrics(params).then(r => r.data),
                 enabled:  base && activeTab === 'op',
                 staleTime: STALE,
             },
             {
-                queryKey: ['collection', branch, rangeFrom, date],
-                queryFn:  () => analyticsApi.collection({ branch, from: rangeFrom, to: date }).then(r => r.data),
+                queryKey: ['collection', branch, rangeFrom, date, filters],
+                queryFn:  () => analyticsApi.collection(params).then(r => r.data),
                 enabled:  base && activeTab === 'collection',
                 staleTime: STALE,
             },
             {
-                queryKey: ['doctorPerformance', branch, rangeFrom, date],
-                queryFn:  () => analyticsApi.doctorPerformance({ branch, from: rangeFrom, to: date }).then(r => r.data),
+                queryKey: ['doctorPerformance', branch, rangeFrom, date, filters],
+                queryFn:  () => analyticsApi.doctorPerformance(params).then(r => r.data),
                 enabled:  base && activeTab === 'doctors',
                 staleTime: STALE,
             },
@@ -96,6 +99,18 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview') 
     const [mis, kpi, trend, payer, mix, serviceRev, admissions, ipDemo, surgery, op, collection, doctorPerf] = results;
 
     const d = (r) => (r.data?.success ? r.data.data : null);
+    const activeResult = {
+        overview: kpi,
+        revenue: trend,
+        volume: showMis ? mis : mix,
+        analytics: payer,
+        ip: ipDemo,
+        surgery,
+        op,
+        collection,
+        service: serviceRev,
+        doctors: doctorPerf,
+    }[activeTab];
 
     return {
         mis:        d(mis),
@@ -112,7 +127,7 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview') 
         doctorPerf: d(doctorPerf),
 
         // Per-query loading — lets each tab show its own skeleton independently
-        isLoading:     mis.isLoading || kpi.isLoading,
+        isLoading:     activeResult?.isLoading ?? false,
         isTrendLoading: trend.isLoading,
         isPayerLoading: payer.isLoading,
         isMixLoading:   mix.isLoading,
@@ -125,9 +140,10 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview') 
         isAdmLoading:   admissions.isLoading,
         isAnyLoading:   results.some(r => r.isLoading),
 
-        isError:       mis.isError,
-        error:         mis.error,
-        dataUpdatedAt: mis.dataUpdatedAt ?? null,
-        refetch: () => results.forEach(r => r.refetch()),
+        singleBranch,
+        isError:       activeResult?.isError ?? false,
+        error:         activeResult?.error,
+        dataUpdatedAt: activeResult?.dataUpdatedAt ?? null,
+        refetch: () => results.filter(r => r.isEnabled).forEach(r => r.refetch()),
     };
 };

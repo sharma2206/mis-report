@@ -1,3 +1,5 @@
+import { PageHeader } from '../components/ui/PageHeader';
+import { TablePagination } from '../components/ui/TablePagination';
 import { useState, useMemo, useCallback, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -6,7 +8,7 @@ import {
     Lock, Unlock, UserCheck, UserX, Copy, Key, X, Check,
     AlertTriangle, Shield, Activity, UserCog, Save, Briefcase,
     ChevronUp, ChevronDown, ChevronsUpDown,
-    ChevronLeft, ChevronRight, Eye, EyeOff, MoreVertical,
+    Eye, EyeOff, MoreVertical,
 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { usersApi, rbacApi } from '../services/api';
@@ -777,6 +779,7 @@ export default function UsersPage() {
 
     // ── Table state ───────────────────────────────────────────────────────────
     const [page,    setPage]    = useState(1);
+    const [pageSize, setPageSize] = useState(20);
     const [sortBy,  setSortBy]  = useState('created_at');
     const [sortDir, setSortDir] = useState('desc');
     const [filters, setFilters] = useState({ search: '', branch: '', role: '', status: '', department: '', employment_status: '' });
@@ -798,9 +801,9 @@ export default function UsersPage() {
 
     // ── Queries ───────────────────────────────────────────────────────────────
     const queryParams = useMemo(() => ({
-        page, per_page: 20, sort_by: sortBy, sort_dir: sortDir,
+        page, per_page: pageSize, sort_by: sortBy, sort_dir: sortDir,
         ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
-    }), [page, sortBy, sortDir, filters]);
+    }), [page, pageSize, sortBy, sortDir, filters]);
 
     const usersQ = useQuery({
         queryKey: ['users', queryParams],
@@ -821,7 +824,7 @@ export default function UsersPage() {
     });
 
     const users = usersQ.data?.data ?? [];
-    const meta  = usersQ.data?.meta  ?? { total: 0, per_page: 20, current_page: 1, last_page: 1 };
+    const meta  = usersQ.data?.meta  ?? { total: 0, per_page: pageSize, current_page: 1, last_page: 1 };
     const stats = statsQ.data ?? {};
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -901,33 +904,18 @@ export default function UsersPage() {
     // ─── Render ───────────────────────────────────────────────────────────────
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-blue-100 flex items-center justify-center flex-shrink-0">
-                    <Users className="w-3.5 h-3.5 text-blue-600" />
-                </div>
-                <div className="flex-1">
-                    <h1 className="text-[15px] font-700 text-slate-800">User Management</h1>
-                    <p className="text-[11px] text-slate-400">
-                        {stats.total != null
-                            ? `${stats.total} total · ${stats.active ?? 0} active · ${stats.locked ?? 0} locked`
-                            : 'Loading…'}
-                    </p>
-                </div>
-                <button onClick={handleExport}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-[12px] text-slate-600 hover:bg-slate-50 transition-colors">
-                    <Download className="w-3.5 h-3.5" /> Export
-                </button>
-                <button onClick={() => invalidate()}
-                    className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">
-                    <RefreshCw className="w-3.5 h-3.5" />
-                </button>
-                <button onClick={() => { setFormMode('create'); setFormUserId(null); setShowForm(true); }}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-[12px] font-600 rounded-lg transition-all">
-                    <Plus className="w-3.5 h-3.5" /> New User
-                </button>
-            </div>
-        }>
+        <AppLayout topbar={<PageHeader title="User Management" icon={Users} description="Manage accounts, access and account status." actions={<>
+            <button type="button" className="workspace-control" onClick={handleExport}>
+                <Download className="size-4" aria-hidden="true" /> Export
+            </button>
+            <button type="button" className="workspace-control" onClick={() => invalidate()}>
+                <RefreshCw className="size-4" aria-hidden="true" /> Refresh
+            </button>
+            <button type="button" className="workspace-control workspace-control-primary"
+                onClick={() => { setFormMode('create'); setFormUserId(null); setShowForm(true); }}>
+                <Plus className="size-4" aria-hidden="true" /> New User
+            </button>
+        </>} />}>
             <main className="flex-1 overflow-y-auto p-4 space-y-4" onClick={() => openMenuId && setOpenMenuId(null)}>
 
                 {/* Error banner */}
@@ -1050,7 +1038,7 @@ export default function UsersPage() {
                         <span className="text-[12px] font-700 text-slate-700 flex-1">All Users</span>
                         <span className="text-[12px] text-slate-400 tabular-nums">
                             {meta.total > 0
-                                ? `${(page - 1) * meta.per_page + 1}–${Math.min(page * meta.per_page, meta.total)} of ${meta.total}`
+                                ? `${(meta.current_page - 1) * meta.per_page + 1}–${Math.min(meta.current_page * meta.per_page, meta.total)} of ${meta.total}`
                                 : '0 results'}
                             {usersQ.isFetching && <span className="ml-1.5 text-blue-500">↻</span>}
                         </span>
@@ -1105,7 +1093,7 @@ export default function UsersPage() {
                                 ) : users.map(u => (
                                     <tr key={u.id}
                                         onClick={() => { setDetailUserId(u.id); setShowDetail(true); }}
-                                        className="cursor-pointer transition-colors hover:bg-slate-50">
+                                        className="cursor-pointer transition-colors even:bg-slate-50/70 hover:bg-blue-50/70">
                                         <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
                                             <input type="checkbox" checked={selected.has(u.id)} onChange={() => toggleRow(u.id)} className="w-3.5 h-3.5 accent-blue-600" />
                                         </td>
@@ -1164,34 +1152,17 @@ export default function UsersPage() {
                         </table>
                     </div>
 
-                    {/* Pagination */}
-                    {meta.last_page > 1 && (
-                        <div className="flex items-center justify-between px-4 py-2.5 border-t border-slate-100 bg-slate-50/40">
-                            <span className="text-[12px] text-slate-500">
-                                Page {meta.current_page} of {meta.last_page}
-                            </span>
-                            <div className="flex items-center gap-1">
-                                <button onClick={() => setPage(p => p - 1)} disabled={page <= 1}
-                                    className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 hover:bg-white disabled:opacity-40 transition-colors">
-                                    <ChevronLeft className="w-3.5 h-3.5" />
-                                </button>
-                                {Array.from({ length: Math.min(5, meta.last_page) }, (_, i) => {
-                                    const p = meta.last_page <= 5 ? i + 1 : Math.max(1, Math.min(page - 2, meta.last_page - 4)) + i;
-                                    return (
-                                        <button key={p} onClick={() => setPage(p)}
-                                            className={cn('w-7 h-7 flex items-center justify-center rounded text-[12px] transition-colors',
-                                                page === p ? 'bg-blue-600 text-white font-600' : 'border border-slate-200 text-slate-600 hover:bg-white')}>
-                                            {p}
-                                        </button>
-                                    );
-                                })}
-                                <button onClick={() => setPage(p => p + 1)} disabled={page >= meta.last_page}
-                                    className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 hover:bg-white disabled:opacity-40 transition-colors">
-                                    <ChevronRight className="w-3.5 h-3.5" />
-                                </button>
-                            </div>
-                        </div>
-                    )}
+                    <div className="border-t border-slate-100 px-4 py-3">
+                        <TablePagination
+                            page={meta.current_page ?? page}
+                            pageCount={meta.last_page ?? 1}
+                            pageSize={pageSize}
+                            total={meta.total}
+                            updating={usersQ.isPending || usersQ.isPlaceholderData}
+                            onPageChange={setPage}
+                            onPageSizeChange={size => { setPageSize(size); setPage(1); }}
+                        />
+                    </div>
                 </div>
             </main>
 

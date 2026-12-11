@@ -1,0 +1,71 @@
+services:
+  app:
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
+    restart: unless-stopped
+    env_file: .env
+    environment: &app-env
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_USERNAME: ${DB_USERNAME:?Set DB_USERNAME to a non-root application user}
+      DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      QUEUE_CONNECTION: database
+    depends_on:
+      mysql: { condition: service_healthy }
+    volumes: [app_storage:/var/www/storage]
+    networks: [app]
+
+  nginx:
+    build: { context: ., dockerfile: Dockerfile, target: web }
+    restart: unless-stopped
+    ports: ["${APP_HTTP_PORT:-8000}:80"]
+    depends_on: [app]
+    networks: [app]
+
+  queue:
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 45s
+    env_file: .env
+    environment: *app-env
+    command: ["php", "artisan", "queue:work", "--sleep=3", "--tries=3", "--timeout=900", "--max-time=3600"]
+    depends_on:
+      mysql: { condition: service_healthy }
+    volumes: [app_storage:/var/www/storage]
+    networks: [app]
+
+  scheduler:
+    build: { context: ., dockerfile: Dockerfile, target: runtime }
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 30s
+    env_file: .env
+    environment: *app-env
+    command: ["php", "artisan", "schedule:work"]
+    depends_on:
+      mysql: { condition: service_healthy }
+    volumes: [app_storage:/var/www/storage]
+    networks: [app]
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${DB_DATABASE:-mis_reports}
+      MYSQL_USER: ${DB_USERNAME:?Set DB_USERNAME to a non-root application user}
+      MYSQL_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD separately}
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    volumes: [mysql_data:/var/lib/mysql]
+    networks: [app]
+
+volumes:
+  app_storage:
+  mysql_data:
+networks:
+  app: { driver: bridge }

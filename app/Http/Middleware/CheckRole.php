@@ -2,34 +2,46 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\AuthorizationService;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
+/**
+ * Enforces role-based access control.
+ *
+ * Usage: ->middleware('role:staff|manager|admin')
+ * Accepts pipe-separated list of allowed roles.
+ *
+ * Role matching is RBAC-only (active, non-expired role assignments).
+ * Account-status checks are omitted — EnsureUserIsActive runs earlier.
+ */
 class CheckRole
 {
-    /**
-     * Usage: ->middleware('role:staff|manager|admin')
-     * Accepts pipe-separated list of allowed roles.
-     */
+    public function __construct(private AuthorizationService $authorizationService) {}
+
     public function handle(Request $request, Closure $next, string ...$roles): Response
     {
         $user = $request->user();
 
-        if (! $user) {
+        if (!$user) {
             return response()->json(['success' => false, 'message' => 'Unauthenticated.'], 401);
         }
 
-        // Roles may arrive as a single "staff|manager|admin" argument or multiple args.
-        $allowed = [];
-        foreach ($roles as $r) {
-            foreach (explode('|', $r) as $part) {
-                $allowed[] = trim($part);
-            }
-        }
+        $allowed = collect($roles)
+            ->flatMap(fn($role) => explode('|', $role))
+            ->map(fn($role) => trim($role))
+            ->filter()
+            ->all();
 
-        if (! in_array($user->role, $allowed, true)) {
-            return response()->json(['success' => false, 'message' => 'Insufficient role.'], 403);
+        if ($allowed === [] || !collect($allowed)->contains(
+            fn($role) => $this->authorizationService->hasRole($user, $role)
+        )) {
+            return response()->json([
+                'success' => false,
+                'message' => 'You do not have access for this role.',
+                'code'    => 'ROLE_REQUIRED',
+            ], 403);
         }
 
         return $next($request);

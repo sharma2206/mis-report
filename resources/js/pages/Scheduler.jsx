@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/ui/PageHeader';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -40,21 +41,10 @@ export default function Scheduler() {
     const isLoading  = q.isLoading;
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-indigo-100 flex items-center justify-center flex-shrink-0">
-                    <Clock className="w-3.5 h-3.5 text-indigo-600" />
-                </div>
-                <div className="flex-1">
-                    <h1 className="text-[15px] font-700 text-slate-800">Scheduler</h1>
-                    <p className="text-[11px] text-slate-400">Automated report schedule &amp; run history</p>
-                </div>
-                <button onClick={() => q.refetch()}
-                    className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">
-                    <RefreshCw className={cn('w-3.5 h-3.5', q.isFetching && 'animate-spin text-indigo-500')} />
-                </button>
-            </div>
-        }>
+        <AppLayout topbar={<PageHeader title="Scheduler" icon={Clock} description="Review automated report schedules and recent runs."
+            actions={<button type="button" className="workspace-control" onClick={() => q.refetch()} disabled={q.isFetching}>
+                <RefreshCw className="size-4" aria-hidden="true" /> {q.isFetching ? 'Refreshing…' : 'Refresh'}
+            </button>} />}>
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
 
                 {/* Schedule grid */}

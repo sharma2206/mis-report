@@ -1,3 +1,5 @@
+import { PageHeader } from '../components/ui/PageHeader';
+import { TablePagination } from '../components/ui/TablePagination';
 import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
@@ -56,8 +58,9 @@ export default function Notifications() {
     const [from,   setFrom]   = useState('');
     const [to,     setTo]     = useState('');
     const [page,   setPage]   = useState(1);
+    const [pageSize, setPageSize] = useState(30);
 
-    const params = { per_page: 30, page };
+    const params = { per_page: pageSize, page };
     if (type)   params.event_type = type;
     if (branch) params.branch     = branch;
     if (from)   params.from       = from;
@@ -76,21 +79,10 @@ export default function Notifications() {
     const meta = q.data?.meta ?? {};
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-amber-100 flex items-center justify-center flex-shrink-0">
-                    <Bell className="w-3.5 h-3.5 text-amber-600" />
-                </div>
-                <div className="flex-1">
-                    <h1 className="text-[15px] font-700 text-slate-800">Notifications</h1>
-                    <p className="text-[11px] text-slate-400">System activity feed · auto-refreshes every minute</p>
-                </div>
-                <button onClick={() => q.refetch()}
-                    className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">
-                    <RefreshCw className={cn('w-3.5 h-3.5', q.isFetching && 'animate-spin text-amber-500')} />
-                </button>
-            </div>
-        }>
+        <AppLayout topbar={<PageHeader title="Notifications" icon={Bell} description="Review report delivery and system events."
+            actions={<button type="button" className="workspace-control" onClick={() => q.refetch()} disabled={q.isFetching}>
+                <RefreshCw className="size-4" aria-hidden="true" /> {q.isFetching ? 'Refreshing…' : 'Refresh'}
+            </button>} />}>
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
 
                 {/* Filters */}
@@ -190,20 +182,15 @@ export default function Notifications() {
                     )}
                 </div>
 
-                {/* Pagination */}
-                {meta.last_page > 1 && (
-                    <div className="flex items-center justify-center gap-2">
-                        <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}
-                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-[11px] text-slate-600 disabled:opacity-40 hover:bg-slate-50 transition-colors cursor-pointer disabled:cursor-not-allowed">
-                            ← Prev
-                        </button>
-                        <span className="text-[11px] text-slate-500">Page {meta.current_page} of {meta.last_page}</span>
-                        <button disabled={page >= meta.last_page} onClick={() => setPage(p => p + 1)}
-                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-[11px] text-slate-600 disabled:opacity-40 hover:bg-slate-50 transition-colors cursor-pointer disabled:cursor-not-allowed">
-                            Next →
-                        </button>
-                    </div>
-                )}
+                <TablePagination
+                    page={meta.current_page ?? page}
+                    pageCount={meta.last_page ?? 1}
+                    pageSize={pageSize}
+                    total={meta.total}
+                    updating={q.isPending || q.isPlaceholderData}
+                    onPageChange={setPage}
+                    onPageSizeChange={size => { setPageSize(size); setPage(1); }}
+                />
             </main>
         </AppLayout>
     );

@@ -47,6 +47,9 @@
     $t    = $data['totals']     ?? [];
     $pkg  = $data['pkg_adjustment'] ?? ['ftd' => 0, 'mtd' => 0];
     $cols = ['op', 'ip', 'er', 'ph'];
+    if ((float) ($s['ftd']['other'] ?? 0) !== 0.0 || (float) ($s['mtd']['other'] ?? 0) !== 0.0) {
+        $cols[] = 'other';
+    }
     function lkv($val) { return number_format(($val ?? 0) / 100000, 2); }
 @endphp
 
@@ -56,8 +59,8 @@
     <thead>
         <tr class="super-header">
             <th></th>
-            <th colspan="5">FTD ({{ $date }})</th>
-            <th colspan="5">MTD</th>
+            <th colspan="{{ count($cols) + 1 }}">FTD ({{ $date }})</th>
+            <th colspan="{{ count($cols) + 1 }}">MTD</th>
         </tr>
         <tr>
             <th>Category</th>

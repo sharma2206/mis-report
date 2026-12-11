@@ -4,11 +4,12 @@ namespace App\Repositories;
 
 use App\Enums\Branch;
 use App\Repositories\Contracts\MisRepositoryInterface;
+use App\Support\TenantContext;
 use Illuminate\Support\Facades\Cache;
 
 /**
  * Caching decorator around MisRepository.
- * TTL: 15 minutes. Cache is busted on CSV upload (CsvProcessingService calls Cache::tags).
+ * Invalidate the full report month when a source day changes.
  */
 class CachedMisRepository implements MisRepositoryInterface
 {
@@ -61,14 +62,18 @@ class CachedMisRepository implements MisRepositoryInterface
 
     public static function bustFor(string $branch, string $date): void
     {
-        $keys = ['sales', 'collection', 'discount', 'refund', 'mri', 'pkg', 'vol', 'mtd_reports'];
-        foreach ($keys as $k) {
-            Cache::forget("mis:{$k}:{$branch}:{$date}");
-        }
+        Cache::increment(self::monthGenerationKey($branch, $date));
     }
 
     private function remember(string $key, callable $cb): mixed
     {
-        return Cache::remember("mis:{$key}", self::ttl(), $cb);
+        [, $branch, $date] = explode(':', $key, 3);
+        $generation = Cache::get(self::monthGenerationKey($branch, $date), 0);
+        return Cache::remember('mis:v2:'.TenantContext::id().":{$key}:g{$generation}", self::ttl(), $cb);
+    }
+
+    private static function monthGenerationKey(string $branch, string $date): string
+    {
+        return 'mis:gen:'.TenantContext::id().":{$branch}:".substr($date, 0, 7);
     }
 }

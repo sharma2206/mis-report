@@ -37,11 +37,13 @@ export const gridDefault = (extra = {}) => ({
 // Thin wrapper — passes everything through to echarts-for-react
 // Adds sensible defaults: notMerge=true, lazyUpdate, transparent bg
 export default function EChart({ option, height = 220, style, className, onEvents }) {
+    const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     const merged = {
         backgroundColor: 'transparent',
-        animation: true,
+        aria: { enabled: true },
         animationDuration: 400,
         ...option,
+        animation: !reducedMotion && (option.animation ?? true),
     };
     return (
         <ReactECharts

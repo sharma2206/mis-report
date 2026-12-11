@@ -1,9 +1,10 @@
-import { useState, useMemo } from 'react';
+import { useState } from 'react';
 import {
     useReactTable, getCoreRowModel, getSortedRowModel, getFilteredRowModel,
     getPaginationRowModel, flexRender,
 } from '@tanstack/react-table';
-import { ChevronUp, ChevronDown, ChevronsUpDown, Search, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronUp, ChevronDown, ChevronsUpDown, Search } from 'lucide-react';
+import { TablePagination } from './TablePagination';
 import { cn } from '../../utils/cn';
 
 const SortIcon = ({ sorted }) => {
@@ -31,10 +32,15 @@ export default function DataTable({
     searchable = true,
     className,
     emptyText = 'No data',
+    loading = false,
+    updating = false,
+    initialSorting = [],
+    server = null,
 }) {
     const [globalFilter, setGlobalFilter] = useState('');
-    const [sorting, setSorting] = useState([]);
-    const [pagination, setPagination] = useState({ pageIndex: 0, pageSize });
+    const [sorting, setSorting] = useState(initialSorting);
+    const [clientPagination, setPagination] = useState({ pageIndex: 0, pageSize });
+    const pagination = server ? { pageIndex: server.page - 1, pageSize } : clientPagination;
 
     const table = useReactTable({
         data,
@@ -46,72 +52,93 @@ export default function DataTable({
         getCoreRowModel: getCoreRowModel(),
         getSortedRowModel: getSortedRowModel(),
         getFilteredRowModel: getFilteredRowModel(),
-        getPaginationRowModel: getPaginationRowModel(),
+        getPaginationRowModel: server ? undefined : getPaginationRowModel(),
+        manualPagination: !!server,
+        manualSorting: !!server,
+        pageCount: server?.pageCount,
+        rowCount: server?.total,
         globalFilterFn: 'includesString',
     });
 
     const { rows } = table.getRowModel();
-    const totalFiltered = table.getFilteredRowModel().rows.length;
+    const totalFiltered = server?.total ?? table.getFilteredRowModel().rows.length;
     const pageCount = table.getPageCount();
+    const page = pagination.pageIndex + 1;
+    const changePage = (target) => {
+        if (server) server.onPageChange(target);
+        else table.setPageIndex(target - 1);
+    };
 
     return (
         <div className={cn('space-y-3', className)}>
             {searchable && (
-                <div className="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-1.5 focus-within:border-blue-400 bg-white max-w-sm">
-                    <Search className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
+                <div className="design-input flex max-w-sm items-center gap-2 focus-within:border-[var(--color-primary)]">
+                    <Search className="size-4 shrink-0 text-[var(--color-muted)]" aria-hidden="true" />
                     <input
-                        type="text"
+                        type="search"
+                        aria-label="Search table"
                         value={globalFilter}
-                        onChange={e => setGlobalFilter(e.target.value)}
+                        onChange={e => {
+                            setGlobalFilter(e.target.value);
+                            setPagination(current => ({ ...current, pageIndex: 0 }));
+                        }}
                         placeholder="Search…"
-                        className="flex-1 text-[12px] outline-none bg-transparent placeholder:text-slate-400"
+                        className="min-w-0 flex-1 text-[13px] outline-none bg-transparent placeholder:text-slate-400"
                     />
                 </div>
             )}
 
-            <div className="overflow-x-auto rounded-lg border border-slate-100">
-                <table className="w-full text-[12px]">
+            <div className="report-table" tabIndex={0} role="region" aria-label="Table rows" aria-busy={loading || updating}>
+                <table className="w-full text-[13px]">
                     <thead>
                         {table.getHeaderGroups().map(hg => (
-                            <tr key={hg.id} className="border-b border-slate-100 bg-slate-50/60">
+                            <tr key={hg.id}>
                                 {hg.headers.map(header => (
                                     <th
                                         key={header.id}
                                         scope="col"
-                                        onClick={header.column.getToggleSortingHandler()}
+                                        colSpan={header.colSpan}
                                         aria-sort={
                                             header.column.getIsSorted() === 'asc'  ? 'ascending'  :
                                             header.column.getIsSorted() === 'desc' ? 'descending' :
-                                            header.column.getCanSort()             ? 'none'       : undefined
+                                            !server && header.column.getCanSort()  ? 'none'       : undefined
                                         }
                                         className={cn(
-                                            'py-2 px-3 text-left text-[10px] font-700 uppercase tracking-wider text-slate-400 whitespace-nowrap',
-                                            header.column.getCanSort() && 'cursor-pointer hover:text-slate-600 select-none',
+                                            'whitespace-nowrap px-3 py-2.5 text-left text-xs font-semibold',
                                             header.column.columnDef.meta?.align === 'right' && 'text-right',
                                         )}
                                     >
-                                        <div className={cn('flex items-center gap-1', header.column.columnDef.meta?.align === 'right' && 'justify-end')}>
-                                            {flexRender(header.column.columnDef.header, header.getContext())}
-                                            {header.column.getCanSort() && <SortIcon sorted={header.column.getIsSorted()} />}
-                                        </div>
+                                        {!header.isPlaceholder && (!server && header.column.getCanSort() ? (
+                                            <button type="button" onClick={header.column.getToggleSortingHandler()}
+                                                className="inline-flex cursor-pointer items-center gap-1 rounded hover:text-blue-700 focus-visible:outline-2 focus-visible:outline-blue-600">
+                                                {flexRender(header.column.columnDef.header, header.getContext())}
+                                                <SortIcon sorted={header.column.getIsSorted()} />
+                                            </button>
+                                        ) : flexRender(header.column.columnDef.header, header.getContext()))}
                                     </th>
                                 ))}
                             </tr>
                         ))}
                     </thead>
                     <tbody>
-                        {rows.length === 0 ? (
+                        {loading ? (
                             <tr>
-                                <td colSpan={columns.length} className="py-8 text-center text-[12px] text-slate-400">{emptyText}</td>
+                                <td colSpan={columns.length} className="py-10 text-center text-xs text-[var(--color-muted)]" role="status">
+                                    Loading records…
+                                </td>
                             </tr>
-                        ) : rows.map((row, idx) => (
-                            <tr key={row.id} className={cn('border-b border-slate-50 hover:bg-slate-50 transition-colors', idx % 2 === 0 ? '' : 'bg-slate-50/30')}>
+                        ) : rows.length === 0 ? (
+                            <tr>
+                                <td colSpan={columns.length} className="py-8 text-center text-xs text-[var(--color-muted)]">{emptyText}</td>
+                            </tr>
+                        ) : rows.map(row => (
+                            <tr key={row.id}>
                                 {row.getVisibleCells().map(cell => (
                                     <td
                                         key={cell.id}
                                         className={cn(
-                                            'py-2 px-3 text-slate-700',
-                                            cell.column.columnDef.meta?.align === 'right' && 'text-right',
+                                            'px-3 py-2.5 text-[var(--color-text)]',
+                                            cell.column.columnDef.meta?.align === 'right' && 'text-right whitespace-nowrap tabular-nums',
                                             cell.column.columnDef.meta?.className,
                                         )}
                                     >
@@ -124,27 +151,17 @@ export default function DataTable({
                 </table>
             </div>
 
-            {/* Pagination */}
-            {pageCount > 1 && (
-                <div className="flex items-center justify-between">
-                    <span className="text-[11px] text-slate-400">
-                        {totalFiltered.toLocaleString()} row{totalFiltered !== 1 ? 's' : ''}
-                        {globalFilter && ` (filtered)`}
-                    </span>
-                    <div className="flex items-center gap-1">
-                        <button onClick={() => table.previousPage()} disabled={!table.getCanPreviousPage()}
-                            className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 cursor-pointer bg-white">
-                            <ChevronLeft className="w-3.5 h-3.5" />
-                        </button>
-                        <span className="text-[11px] text-slate-600 px-2">
-                            {table.getState().pagination.pageIndex + 1} / {pageCount}
-                        </span>
-                        <button onClick={() => table.nextPage()} disabled={!table.getCanNextPage()}
-                            className="w-7 h-7 flex items-center justify-center rounded border border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40 cursor-pointer bg-white">
-                            <ChevronRight className="w-3.5 h-3.5" />
-                        </button>
-                    </div>
-                </div>
+            {!loading && (
+                <TablePagination
+                    page={page}
+                    pageCount={pageCount}
+                    pageSize={pagination.pageSize}
+                    total={totalFiltered}
+                    rowCount={rows.length}
+                    updating={updating}
+                    onPageChange={changePage}
+                    onPageSizeChange={server ? server.onPageSizeChange : size => setPagination({ pageIndex: 0, pageSize: size })}
+                />
             )}
         </div>
     );

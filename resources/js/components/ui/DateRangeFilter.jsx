@@ -2,19 +2,12 @@ import { useState, useRef, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { CalendarDays, ChevronDown, Check } from 'lucide-react';
 import { cn } from '../../utils/cn';
+import { DATE_PRESETS as PRESETS } from '../../constants';
 import { today, resolvePresetRange } from '../../utils/dateHelpers';
 import {
     selectGlobalPreset, selectGlobalFrom, selectGlobalTo,
     setGlobalPreset, setGlobalRange,
 } from '../../store/reportSlice';
-
-const PRESETS = [
-    { key: 'today',      label: 'Today'      },
-    { key: 'yesterday',  label: 'Yesterday'  },
-    { key: 'week',       label: 'This Week'  },
-    { key: 'mtd',        label: 'MTD'        },
-    { key: 'last_month', label: 'Last Month' },
-];
 
 function fmtDisplay(from, to) {
     if (!from) return 'Select range';
@@ -24,17 +17,24 @@ function fmtDisplay(from, to) {
     return from === to ? f : `${f} – ${t}`;
 }
 
-export const DateRangeFilter = ({ className }) => {
+export const DateRangeFilter = ({ className, range, onRange, align = 'start' }) => {
     const dispatch  = useDispatch();
-    const preset    = useSelector(selectGlobalPreset);
-    const from      = useSelector(selectGlobalFrom);
-    const to        = useSelector(selectGlobalTo);
+    const globalPreset = useSelector(selectGlobalPreset);
+    const globalFrom = useSelector(selectGlobalFrom);
+    const globalTo = useSelector(selectGlobalTo);
+    const from = range?.from ?? globalFrom;
+    const to = range?.to ?? globalTo;
+    const preset = range ? PRESETS.find(({ key }) => {
+        const candidate = resolvePresetRange(key);
+        return candidate.from === from && candidate.to === to;
+    })?.key : globalPreset;
     const todayStr  = today();
 
     const [open,        setOpen]        = useState(false);
     const [customFrom,  setCustomFrom]  = useState(from);
     const [customTo,    setCustomTo]    = useState(to);
-    const [showCustom,  setShowCustom]  = useState(!preset);
+    const [showCustom,  setShowCustom]  = useState(!preset || preset === 'custom');
+    const validRange = customFrom && customTo && customFrom <= customTo && customTo <= todayStr;
 
     const panelRef  = useRef(null);
     const triggerRef = useRef(null);
@@ -53,33 +53,45 @@ export const DateRangeFilter = ({ className }) => {
 
     // Sync custom inputs when Redux changes externally
     useEffect(() => { setCustomFrom(from); setCustomTo(to); }, [from, to]);
-    useEffect(() => { setShowCustom(!preset); }, [preset]);
+    useEffect(() => { setShowCustom(!preset || preset === 'custom'); }, [preset]);
 
     const handlePreset = (key) => {
-        dispatch(setGlobalPreset(key));
+        if (onRange) onRange(resolvePresetRange(key));
+        else dispatch(setGlobalPreset(key));
         setShowCustom(false);
         setOpen(false);
+        triggerRef.current?.focus();
     };
 
     const handleApply = () => {
-        if (!customFrom || !customTo) return;
-        dispatch(setGlobalRange({ from: customFrom, to: customTo }));
+        if (!validRange) return;
+        const next = { from: customFrom, to: customTo };
+        if (onRange) onRange(next);
+        else dispatch(setGlobalRange(next));
         setOpen(false);
+        triggerRef.current?.focus();
     };
 
     const presetLabel = PRESETS.find(p => p.key === preset)?.label;
 
     return (
-        <div className={cn('relative', className)}>
+        <div className={cn('relative min-w-0', className)} onKeyDown={(event) => {
+            if (event.key === 'Escape' && open) {
+                setOpen(false);
+                triggerRef.current?.focus();
+            }
+        }}>
+            <span className="mb-1 block text-xs font-semibold text-[var(--color-text-secondary)]">Date range</span>
             {/* ── Trigger button ───────────────────────────────────────────── */}
             <button
                 ref={triggerRef}
+                type="button"
+                aria-expanded={open}
+                aria-label={`Date range, ${fmtDisplay(from, to)}`}
                 onClick={() => setOpen(o => !o)}
                 className={cn(
-                    'flex items-center gap-2 px-3 py-1.5 rounded-lg border text-[12px] font-500',
-                    'bg-white text-slate-700 border-slate-200 shadow-sm',
-                    'hover:border-slate-300 hover:bg-slate-50 transition-all cursor-pointer',
-                    open && 'border-blue-400 ring-2 ring-blue-500/20 bg-white',
+                    'workspace-control min-h-10 w-full justify-start',
+                    open && 'workspace-control-primary',
                 )}
             >
                 <CalendarDays className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
@@ -96,7 +108,8 @@ export const DateRangeFilter = ({ className }) => {
             {open && (
                 <div
                     ref={panelRef}
-                    className="absolute top-full mt-1.5 right-0 z-50 bg-white border border-slate-200 rounded-xl shadow-xl w-72 p-3 space-y-3"
+                    className={cn('workspace-panel absolute top-full z-50 mt-2 w-72 max-w-[calc(100vw-3rem)] space-y-3 p-3 shadow-xl',
+                        align === 'end' ? 'right-0' : 'left-0')}
                 >
                     {/* Preset grid */}
                     <div>
@@ -136,31 +149,29 @@ export const DateRangeFilter = ({ className }) => {
                         {showCustom && (
                             <div className="mt-2 space-y-2">
                                 <div className="grid grid-cols-2 gap-2">
-                                    <div>
-                                        <label className="block text-[10px] font-600 text-slate-400 mb-1">From</label>
+                                    <label className="grid gap-1 text-xs font-semibold">From
                                         <input
                                             type="date"
                                             value={customFrom}
                                             max={customTo || todayStr}
                                             onChange={e => setCustomFrom(e.target.value)}
-                                            className="w-full text-[12px] text-slate-700 border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 bg-white cursor-pointer"
+                                            className="design-input min-w-0"
                                         />
-                                    </div>
-                                    <div>
-                                        <label className="block text-[10px] font-600 text-slate-400 mb-1">To</label>
+                                    </label>
+                                    <label className="grid gap-1 text-xs font-semibold">To
                                         <input
                                             type="date"
                                             value={customTo}
                                             min={customFrom}
                                             max={todayStr}
                                             onChange={e => setCustomTo(e.target.value)}
-                                            className="w-full text-[12px] text-slate-700 border border-slate-200 rounded-lg px-2 py-1.5 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 bg-white cursor-pointer"
+                                            className="design-input min-w-0"
                                         />
-                                    </div>
+                                    </label>
                                 </div>
                                 <button
                                     onClick={handleApply}
-                                    disabled={!customFrom || !customTo}
+                                    disabled={!validRange}
                                     className="w-full py-1.5 rounded-lg bg-blue-600 text-white text-[12px] font-600 hover:bg-blue-700 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                                 >
                                     Apply Range
@@ -169,13 +180,6 @@ export const DateRangeFilter = ({ className }) => {
                         )}
                     </div>
 
-                    {/* Current selection summary */}
-                    {(from && to) && (
-                        <div className="bg-slate-50 rounded-lg px-3 py-2 flex items-center justify-between">
-                            <span className="text-[10px] text-slate-400 font-500">Selected</span>
-                            <span className="text-[11px] font-700 text-slate-700">{fmtDisplay(from, to)}</span>
-                        </div>
-                    )}
                 </div>
             )}
         </div>

@@ -39,6 +39,7 @@ class RoleRepository
     public function update(Role $role, array $data): Role
     {
         $role->update($data);
+
         return $role->fresh(['branches']);
     }
 
@@ -68,7 +69,7 @@ class RoleRepository
 
     public function getRoleUsers(int $roleId): Collection
     {
-        return User::select('users.id', 'users.name', 'users.email', 'users.role', 'users.branch', 'user_roles.assigned_at')
+        return User::query()->forCurrentTenant()->select('users.id', 'users.name', 'users.email', 'users.role', 'users.branch', 'user_roles.assigned_at')
             ->join('user_roles', 'users.id', '=', 'user_roles.user_id')
             ->where('user_roles.role_id', $roleId)
             ->orderBy('users.name')
@@ -77,15 +78,16 @@ class RoleRepository
 
     public function assignRolesToUser(int $userId, array $roleIds, int $byUserId): void
     {
+        Role::validateAssignmentIds($roleIds);
         $pivot = collect($roleIds)->mapWithKeys(fn ($id) => [
             $id => ['assigned_by' => $byUserId, 'assigned_at' => now()],
         ])->toArray();
-        User::findOrFail($userId)->roles()->sync($pivot);
+        User::query()->forCurrentTenant()->findOrFail($userId)->roles()->sync($pivot);
     }
 
     public function removeRoleFromUser(int $userId, int $roleId): void
     {
-        User::findOrFail($userId)->roles()->detach($roleId);
+        User::query()->forCurrentTenant()->findOrFail($userId)->roles()->detach($roleId);
     }
 
     public function getPermissionsGrouped(): Collection
@@ -97,10 +99,10 @@ class RoleRepository
 
     public function getStats(): array
     {
-        $totalRoles   = Role::count();
-        $activeRoles  = Role::where('is_active', true)->count();
-        $customRoles  = Role::where('type', 'custom')->count();
-        $totalPerms   = Permission::count();
+        $totalRoles = Role::count();
+        $activeRoles = Role::where('is_active', true)->count();
+        $customRoles = Role::where('type', 'custom')->count();
+        $totalPerms = Permission::count();
         $usersWithRole = DB::table('user_roles')->distinct('user_id')->count('user_id');
 
         return compact('totalRoles', 'activeRoles', 'customRoles', 'totalPerms', 'usersWithRole');
@@ -132,14 +134,15 @@ class RoleRepository
     public function audit(string $action, int $actorId, string $targetType, int $targetId, string $targetName, array $meta = [], ?string $ip = null): void
     {
         DB::table('rbac_audit_logs')->insert([
-            'actor_id'    => $actorId,
-            'action'      => $action,
+            'tenant_id' => User::query()->findOrFail($actorId)->tenant_id,
+            'actor_id' => $actorId,
+            'action' => $action,
             'target_type' => $targetType,
-            'target_id'   => $targetId,
+            'target_id' => $targetId,
             'target_name' => $targetName,
-            'meta'        => $meta ? json_encode($meta) : null,
-            'ip_address'  => $ip,
-            'created_at'  => now(),
+            'meta' => $meta ? json_encode($meta) : null,
+            'ip_address' => $ip,
+            'created_at' => now(),
         ]);
     }
 }

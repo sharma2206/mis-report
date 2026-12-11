@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Mail\ReportMail;
 use App\Models\AuditLog;
+use App\Support\TenantContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -24,36 +25,55 @@ class EmailReportJob implements ShouldQueue
         private readonly string $to,
         private readonly string $branch,
         private readonly string $date,
+        private readonly ?int $tenantId = null,
     ) {}
 
     public function handle(): void
     {
-        // Render PDF to a temp file
-        $pdf     = Pdf::loadView('exports.mis_pdf', ['data' => $this->reportData])->setPaper('a4', 'landscape');
-        $tmpPath = sys_get_temp_dir() . "/mis_{$this->branch}_{$this->date}_" . uniqid() . '.pdf';
-        file_put_contents($tmpPath, $pdf->output());
+        $pdf = Pdf::loadView('exports.mis_pdf', ['data' => $this->reportData])->setPaper('a4', 'landscape');
+        $tmpPath = tempnam(sys_get_temp_dir(), 'mis_');
+        if ($tmpPath === false) {
+            throw new \RuntimeException('Unable to create a temporary MIS attachment.');
+        }
 
-        Mail::to($this->to)->send(new ReportMail(
-            reportData: $this->reportData,
-            branch:     $this->branch,
-            date:       $this->date,
-            pdfPath:    $tmpPath,
-        ));
+        try {
+            if (file_put_contents($tmpPath, $pdf->output()) === false) {
+                throw new \RuntimeException('Unable to write the temporary MIS attachment.');
+            }
 
-        @unlink($tmpPath);
+            Mail::to($this->to)->send(new ReportMail(
+                reportData: $this->reportData,
+                branch: $this->branch,
+                date: $this->date,
+                pdfPath: $tmpPath,
+            ));
+        } finally {
+            unlink($tmpPath);
+        }
 
-        AuditLog::record('email_sent', [
-            'to'     => $this->to,
-            'branch' => $this->branch,
-            'date'   => $this->date,
-        ], $this->branch, $this->date);
+        $this->record('email_sent');
     }
 
     public function failed(\Throwable $e): void
     {
-        AuditLog::record('email_failed', [
-            'to'    => $this->to,
-            'error' => $e->getMessage(),
-        ], $this->branch, $this->date);
+        $this->record('email_failed', ['error_type' => $e::class]);
+    }
+
+    private function record(string $event, array $details = []): void
+    {
+        $previous = TenantContext::id();
+        if (isset($this->tenantId)) {
+            TenantContext::set($this->tenantId);
+        }
+
+        try {
+            AuditLog::record($event, $details + [
+                'to' => $this->to,
+                'branch' => $this->branch,
+                'date' => $this->date,
+            ], $this->branch, $this->date);
+        } finally {
+            $previous === null ? TenantContext::forget() : TenantContext::set($previous);
+        }
     }
 }

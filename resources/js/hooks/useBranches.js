@@ -22,7 +22,7 @@ export const useBranches = () => {
     });
 
     const rawList = (() => {
-        if (!data?.success || !Array.isArray(data.data) || data.data.length === 0) return ALL_BRANCHES;
+        if (!data?.success || !Array.isArray(data.data)) return ALL_BRANCHES;
         return data.data.map(b => ({
             key:   b.key  || b.slug || b.code,
             label: b.name || b.label,

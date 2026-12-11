@@ -65,7 +65,15 @@ class MISExport implements FromArray, WithHeadings, WithStyles, WithColumnWidths
      */
     private function revKeys(): array
     {
-        return $this->isChromepet ? ['op', 'ip', 'ph'] : ['op', 'ip', 'er', 'ph'];
+        $sales = $this->data['sales'] ?? [];
+        $hasRevenue = static fn (string $key): bool => (float) ($sales['ftd'][$key] ?? 0) !== 0.0
+            || (float) ($sales['mtd'][$key] ?? 0) !== 0.0;
+        $keys = ! $this->isChromepet || $hasRevenue('er') ? ['op', 'ip', 'er', 'ph'] : ['op', 'ip', 'ph'];
+        if ($hasRevenue('other')) {
+            $keys[] = 'other';
+        }
+
+        return $keys;
     }
 
     /**

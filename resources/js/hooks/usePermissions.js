@@ -1,19 +1,24 @@
-import { useSelector } from 'react-redux';
-import { selectUser } from '../store/authSlice';
+import { useSelector } from "react-redux";
+import { selectUser } from "../store/authSlice";
+import {
+    hasPermission,
+    hasAnyPermission,
+    hasAllPermissions,
+    hasRole,
+} from "../utils/authorization";
 
 export function usePermissions() {
     const user = useSelector(selectUser);
-    const perms = user?.permissions ?? [];
-    const hasWildcard = perms.includes('*');
+    const permissions = Array.isArray(user?.permissions)
+        ? user.permissions
+        : [];
 
-    const can = (permission) => {
-        // Legacy admin bypass
-        if (user?.role === 'admin') return true;
-        return hasWildcard || perms.includes(permission);
-    };
+    const can = (permission) => hasPermission(user, permission);
+    const canAny = (...permissionList) =>
+        hasAnyPermission(user, ...permissionList);
+    const canAll = (...permissionList) =>
+        hasAllPermissions(user, ...permissionList);
+    const hasUserRole = (role) => hasRole(user, role);
 
-    const canAny = (...permissions) => permissions.some((p) => can(p));
-    const canAll = (...permissions) => permissions.every((p) => can(p));
-
-    return { can, canAny, canAll, permissions: perms };
+    return { can, canAny, canAll, hasRole: hasUserRole, permissions };
 }

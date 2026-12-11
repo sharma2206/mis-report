@@ -1,24 +1,24 @@
-import { useState, useMemo } from 'react';
+import { PageHeader } from '../components/ui/PageHeader';
+import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { createColumnHelper } from '@tanstack/react-table';
-import { motion } from 'framer-motion';
 import EChart from '../components/ui/EChart';
 import DataTable from '../components/ui/DataTable';
-import { Building2, TrendingUp, Users, Activity, Calendar, RefreshCw } from 'lucide-react';
+import { Building2, TrendingUp, Users } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { Section } from '../components/ui/Section';
+import { KpiCard } from '../components/ui/KpiCard';
 import { PageDateBar } from '../components/ui/PageDateBar';
+import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch, selectDate } from '../store/reportSlice';
+import { selectAdvancedFilterParams, selectBranch } from '../store/reportSlice';
 import { analyticsApi } from '../services/api';
 import { TableSkeleton, ChartSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
-import { BRANCHES, CHART_PALETTE } from '../constants';
+import { CHART_PALETTE } from '../constants';
 import { fmtL } from '../utils/formatters';
-import { monthStart, today } from '../utils/dateHelpers';
-import { cn } from '../utils/cn';
 
 
 const colHelper = createColumnHelper();
@@ -77,30 +77,28 @@ const TABLE_COLS = [
 export default function Departments() {
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
-    const date   = useSelector(selectDate);
-    const todayStr = today();
+    const filters = useSelector(selectAdvancedFilterParams);
 
-    const [from,   setFrom]   = useState(() => monthStart(date) || date);
-    const [to,     setTo]     = useState(date);
+    const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
     const enabled = !!(branch && from && to);
 
     const deptQ = useQuery({
-        queryKey: ['dept-revenue', branch, from, to],
-        queryFn:  () => analyticsApi.deptRevenue({ branch, from, to }).then(r => r.data),
+        queryKey: ['deptRevenue', branch, from, to, filters],
+        queryFn:  () => analyticsApi.deptRevenue({ branch, from, to, ...filters }).then(r => r.data),
         enabled,
     });
     const admQ = useQuery({
-        queryKey: ['admissions', branch, from, to],
-        queryFn:  () => analyticsApi.admissions({ branch, from, to }).then(r => r.data),
+        queryKey: ['admissions', branch, from, to, filters],
+        queryFn:  () => analyticsApi.admissions({ branch, from, to, ...filters }).then(r => r.data),
         enabled,
     });
 
     if (!token) return <Navigate to="/login" replace />;
 
     const rawDepts   = deptQ.data?.success ? (deptQ.data.data ?? []) : [];
-    const ipByDept   = admQ.data?.success  ? (admQ.data.data?.ip_by_dept ?? []) : [];
-    const ipMap      = Object.fromEntries(ipByDept.map(d => [d.treating_department, Number(d.count)]));
+    const ipByDept   = admQ.data?.success  ? (admQ.data.data?.by_dept ?? []) : [];
+    const ipMap      = Object.fromEntries(ipByDept.map(d => [d.department, Number(d.count)]));
     const totalRev   = rawDepts.reduce((s, d) => s + parseFloat(d.revenue || 0), 0);
 
     const depts = useMemo(() => rawDepts.map(d => ({
@@ -120,54 +118,28 @@ export default function Departments() {
         revenue: d.revenue / 100000,
     }));
 
-    const totalPts   = depts.reduce((s, d) => s + d.patients, 0);
-    const topDept    = depts[0]?.treating_department || '—';
-    const avgRevDept = depts.length > 0 ? totalRev / depts.length : 0;
     const isLoading  = deptQ.isLoading;
 
-    const branchLabel = BRANCHES[branch]?.label || branch;
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-teal-100 flex items-center justify-center flex-shrink-0">
-                    <Building2 className="w-3.5 h-3.5 text-teal-600" />
-                </div>
-                <div className="flex-1">
-                    <h1 className="text-[15px] font-700 text-slate-800">Department Analytics</h1>
-                    <p className="text-[11px] text-slate-400">{branchLabel} · {from} – {to}</p>
-                </div>
-                <button onClick={() => { deptQ.refetch(); admQ.refetch(); }}
-                    className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">
-                    <RefreshCw className={cn('w-3.5 h-3.5', (deptQ.isFetching || admQ.isFetching) && 'animate-spin text-teal-600')} />
-                </button>
-            </div>
-        }>
+        <AppLayout topbar={<PageHeader title="Department Analytics" icon={Building2} description="Compare department revenue, admissions and patient activity." />}>
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
 
                 {/* Date range selector */}
                 <PageDateBar
                     from={from} to={to}
-                    accentColor="teal"
-                    onRange={({ from: f, to: t }) => { setFrom(f); setTo(t); }}
+                    onRange={setPageRange}
+                    onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={() => { deptQ.refetch(); admQ.refetch(); }}
                     isRefreshing={deptQ.isFetching || admQ.isFetching}
                 />
 
                 {/* KPI cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    {[
-                        { label: 'Active Departments', value: isLoading ? '—' : depts.length,                         color: 'teal'    },
-                        { label: 'Total Revenue',      value: isLoading ? '—' : fmtL(totalRev),                       color: 'blue'    },
-                        { label: 'Total Patients',     value: isLoading ? '—' : totalPts.toLocaleString('en-IN'),      color: 'violet'  },
-                        { label: 'Avg Rev / Dept',     value: isLoading ? '—' : fmtL(avgRevDept),                     color: 'amber'   },
-                    ].map(({ label, value, color }, i) => (
-                        <motion.div key={label} initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.04 }}
-                            className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-                            <div className="text-[10px] font-700 uppercase tracking-wider text-slate-400 mb-1">{label}</div>
-                            <div className={`text-[1.2rem] font-800 tabular-nums text-${color}-700`}>{value}</div>
-                        </motion.div>
-                    ))}
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <KpiCard label="Net revenue" icon={TrendingUp} value={deptQ.data?.success ? fmtL(totalRev) : '—'} />
+                    <KpiCard label="Departments with billing" icon={Building2}
+                        value={deptQ.data?.success ? depts.filter(({ treating_department }) => treating_department !== 'Unassigned').length : '—'} />
+                    <KpiCard label="IP admissions" icon={Users} value={admQ.data?.data?.total?.toLocaleString('en-IN')} />
                 </div>
 
                 {/* Chart */}
@@ -192,48 +164,26 @@ export default function Departments() {
                     )}
                 </Section>
 
-                {/* Pie chart + admission split */}
-                {!isLoading && depts.length > 0 && (
-                    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                        <Section title="Revenue Distribution" icon={Activity}>
-                            <EChart height={220} option={{
-                                tooltip: { trigger: 'item', formatter: p => `${p.name}: ₹${(p.value / 100000).toFixed(2)}L (${p.percent}%)`, backgroundColor: '#fff', borderColor: '#e2e8f0', borderWidth: 1, textStyle: { fontSize: 11 }, extraCssText: 'border-radius:10px' },
-                                legend: { bottom: 0, textStyle: { fontSize: 10 }, itemWidth: 10, itemHeight: 10 },
-                                series: [{
-                                    type: 'pie', radius: ['40%', '68%'], center: ['50%', '44%'],
-                                    data: depts.slice(0, 8).map((d, i) => ({
-                                        name: (d.treating_department || '').substring(0, 14),
-                                        value: d.revenue,
-                                        itemStyle: { color: CHART_PALETTE[i % CHART_PALETTE.length] },
-                                    })),
-                                    label: { show: false },
-                                    emphasis: { itemStyle: { shadowBlur: 10, shadowColor: 'rgba(0,0,0,0.2)' } },
-                                }],
-                            }} />
-                        </Section>
-
-                        <Section title="IP Admissions by Department" icon={Users}>
-                            {admQ.isLoading ? <ChartSkeleton /> : ipByDept.length === 0 ? (
-                                <EmptyState title="No admission data" description="Upload IP admissions CSV." />
-                            ) : (
-                                <EChart height={220} option={{
-                                    grid: { top: 4, right: 60, bottom: 4, left: 4, containLabel: true },
-                                    tooltip: { trigger: 'axis', backgroundColor: '#fff', borderColor: '#e2e8f0', borderWidth: 1, textStyle: { fontSize: 11 }, extraCssText: 'border-radius:10px' },
-                                    xAxis: { type: 'value', axisLabel: { fontSize: 9, color: '#94a3b8' }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: '#f1f5f9' } } },
-                                    yAxis: { type: 'category', data: ipByDept.slice(0, 8).map(d => (d.treating_department || '').substring(0, 18)), axisLabel: { fontSize: 9, color: '#64748b' }, axisLine: { show: false }, axisTick: { show: false } },
-                                    series: [{
-                                        type: 'bar', barMaxWidth: 16,
-                                        label: { show: true, position: 'right', fontSize: 9, color: '#64748b' },
-                                        data: ipByDept.slice(0, 8).map((d, i) => ({
-                                            value: d.count,
-                                            itemStyle: { color: CHART_PALETTE[(i + 2) % CHART_PALETTE.length], borderRadius: [0, 4, 4, 0] },
-                                        })),
-                                    }],
-                                }} />
-                            )}
-                        </Section>
-                    </div>
-                )}
+                <Section title="IP Admissions by Department" icon={Users}>
+                    {admQ.isLoading ? <ChartSkeleton /> : ipByDept.length === 0 ? (
+                        <EmptyState title="No admission data" description="Upload IP admissions CSV." />
+                    ) : (
+                        <EChart height={220} option={{
+                            grid: { top: 4, right: 60, bottom: 4, left: 4, containLabel: true },
+                            tooltip: { trigger: 'axis', backgroundColor: '#fff', borderColor: '#e2e8f0', borderWidth: 1, textStyle: { fontSize: 11 }, extraCssText: 'border-radius:10px' },
+                            xAxis: { type: 'value', axisLabel: { fontSize: 9, color: '#94a3b8' }, axisLine: { show: false }, axisTick: { show: false }, splitLine: { lineStyle: { color: '#f1f5f9' } } },
+                            yAxis: { type: 'category', data: ipByDept.slice(0, 8).map(d => (d.department || '').substring(0, 18)), axisLabel: { fontSize: 9, color: '#64748b' }, axisLine: { show: false }, axisTick: { show: false } },
+                            series: [{
+                                type: 'bar', barMaxWidth: 16,
+                                label: { show: true, position: 'right', fontSize: 9, color: '#64748b' },
+                                data: ipByDept.slice(0, 8).map((d, i) => ({
+                                    value: d.count,
+                                    itemStyle: { color: CHART_PALETTE[(i + 2) % CHART_PALETTE.length], borderRadius: [0, 4, 4, 0] },
+                                })),
+                            }],
+                        }} />
+                    )}
+                </Section>
 
                 {/* Table */}
                 <Section title="Department Summary Table" icon={Building2}>

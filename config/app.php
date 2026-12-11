@@ -13,7 +13,7 @@ return [
     |
     */
 
-    'name' => env('APP_NAME', 'Laravel'),
+    'name' => env('APP_NAME', 'HIMS'),
 
     /*
     |--------------------------------------------------------------------------
@@ -95,9 +95,8 @@ return [
     |
     */
 
-    'cipher' => 'AES-256-CBC',
-
-    'key' => env('APP_KEY'),
+    'cipher'    => 'AES-256-CBC',
+    'key'       => env('APP_KEY'),
 
     'previous_keys' => [
         ...array_filter(
@@ -119,8 +118,8 @@ return [
     */
 
     'maintenance' => [
-        'driver' => env('APP_MAINTENANCE_DRIVER', 'file'),
-        'store' => env('APP_MAINTENANCE_STORE', 'database'),
+        'driver'    => env('APP_MAINTENANCE_DRIVER', 'file'),
+        'store'     => env('APP_MAINTENANCE_STORE', 'database'),
     ],
 
 ];

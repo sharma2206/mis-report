@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/ui/PageHeader';
 import { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
@@ -7,7 +8,6 @@ import { ClipboardList, Search, RefreshCw, Filter } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import DataTable from '../components/ui/DataTable';
 import { TableSkeleton } from '../components/ui/Skeleton';
-import { EmptyState } from '../components/ui/EmptyState';
 import { selectToken } from '../store/authSlice';
 import { auditLogsApi } from '../services/api';
 import { today } from '../utils/dateHelpers';
@@ -96,8 +96,9 @@ export default function AuditLogs() {
     const [from,     setFrom]     = useState('');
     const [to,       setTo]       = useState('');
     const [page,     setPage]     = useState(1);
+    const [pageSize, setPageSize] = useState(50);
 
-    const params = { per_page: 50, page };
+    const params = { per_page: pageSize, page };
     if (search) params.event  = search;
     if (branch) params.branch = branch;
     if (from)   params.from   = from;
@@ -115,21 +116,10 @@ export default function AuditLogs() {
     const meta = q.data?.meta ?? {};
 
     return (
-        <AppLayout topbar={
-            <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-                <div className="w-7 h-7 rounded-lg bg-slate-100 flex items-center justify-center flex-shrink-0">
-                    <ClipboardList className="w-3.5 h-3.5 text-slate-600" />
-                </div>
-                <div className="flex-1">
-                    <h1 className="text-[15px] font-700 text-slate-800">Audit Logs</h1>
-                    <p className="text-[11px] text-slate-400">System-wide event history</p>
-                </div>
-                <button onClick={() => q.refetch()}
-                    className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-lg text-slate-600 hover:bg-slate-50 transition-colors">
-                    <RefreshCw className={cn('w-3.5 h-3.5', q.isFetching && 'animate-spin text-slate-500')} />
-                </button>
-            </div>
-        }>
+        <AppLayout topbar={<PageHeader title="Audit Logs" icon={ClipboardList} description="Search and review system activity."
+            actions={<button type="button" className="workspace-control" onClick={() => q.refetch()} disabled={q.isFetching}>
+                <RefreshCw className="size-4" aria-hidden="true" /> {q.isFetching ? 'Refreshing…' : 'Refresh'}
+            </button>} />}>
             <main className="flex-1 overflow-y-auto p-4 space-y-4">
 
                 {/* Filter bar */}
@@ -169,14 +159,6 @@ export default function AuditLogs() {
                     )}
                 </div>
 
-                {/* Stat line */}
-                {meta.total > 0 && (
-                    <p className="text-[11px] text-slate-400 px-1">
-                        Showing {logs.length} of {meta.total.toLocaleString()} events
-                        {meta.last_page > 1 && ` · Page ${meta.current_page} / ${meta.last_page}`}
-                    </p>
-                )}
-
                 {/* Table */}
                 <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
                     <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-100 bg-gradient-to-r from-slate-50/60 to-white">
@@ -186,28 +168,26 @@ export default function AuditLogs() {
                         <span className="text-[12px] font-700 text-slate-700 flex-1">Event Log</span>
                     </div>
                     <div className="p-4">
-                        {q.isLoading ? <TableSkeleton rows={12} cols={6} /> : logs.length === 0 ? (
-                            <EmptyState icon={ClipboardList} title="No audit events" description="No events match the current filters." />
-                        ) : (
-                            <DataTable data={logs} columns={COLS} pageSize={50} emptyText="No events found." />
+                        {q.isLoading ? <TableSkeleton rows={12} cols={6} /> : (
+                            <DataTable
+                                data={logs}
+                                columns={COLS}
+                                pageSize={meta.per_page ?? pageSize}
+                                searchable={false}
+                                updating={q.isPlaceholderData}
+                                emptyText="No events match the current filters."
+                                server={{
+                                    page: meta.current_page ?? page,
+                                    pageCount: meta.last_page ?? 1,
+                                    total: meta.total ?? 0,
+                                    onPageChange: setPage,
+                                    onPageSizeChange: size => { setPageSize(size); setPage(1); },
+                                }}
+                            />
                         )}
                     </div>
                 </div>
 
-                {/* Pagination */}
-                {meta.last_page > 1 && (
-                    <div className="flex items-center justify-center gap-2">
-                        <button disabled={page <= 1} onClick={() => setPage(p => p - 1)}
-                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-[11px] text-slate-600 disabled:opacity-40 hover:bg-slate-50 transition-colors cursor-pointer disabled:cursor-not-allowed">
-                            ← Prev
-                        </button>
-                        <span className="text-[11px] text-slate-500">Page {meta.current_page} of {meta.last_page}</span>
-                        <button disabled={page >= meta.last_page} onClick={() => setPage(p => p + 1)}
-                            className="px-3 py-1.5 border border-slate-200 rounded-lg text-[11px] text-slate-600 disabled:opacity-40 hover:bg-slate-50 transition-colors cursor-pointer disabled:cursor-not-allowed">
-                            Next →
-                        </button>
-                    </div>
-                )}
             </main>
         </AppLayout>
     );

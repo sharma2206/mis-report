@@ -3,6 +3,7 @@
 namespace App\Http\Requests;
 
 use App\Enums\Branch;
+use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
 
 class MISUploadRequest extends FormRequest
@@ -22,7 +23,7 @@ class MISUploadRequest extends FormRequest
     {
         $this->merge([
             'branch' => $this->route('branch') ?? $this->input('branch'),
-            'date'   => $this->route('date') ?? $this->input('date'),
+            'date' => $this->route('date') ?? $this->input('date'),
         ]);
     }
 
@@ -36,22 +37,27 @@ class MISUploadRequest extends FormRequest
      * calculated automatically from the imported data — no manual volume
      * fields are accepted here.
      *
-     * @return array<string, \Illuminate\Contracts\Validation\ValidationRule|array<mixed>|string>
+     * @return array<string, ValidationRule|array<mixed>|string>
      */
     public function rules(): array
     {
-        $branches    = implode(',', array_column(Branch::cases(), 'value'));
-        $branch      = $this->route('branch'); // use route param directly — prepareForValidation merges it too
-        $csvRules    = ['file', 'max:20480', 'mimetypes:text/plain,text/csv,application/csv,application/octet-stream'];
+        $branches = implode(',', array_column(Branch::cases(), 'value'));
+        $branch = $this->route('branch'); // use route param directly — prepareForValidation merges it too
+        $csvRules = [
+            'file',
+            'extensions:csv',
+            'mimes:csv,txt',
+            'max:'.config('imports.max_file_kilobytes'),
+        ];
 
         return [
-            'branch'       => "required|string|in:{$branches}",
-            'date'         => 'required|date_format:Y-m-d|before_or_equal:today',
-            'bill_file'    => array_merge(['required'], $csvRules),
+            'branch' => "required|string|in:{$branches}",
+            'date' => 'required|date_format:Y-m-d|before_or_equal:today',
+            'bill_file' => array_merge(['required'], $csvRules),
             'cashier_file' => array_merge(['required'], $csvRules),
             'package_file' => array_merge([$branch === 'chromepet' ? 'required' : 'nullable'], $csvRules),
-            'er_file'      => array_merge(['nullable'], $csvRules),
-            'ip_file'      => array_merge(['nullable'], $csvRules),
+            'er_file' => array_merge(['nullable'], $csvRules),
+            'ip_file' => array_merge(['nullable'], $csvRules),
             'surgery_file' => array_merge(['nullable'], $csvRules),
         ];
     }
@@ -64,15 +70,13 @@ class MISUploadRequest extends FormRequest
     public function messages(): array
     {
         return [
-            'package_file.required'  => 'The package consumption file is required for Chromepet branch.',
-            '*.mimetypes'            => 'Each uploaded file must be a valid CSV (text/plain or text/csv).',
+            'package_file.required' => 'The package consumption file is required for Chromepet branch.',
+            '*.mimetypes' => 'Each uploaded file must be a valid CSV (text/plain or text/csv).',
         ];
     }
 
     /**
      * Get the branch enum instance.
-     *
-     * @return Branch
      */
     public function branch(): Branch
     {
@@ -81,8 +85,6 @@ class MISUploadRequest extends FormRequest
 
     /**
      * Get the validated date string.
-     *
-     * @return string
      */
     public function reportDate(): string
     {

@@ -12,10 +12,11 @@ use App\Models\AuditLog;
 use App\Models\ImportLog;
 use App\Models\MisReport;
 use App\Repositories\CachedMisRepository;
+use App\Services\CachedAnalyticsService;
 use App\Services\CsvProcessingService;
 use App\Services\MISService;
+use App\Support\TenantContext;
 use Barryvdh\DomPDF\Facade\Pdf;
-use Exception;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
@@ -23,6 +24,44 @@ use Carbon\Carbon;
 
 class MISController extends Controller
 {
+    public function admissionRange(Request $request, string $branch, \App\Services\ReportRangeImport $import): JsonResponse
+    {
+        return $this->reportRange($request, $branch, $import, 'admission');
+    }
+
+    public function surgeryRange(Request $request, string $branch, \App\Services\ReportRangeImport $import): JsonResponse
+    {
+        return $this->reportRange($request, $branch, $import, 'surgery');
+    }
+
+    public function billRange(Request $request, string $branch, \App\Services\ReportRangeImport $import): JsonResponse
+    {
+        return $this->reportRange($request, $branch, $import, 'bill_items');
+    }
+
+    public function cashierRange(Request $request, string $branch, \App\Services\ReportRangeImport $import): JsonResponse
+    {
+        return $this->reportRange($request, $branch, $import, 'cashier');
+    }
+
+    private function reportRange(Request $request, string $branch, \App\Services\ReportRangeImport $import, string $report): JsonResponse
+    {
+        $data = $request->validate([
+            'file' => ['required', 'file', 'extensions:csv', 'mimes:csv,txt', 'max:' . config('imports.max_file_kilobytes')],
+            'approval' => ['nullable', 'string', 'max:1000000', 'required_if:confirm,true'],
+            'confirm' => ['sometimes', 'boolean'],
+        ]);
+
+        return response()->json($import->handle(
+            $data['file'],
+            $branch,
+            $request->user()->id,
+            $request->user()->name,
+            $request->boolean('confirm') ? $data['approval'] : null,
+            $report,
+        ));
+    }
+
     /**
      * @param MISService $misService
      * @param CsvProcessingService $csvService
@@ -44,50 +83,7 @@ class MISController extends Controller
      */
     public function upload(MISUploadRequest $request, string $branch): JsonResponse
     {
-        $startMs = (int) round(microtime(true) * 1000);
-        try {
-            $branchEnum = $request->branch();
-            $date       = $request->reportDate();
-
-            // 1. Process CSV files → each file gets its own transaction + ImportLog row.
-            //    Soft-delete is scoped to exact (branch, billing_date) only.
-            $imported = $this->csvService->process(
-                branch: $branchEnum,
-                date: $date,
-                billFile: $request->file('bill_file'),
-                cashierFile: $request->file('cashier_file'),
-                packageFile: $request->file('package_file'),
-                erFile: $request->file('er_file'),
-                ipFile: $request->file('ip_file'),
-                surgeryFile: $request->file('surgery_file'),
-                userId: $request->user()?->id,
-                uploadedBy: $request->user()?->name ?? 'system',
-            );
-
-            // 2. Generate MIS report from freshly imported data
-            $sources = $imported['sources'] ?? [];
-            $report  = $this->misService->generateMIS($branchEnum, $date, $sources);
-
-            AuditLog::record('upload', [
-                'branch'   => $branch,
-                'date'     => $date,
-                'imported' => array_diff_key($imported, ['sources' => null, 'logs' => null]),
-                'sources'  => $sources,
-            ], $branch, $date, $request);
-
-            return response()->json([
-                'success'  => true,
-                'message'  => 'Files processed and MIS report generated successfully.',
-                'imported' => array_diff_key($imported, ['logs' => null]),
-                'logs'     => $imported['logs'] ?? [],
-                'data'     => $report,
-            ]);
-        } catch (Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Upload failed: ' . $e->getMessage(),
-            ], 422);
-        }
+        return $this->processImport($request, false);
     }
 
     /**
@@ -97,109 +93,110 @@ class MISController extends Controller
      */
     public function uploadSingle(MISUploadSingleRequest $request, string $branch): JsonResponse
     {
-        $startMs    = (int) round(microtime(true) * 1000);
-        $branchEnum = $request->branch();
-        $date       = $request->reportDate();
+        return $this->processImport($request, true);
+    }
 
-        try {
-            // Each file gets its own transaction + ImportLog. Soft-delete is exact-date only.
-            $imported = $this->csvService->process(
-                branch: $branchEnum,
-                date: $date,
-                billFile: $request->file('bill_file'),
-                cashierFile: $request->file('cashier_file'),
-                packageFile: $request->file('package_file'),
-                erFile: $request->file('er_file'),
-                ipFile: $request->file('ip_file'),
-                surgeryFile: $request->file('surgery_file'),
-                userId: $request->user()?->id,
-                uploadedBy: $request->user()?->name ?? 'system',
-            );
+    private function processImport(MISUploadRequest|MISUploadSingleRequest $request, bool $single): JsonResponse
+    {
+        abort_unless(TenantContext::id(), 403);
+        $branch = $request->branch();
+        $date = $request->reportDate();
+        $user = $request->user();
 
-            $sources = $imported['sources'] ?? [];
-            $report  = $this->misService->generateMIS($branchEnum, $date, $sources);
+        $imported = $this->csvService->process(
+            branch: $branch,
+            date: $date,
+            billFile: $request->file('bill_file'),
+            cashierFile: $request->file('cashier_file'),
+            packageFile: $request->file('package_file'),
+            erFile: $request->file('er_file'),
+            ipFile: $request->file('ip_file'),
+            surgeryFile: $request->file('surgery_file'),
+            userId: $user->id,
+            uploadedBy: $user->name,
+        );
 
-            // Determine which single type was uploaded (for audit log)
-            $typeMap = [
-                'bill'    => 'bill_file',
-                'cashier' => 'cashier_file',
-                'package' => 'package_file',
-                'er'      => 'er_file',
-                'ip'      => 'ip_file',
-                'surgery' => 'surgery_file',
-            ];
-            $uploadedType = null;
-            foreach ($typeMap as $type => $field) {
-                if ($request->hasFile($field)) {
-                    $uploadedType = $type;
-                    break;
-                }
-            }
+        $logs = $imported['logs'];
+        abort_if($logs === [], 422, 'The selected branch has no supported CSV files in this upload.');
+        $sources = $imported['sources'];
+        $reportType = $single ? array_key_first($logs) : null;
+        $report = $this->misService->generateMIS($branch, $date, $sources);
+        unset($imported['logs'], $imported['sources']);
 
-            AuditLog::record('upload_single', [
-                'branch'   => $branch,
-                'date'     => $date,
-                'type'     => $uploadedType,
-                'imported' => array_diff_key($imported, ['sources' => null, 'logs' => null]),
-            ], $branch, $date, $request);
+        AuditLog::record($single ? 'upload_single' : 'upload', [
+            'branch' => $branch->value,
+            'date' => $date,
+            'type' => $reportType,
+            'imported' => $imported,
+            'sources' => $sources,
+            'queued' => false,
+        ], $branch->value, $date);
 
+        $failed = array_filter($logs, fn (array $log) => ! $log['success']);
+        if ($failed) {
             return response()->json([
-                'success'     => true,
-                'message'     => 'File imported successfully.',
-                'imported'    => array_diff_key($imported, ['logs' => null]),
-                'logs'        => $imported['logs'] ?? [],
-                'report_type' => $uploadedType,
-                'data'        => $report,
-            ]);
-        } catch (Exception $e) {
-            return response()->json(['success' => false, 'message' => 'Upload failed: ' . $e->getMessage()], 422);
+                'success' => false,
+                'message' => 'Import failed for ' . implode(', ', array_keys($failed)) . '. Check the CSV headings and report date. See Import History for details.',
+                'errors' => ['file' => array_column($failed, 'error_message')],
+            ], 422);
         }
+
+        return response()->json([
+            'success' => true,
+            'queued' => false,
+            'message' => $single
+                ? 'File imported successfully.'
+                : 'Files processed and MIS report generated successfully.',
+            'imported' => $imported,
+            'logs' => $logs,
+            'report_type' => $reportType,
+            'data' => $report,
+        ]);
     }
 
     /**
      * Return the latest import status for every report type for a branch.
      * GET /api/mis/{branch}/import-status
      */
-    public function importStatus(Request $request, string $branch): JsonResponse
+    public function importStatus(string $branch): JsonResponse
     {
         $types = ['bill_items', 'cashier', 'er', 'ip', 'surgery', 'package'];
+        $logs = ImportLog::where('branch', $branch);
+
         $result = [];
-
         foreach ($types as $type) {
-            $log = ImportLog::where('branch', $branch)
-                ->whereNull('rolled_back_at')
-                ->where(function ($q) use ($type) {
-                    $q->where('report_type', $type)
-                        ->orWhereJsonContains('files_uploaded', $type);
-                })
-                ->latest()
-                ->first();
-
-            $result[$type] = $log ? [
-                'status'      => $log->status,
-                'log_id'      => $log->id,
-                'imported_at' => $log->created_at?->toIso8601String(),
-                'rows'        => $log->rows_imported,
-                'skipped'     => $log->rows_skipped,
-                'errors'      => $log->rows_errored,
-                'period_from' => $log->period_from?->toDateString(),
-                'period_to'   => $log->period_to?->toDateString(),
-                'report_date' => $log->report_date?->toDateString(),
-                'uploaded_by' => $log->uploaded_by,
-                'duration_ms' => $log->duration_ms,
-            ] : ['status' => 'pending'];
+            $log = (clone $logs)->whereNull('rolled_back_at')->where(fn ($query) => $query
+                ->where('report_type', $type)->orWhereJsonContains('files_uploaded', $type))
+                ->latest()->orderByDesc('id')->first();
+            $result[$type] = $log ? $this->importStatusRow($log) : ['status' => 'pending'];
         }
 
-        // Compute overall period from all uploaded types
-        $froms = collect($result)->filter(fn($r) => !empty($r['period_from']))->pluck('period_from');
-        $tos   = collect($result)->filter(fn($r) => !empty($r['period_to']))->pluck('period_to');
+        $froms = array_column($result, 'period_from');
+        $tos = array_column($result, 'period_to');
 
         return response()->json([
             'success'      => true,
             'data'         => $result,
-            'overall_from' => $froms->min(),
-            'overall_to'   => $tos->max(),
+            'overall_from' => $froms ? min($froms) : null,
+            'overall_to'   => $tos ? max($tos) : null,
         ]);
+    }
+
+    private function importStatusRow(ImportLog $log): array
+    {
+        return [
+            'status'      => $log->status,
+            'log_id'      => $log->id,
+            'imported_at' => $log->created_at?->toIso8601String(),
+            'rows'        => $log->rows_imported,
+            'skipped'     => $log->rows_skipped,
+            'errors'      => $log->rows_errored,
+            'period_from' => $log->period_from?->toDateString(),
+            'period_to'   => $log->period_to?->toDateString(),
+            'report_date' => $log->report_date?->toDateString(),
+            'uploaded_by' => $log->uploaded_by,
+            'duration_ms' => $log->duration_ms,
+        ];
     }
 
     /**
@@ -213,8 +210,21 @@ class MISController extends Controller
 
         $query = ImportLog::orderByDesc('created_at');
         if ($branch) $query->where('branch', $branch);
+        if ($type = $request->input('type')) $query->where(function ($q) use ($type) {
+            $q->where('report_type', $type)->orWhereJsonContains('files_uploaded', $type);
+        });
+        if ($status = $request->input('status')) $query->where('status', $status);
+        if ($from = $request->input('from')) $query->whereDate('report_date', '>=', $from);
+        if ($to = $request->input('to')) $query->whereDate('report_date', '<=', $to);
+        if ($user = trim((string) $request->input('user', ''))) $query->where('uploaded_by', 'like', "%{$user}%");
+        if ($search = trim((string) $request->input('search', ''))) $query->where(function ($q) use ($search) {
+            $q->where('branch', 'like', "%{$search}%")
+                ->orWhere('report_type', 'like', "%{$search}%")
+                ->orWhere('uploaded_by', 'like', "%{$search}%")
+                ->orWhere('notes', 'like', "%{$search}%");
+        });
 
-        $logs = $query->paginate($limit);
+        $logs = $query->paginate($limit)->withQueryString();
 
         return response()->json([
             'success' => true,
@@ -246,41 +256,47 @@ class MISController extends Controller
             return response()->json(['success' => false, 'message' => 'Access denied for this branch.'], 403);
         }
 
-        try {
-            $branchEnum = Branch::from($log->branch);
-            $date       = $log->report_date->toDateString();
-
-            // Delete via the single canonical method — do NOT duplicate this logic here
-            $this->csvService->deleteForBranchDate($branchEnum, $date);
-
-            // Remove the materialized MIS snapshot so the dashboard does not
-            // serve aggregated figures from data that no longer exists
-            MisReport::where('branch', $log->branch)
-                ->whereDate('report_date', $date)
-                ->delete();
-
-            CachedMisRepository::bustFor($log->branch, $date);
-
-            // Mark log
-            $log->update([
-                'rolled_back_at' => now(),
-                'rolled_back_by' => $request->user()?->name ?? 'system',
-                'status'         => 'rolled_back',
-            ]);
-
-            AuditLog::record('import_rollback', [
-                'import_log_id' => $id,
-                'branch'        => $log->branch,
-                'date'          => $date,
-            ], $log->branch, $date, $request);
-
-            return response()->json([
-                'success' => true,
-                'message' => "Rolled back {$log->rows_imported} rows for {$log->branch} on {$date}.",
-            ]);
-        } catch (\Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
+        if ($log->status === 'processing') {
+            return response()->json(['success' => false, 'message' => 'Wait for this import to finish before rolling it back.'], 409);
         }
+
+        $branchEnum = Branch::from($log->branch);
+        $date       = $log->report_date->toDateString();
+
+        $deleted = $this->csvService->deleteSourceForBranchDate(
+            $branchEnum,
+            $date,
+            $log->report_type
+        );
+
+        // Remove the materialized MIS snapshot so the dashboard does not
+        // serve aggregated figures from data that no longer exists
+        MisReport::where('branch', $log->branch)
+            ->whereDate('report_date', $date)
+            ->delete();
+
+        CachedMisRepository::bustFor($log->branch, $date);
+        CachedAnalyticsService::bustForBranch($log->branch);
+
+        // Mark log
+        $log->update([
+            'rolled_back_at' => now(),
+            'rolled_back_by' => $request->user()?->name ?? 'system',
+            'status'         => 'rolled_back',
+        ]);
+
+        AuditLog::record('import_rollback', [
+            'import_log_id' => $id,
+            'branch'        => $log->branch,
+            'date'          => $date,
+            'source'        => $log->report_type,
+            'rows_deleted'  => $deleted,
+        ], $log->branch, $date, $request);
+
+        return response()->json([
+            'success' => true,
+            'message' => "Rolled back {$deleted} {$log->report_type} rows for {$log->branch} on {$date}.",
+        ]);
     }
 
     /**
@@ -293,23 +309,16 @@ class MISController extends Controller
      */
     public function show(MISRequest $request, string $branch, string $date): JsonResponse
     {
-        try {
-            $request->merge(['branch' => $branch, 'date' => $date]);
+        $request->merge(['branch' => $branch, 'date' => $date]);
 
-            $data = $this->misService->generateMIS($request->branch(), $request->reportDate());
+        $data = $this->misService->generateMIS($request->branch(), $request->reportDate());
 
-            AuditLog::record('report_viewed', ['branch' => $branch, 'date' => $date], $branch, $date, $request);
+        AuditLog::record('report_viewed', ['branch' => $branch, 'date' => $date], $branch, $date, $request);
 
-            return response()->json([
-                'success' => true,
-                'data'    => $data,
-            ]);
-        } catch (Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 422);
-        }
+        return response()->json([
+            'success' => true,
+            'data'    => $data,
+        ]);
     }
 
     /**
@@ -322,25 +331,18 @@ class MISController extends Controller
      */
     public function export(MISRequest $request, string $branch, string $date)
     {
-        try {
-            $request->merge(['branch' => $branch, 'date' => $date]);
+        $request->merge(['branch' => $branch, 'date' => $date]);
 
-            $data = $this->misService->generateMIS($request->branch(), $request->reportDate());
+        $data = $this->misService->generateMIS($request->branch(), $request->reportDate());
 
-            $filename = $this->formatReportFilename($request->branch(), $request->reportDate());
+        $filename = $this->formatReportFilename($request->branch(), $request->reportDate());
 
-            AuditLog::record('export_excel', ['branch' => $branch, 'date' => $date], $branch, $date, $request);
+        AuditLog::record('export_excel', ['branch' => $branch, 'date' => $date], $branch, $date, $request);
 
-            return \Maatwebsite\Excel\Facades\Excel::download(
-                new \App\Exports\MISExport($data),
-                "{$filename}.xlsx"
-            );
-        } catch (Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 422);
-        }
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new \App\Exports\MISExport($data),
+            "{$filename}.xlsx"
+        );
     }
 
     /**
@@ -353,25 +355,18 @@ class MISController extends Controller
      */
     public function exportPdf(MISRequest $request, string $branch, string $date)
     {
-        try {
-            $request->merge(['branch' => $branch, 'date' => $date]);
+        $request->merge(['branch' => $branch, 'date' => $date]);
 
-            $data = $this->misService->generateMIS($request->branch(), $request->reportDate());
+        $data = $this->misService->generateMIS($request->branch(), $request->reportDate());
 
-            $pdf = Pdf::loadView('exports.mis_pdf', ['data' => $data])
-                ->setPaper('a4', 'landscape');
+        $pdf = Pdf::loadView('exports.mis_pdf', ['data' => $data])
+            ->setPaper('a4', 'landscape');
 
-            $filename = $this->formatReportFilename($request->branch(), $request->reportDate());
+        $filename = $this->formatReportFilename($request->branch(), $request->reportDate());
 
-            AuditLog::record('export_pdf', ['branch' => $branch, 'date' => $date], $branch, $date, $request);
+        AuditLog::record('export_pdf', ['branch' => $branch, 'date' => $date], $branch, $date, $request);
 
-            return $pdf->download("{$filename}.pdf");
-        } catch (Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 422);
-        }
+        return $pdf->download("{$filename}.pdf");
     }
 
     /**
@@ -379,15 +374,11 @@ class MISController extends Controller
      */
     public function exportCsv(MISRequest $request, string $branch, string $date)
     {
-        try {
-            $request->merge(['branch' => $branch, 'date' => $date]);
-            $data     = $this->misService->generateMIS($request->branch(), $request->reportDate());
-            $filename = $this->formatReportFilename($request->branch(), $request->reportDate(), 'MIS');
-            AuditLog::record('export_csv', ['branch' => $branch, 'date' => $date], $branch, $date, $request);
-            return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\MisCsvExport($data), "{$filename}.csv", \Maatwebsite\Excel\Excel::CSV);
-        } catch (Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        $request->merge(['branch' => $branch, 'date' => $date]);
+        $data     = $this->misService->generateMIS($request->branch(), $request->reportDate());
+        $filename = $this->formatReportFilename($request->branch(), $request->reportDate(), 'MIS');
+        AuditLog::record('export_csv', ['branch' => $branch, 'date' => $date], $branch, $date, $request);
+        return \Maatwebsite\Excel\Facades\Excel::download(new \App\Exports\MisCsvExport($data), "{$filename}.csv", \Maatwebsite\Excel\Excel::CSV);
     }
 
     /**
@@ -396,18 +387,14 @@ class MISController extends Controller
      */
     public function emailReport(MISRequest $request, string $branch, string $date): JsonResponse
     {
-        try {
-            $request->validate(['to' => 'required|email']);
-            $request->merge(['branch' => $branch, 'date' => $date]);
-            $data = $this->misService->generateMIS($request->branch(), $request->reportDate());
+        $request->validate(['to' => 'required|email']);
+        $request->merge(['branch' => $branch, 'date' => $date]);
+        $data = $this->misService->generateMIS($request->branch(), $request->reportDate());
 
-            \App\Jobs\EmailReportJob::dispatch($data, $request->input('to'), $branch, $date);
-            AuditLog::record('email_queued', ['to' => $request->input('to'), 'branch' => $branch, 'date' => $date], $branch, $date, $request);
+        \App\Jobs\EmailReportJob::dispatch($data, $request->input('to'), $branch, $date, TenantContext::id());
+        AuditLog::record('email_queued', ['to' => $request->input('to'), 'branch' => $branch, 'date' => $date], $branch, $date, $request);
 
-            return response()->json(['success' => true, 'message' => 'Report email queued successfully.']);
-        } catch (Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        return response()->json(['success' => true, 'message' => 'Report email queued successfully.']);
     }
 
     /**
@@ -418,19 +405,12 @@ class MISController extends Controller
      */
     public function dashboard(string $date): JsonResponse
     {
-        try {
-            $summary = $this->misService->getDashboardSummary($date);
+        $summary = $this->misService->getDashboardSummary($date);
 
-            return response()->json([
-                'success' => true,
-                'data'    => $summary,
-            ]);
-        } catch (Exception $e) {
-            return response()->json([
-                'success' => false,
-                'message' => $e->getMessage(),
-            ], 422);
-        }
+        return response()->json([
+            'success' => true,
+            'data'    => $summary,
+        ]);
     }
 
     /**
@@ -439,12 +419,25 @@ class MISController extends Controller
      */
     public function printPreview(string $branch, string $date)
     {
+        $user = auth()->user();
+        if (! $user) {
+            abort(401, 'Authentication required.');
+        }
+        if (! $user->canAccessBranch($branch)) {
+            abort(403, 'Access denied for this branch.');
+        }
+
+        $tenantId = $user->tenant_id ?: \App\Support\TenantContext::defaultId();
+        if ($tenantId) {
+            \App\Support\TenantContext::set((int) $tenantId);
+        }
+
         try {
             $branchEnum = \App\Enums\Branch::from($branch);
             $data       = $this->misService->generateMIS($branchEnum, $date);
             return view('print_preview', compact('data', 'branch', 'date'));
-        } catch (Exception $e) {
-            abort(422, $e->getMessage());
+        } finally {
+            \App\Support\TenantContext::forget();
         }
     }
 
@@ -455,30 +448,26 @@ class MISController extends Controller
      */
     public function exportBrm(Request $request, string $branch)
     {
-        try {
-            $branchEnum = \App\Enums\Branch::from($branch);
-            $from = $request->query('from') ?: Carbon::today()->toDateString();
-            $to   = $request->query('to')   ?: $from;
+        $branchEnum = \App\Enums\Branch::from($branch);
+        $from = $request->query('from') ?: Carbon::today()->toDateString();
+        $to   = $request->query('to')   ?: $from;
 
-            $fromDt = Carbon::createFromFormat('Y-m-d', $from);
-            $toDt   = Carbon::createFromFormat('Y-m-d', $to);
+        $fromDt = Carbon::createFromFormat('Y-m-d', $from);
+        $toDt   = Carbon::createFromFormat('Y-m-d', $to);
 
-            $branchShort = strtoupper(substr($branch, 0, 3));
-            $filename    = "BRM-{$branchShort}-{$fromDt->format('dMY')}-{$toDt->format('dMY')}";
+        $branchShort = strtoupper(substr($branch, 0, 3));
+        $filename    = "BRM-{$branchShort}-{$fromDt->format('dMY')}-{$toDt->format('dMY')}";
 
-            AuditLog::record('export_brm', [
-                'branch' => $branch,
-                'from' => $from,
-                'to' => $to,
-            ], $branch, $from, $request);
+        AuditLog::record('export_brm', [
+            'branch' => $branch,
+            'from' => $from,
+            'to' => $to,
+        ], $branch, $from, $request);
 
-            return \Maatwebsite\Excel\Facades\Excel::download(
-                new \App\Exports\BRMExport($branchEnum->value, $from, $to),
-                "{$filename}.xlsx"
-            );
-        } catch (Exception $e) {
-            return response()->json(['success' => false, 'message' => $e->getMessage()], 422);
-        }
+        return \Maatwebsite\Excel\Facades\Excel::download(
+            new \App\Exports\BRMExport($branchEnum->value, $from, $to),
+            "{$filename}.xlsx"
+        );
     }
 
     private function formatReportFilename(\App\Enums\Branch $branchEnum, string $date, string $prefix = 'Sales VS Collection'): string

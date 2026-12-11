@@ -2,7 +2,7 @@
 
 namespace App\Services;
 
-use Illuminate\Support\Facades\DB;
+use App\Models\BillItem;
 
 class BrmService
 {
@@ -12,17 +12,14 @@ class BrmService
      */
     public function buildBrmData(string $branch, string $from, string $to): array
     {
-        // Only 'Sale' rows — DB status values are 'Sale' and 'Refund'.
-        // The previous whereNotIn('status',['Cancelled','Refunded']) matched nothing
-        // because 'Refunded' ≠ 'Refund', so refund rows were silently included.
-        $baseQuery = fn() => DB::table('bill_items')
+        $baseQuery = fn () => BillItem::query()
             ->where('branch', $branch)
             ->whereBetween('bill_date', [$from, $to])
-            ->where('status', 'Sale')
             ->whereNotNull('treating_doctor')
             ->where('treating_doctor', '!=', '');
 
         $items = $baseQuery()
+            ->netRevenue()
             ->selectRaw('patient_type, treating_doctor, treating_doctor_speciality, service_type, SUM(net_amount) AS total_amt')
             ->groupBy('patient_type', 'treating_doctor', 'treating_doctor_speciality', 'service_type')
             ->get();
@@ -30,6 +27,7 @@ class BrmService
         // ER/IP visit counts: use DISTINCT visit_id from bill_items instead of the
         // admissions tables, which can be incomplete when patients are still admitted.
         $erCounts = $baseQuery()
+            ->saleStatus()
             ->where('patient_type', 'ER')
             ->selectRaw('treating_doctor, COUNT(DISTINCT visit_id) as cnt')
             ->groupBy('treating_doctor')
@@ -37,6 +35,7 @@ class BrmService
             ->toArray();
 
         $ipCounts = $baseQuery()
+            ->saleStatus()
             ->where('patient_type', 'IP')
             ->selectRaw('treating_doctor, COUNT(DISTINCT visit_id) as cnt')
             ->groupBy('treating_doctor')
@@ -45,6 +44,7 @@ class BrmService
 
         // Consultation visit counts: DISTINCT visit_id so multi-line bills count once.
         $opConsultVisits = $baseQuery()
+            ->saleStatus()
             ->where('patient_type', 'OP')
             ->whereRaw("LOWER(service_type) LIKE '%consult%'")
             ->selectRaw('treating_doctor, COUNT(DISTINCT visit_id) as cnt')

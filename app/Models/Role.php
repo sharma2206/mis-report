@@ -2,7 +2,7 @@
 
 namespace App\Models;
 
-use Illuminate\Database\Eloquent\Model;
+use Spatie\Permission\Models\Role as Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -13,16 +13,43 @@ class Role extends Model
     use SoftDeletes;
 
     protected $fillable = [
-        'name', 'slug', 'description', 'type', 'is_system', 'is_active',
-        'color', 'icon', 'metadata', 'created_by',
+        'tenant_id',
+        'name',
+        'slug',
+        'guard_name',
+        'description',
+        'type',
+        'is_system',
+        'is_active',
+        'color',
+        'icon',
+        'metadata',
+        'created_by',
     ];
+
+    protected static function booted(): void
+    {
+        static::addGlobalScope('tenant', function ($query) {
+            $tenant = \App\Support\TenantContext::id();
+            if ($tenant !== null) {
+                $query->where(fn ($q) => $q->whereNull('roles.tenant_id')->orWhere('roles.tenant_id', $tenant));
+            }
+        });
+    }
+
+    public static function validateAssignmentIds(array $ids): void
+    {
+        if (static::whereKey($ids)->count() !== count(array_unique($ids))) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['role_ids' => 'Choose roles available in this tenant.']);
+        }
+    }
 
     protected function casts(): array
     {
         return [
             'is_system' => 'boolean',
             'is_active' => 'boolean',
-            'metadata'  => 'array',
+            'metadata' => 'array',
         ];
     }
 
@@ -46,6 +73,11 @@ class Role extends Model
     public function createdBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'created_by');
+    }
+
+    public function tenant(): BelongsTo
+    {
+        return $this->belongsTo(Tenant::class);
     }
 
     public function getBranchListAttribute(): array

@@ -9,20 +9,52 @@ use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithChunkReading;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
+use Maatwebsite\Excel\Concerns\RemembersChunkOffset;
+use Maatwebsite\Excel\Concerns\WithCustomValueBinder;
+use PhpOffice\PhpSpreadsheet\Cell\Cell;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\Cell\DefaultValueBinder;
 
-class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
+class BillItemImport extends DefaultValueBinder implements ToCollection, WithHeadingRow, WithChunkReading, WithCustomValueBinder
 {
+    use RemembersChunkOffset;
+
+    public const CREATION_DATE_COLUMN = 'bill_refund_creation_date_time';
+
+    private array $quantityColumns = [];
+
+    public int $sourceRowOffset = 0;
+
+    public function bindValue(Cell $cell, mixed $value): bool
+    {
+        // Keep quantity text intact while the default binder handles other fields.
+        $column = $cell->getColumn();
+        if ($cell->getRow() === 1 && in_array(strtolower(trim((string) $value)), ['quantity', 'qty'], true)) {
+            $this->quantityColumns[$column] = true;
+        }
+        if ($cell->getRow() > 1 && isset($this->quantityColumns[$column])) {
+            $cell->setValueExplicit($value, DataType::TYPE_STRING);
+
+            return true;
+        }
+
+        return parent::bindValue($cell, $value);
+    }
+
     public int $rowCount = 0;
 
     public function __construct(
         private Branch $branch,
+        private string $date,
     ) {}
 
     public function collection(Collection $rows): void
     {
         $insert = [];
 
+        $sourceRow = ($this->getChunkOffset() ?? 2) + $this->sourceRowOffset;
         foreach ($rows as $row) {
+            $rowNumber = $sourceRow++;
             $uhid   = trim($this->getValue($row, ['uhid'], ''));
             $billNo = trim($this->getValue($row, ['bill_no', 'billno', 'bill_number'], ''));
 
@@ -67,7 +99,7 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
             $billCreationDateTime = $this->getValue(
                 $row,
                 [
-                    'bill_refund_creation_date_time',
+                    self::CREATION_DATE_COLUMN,
                     'bill / refund creation date time',
                     'bill/refund creation date time',
                     'bill refund creation date time',
@@ -80,13 +112,16 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
                 trim((string) $billCreationDateTime) === ''
             ) {
 
-                throw new \RuntimeException(
-                    'Bill / Refund Creation Date Time is missing for Bill No: '
-                        . ($billNo ?: 'Unknown')
-                );
+                throw new \DomainException("CSV row {$rowNumber}: Bill / Refund Creation Date Time is missing.");
             }
 
-            $billDate = $this->parseBillDate($billCreationDateTime);
+            $billDate = self::reportDate($billCreationDateTime);
+            if ($billDate === null) {
+                throw new \DomainException("CSV row {$rowNumber}: Bill / Refund Creation Date Time is invalid.");
+            }
+            if ($billDate !== $this->date) {
+                throw new \DomainException("CSV row {$rowNumber}: bill date {$billDate} differs from the selected date {$this->date}. Use the Bill Items card to preview a multi-day CSV.");
+            }
 
             /*
              * ---------------------------------------------------------
@@ -129,14 +164,13 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
                 'Active'
             );
 
-            $quantity = $this->getValue(
-                $row,
-                [
-                    'quantity',
-                    'qty',
-                ],
-                1
-            );
+            // Historical CSV callers can omit the column entirely.
+            $hasQuantity = $row->has('quantity') || $row->has('qty');
+            $token = trim((string) $this->getValue($row, ['quantity', 'qty'], $hasQuantity ? '' : '1'));
+            if ($error = self::quantityError($token)) {
+                throw new \DomainException("CSV row {$rowNumber}: {$error}");
+            }
+            $quantity = (int) $token;
 
             /*
              * ---------------------------------------------------------
@@ -145,7 +179,7 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
              */
             $insert[] = [
                 'branch'                   => $this->branch->value,
-                'bill_date'                => $this->parseDateOnly($this->getValue($row, ['bill_refund_creation_date_time'], null)) ?? $this->date,
+                'bill_date'                => $billDate,
                 'bill_no'                  => $billNo ?: null,
                 'uhid'                     => $uhid ?: null,
                 'patient_id'               => $uhid ?: trim($this->getValue($row, ['patient_id'], '')),
@@ -173,7 +207,7 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
                 'amount'                   => $amount,
                 'discount_amount'          => round($discount, 2),
                 'net_amount'               => $netAmount,
-                'quantity'                 => (int) ($row['quantity'] ?? 1),
+                'quantity'                 => $quantity,
                 'payment_mode'             => trim($this->getValue($row, ['settlement_payment_modes', 'payment_mode', 'payment_method'], '')) ?: null,
                 'status'                   => $this->normalizeStatus($row['status'] ?? null),
                 'created_at'               => now(),
@@ -187,7 +221,7 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
         if (!empty($insert)) {
 
             foreach (array_chunk($insert, 500) as $chunk) {
-                BillItem::insert($chunk);
+                BillItem::insert(\App\Support\TenantContext::stamp($chunk));
             }
 
             $this->rowCount += count($insert);
@@ -197,6 +231,15 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
     public function chunkSize(): int
     {
         return 1000;
+    }
+
+    public static function quantityError(string $token): ?string
+    {
+        return match (true) {
+            ! preg_match('/^[+-]?[0-9]+(?:\.0+)?$/D', $token) => 'Quantity must be a non-blank whole number.',
+            $token < -2147483648 || $token > 2147483647 => 'Quantity is outside the signed INT range.',
+            default => null,
+        };
     }
 
     private function getValue($row, array $keys, $default = 0)
@@ -216,7 +259,7 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
 
             if (
                 array_key_exists($key, $row) &&
-                $this->hasValue($row[$key])
+                trim((string) $row[$key]) !== ''
             ) {
                 return $row[$key];
             }
@@ -239,7 +282,7 @@ class BillItemImport implements ToCollection, WithHeadingRow, WithChunkReading
         return $default;
     }
 
-    private function parseDateOnly($value): ?string
+    public static function reportDate(mixed $value): ?string
     {
         if (!$value || trim((string) $value) === '') {
             return null;

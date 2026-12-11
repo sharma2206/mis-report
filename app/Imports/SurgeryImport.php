@@ -12,6 +12,23 @@ use Maatwebsite\Excel\Concerns\WithChunkReading;
 
 class SurgeryImport implements ToCollection, WithHeadingRow, WithChunkReading
 {
+    public const DATE_COLUMNS = ['surgery_start_date_and_time', 'surgery_start_date_time', 'surgery_startdate_and_time', 'surgery_scheduled_date_time', 'surgery_scheduled_date_and_time'];
+
+    public static function reportDate(array $row): ?string
+    {
+        foreach (self::DATE_COLUMNS as $column) {
+            $value = trim((string) ($row[$column] ?? ''));
+            foreach (['d/m/Y, h:i a', 'd/m/Y', 'Y-m-d H:i:s', 'Y-m-d'] as $format) {
+                $date = \DateTimeImmutable::createFromFormat('!'.$format, strtolower($value));
+                if ($date && $date->format($format) === strtolower($value)) {
+                    return $date->format('Y-m-d');
+                }
+            }
+        }
+
+        return null;
+    }
+
     public int $rowCount = 0;
 
     public function __construct(
@@ -31,9 +48,16 @@ class SurgeryImport implements ToCollection, WithHeadingRow, WithChunkReading
                 continue;
             }
 
+            $surgeryDate = self::reportDate($row->all()) ?? $this->date;
+            if ($surgeryDate !== $this->date) {
+                throw new \RuntimeException(
+                    "Surgery date {$surgeryDate} does not match selected import date {$this->date}. Use Individual Import to preview a multi-day surgery file."
+                );
+            }
+
             $insert[] = [
                 'branch'               => $this->branch->value,
-                'surgery_date'         => $this->parseDateOnly($this->getValue($row, ['surgery_start_date_and_time', 'surgery_scheduled_date_time'], null)) ?? $this->date,
+                'surgery_date'         => $surgeryDate,
                 'admission_no'         => $admissionNo ?: null,
                 'uhid'                 => trim($row['uhid'] ?? '') ?: null,
                 'patient_name'         => trim($row['patient_name'] ?? '') ?: null,
@@ -97,7 +121,7 @@ class SurgeryImport implements ToCollection, WithHeadingRow, WithChunkReading
 
         if (!empty($insert)) {
             foreach (array_chunk($insert, 500) as $chunk) {
-                Surgery::insert($chunk);
+                Surgery::insert(\App\Support\TenantContext::stamp($chunk));
             }
             $this->rowCount += count($insert);
         }

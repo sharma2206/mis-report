@@ -11,15 +11,16 @@ import {
 import EChart from '../components/ui/EChart';
 import DataTable from '../components/ui/DataTable';
 import { AppLayout } from '../components/layout/AppLayout';
+import { PageHeader } from '../components/ui/PageHeader';
 import { Section } from '../components/ui/Section';
 import { EmptyState } from '../components/ui/EmptyState';
 import { TableSkeleton } from '../components/ui/Skeleton';
 import { PageDateBar } from '../components/ui/PageDateBar';
+import { usePageRange } from '../hooks/usePageRange';
 import { selectToken } from '../store/authSlice';
-import { selectBranch, selectDate } from '../store/reportSlice';
+import { selectBranch } from '../store/reportSlice';
 import { surgeryAnalyticsApi } from '../services/api';
 import { CHART_PALETTE } from '../constants';
-import { monthStart, today } from '../utils/dateHelpers';
 import { cn } from '../utils/cn';
 
 const col = createColumnHelper();
@@ -142,11 +143,8 @@ function OtHeatmap({ data }) {
 export default function SurgeryDashboard() {
     const token  = useSelector(selectToken);
     const branch = useSelector(selectBranch);
-    const date   = useSelector(selectDate);
-    const todayStr = today();
 
-    const [from,   setFrom]   = useState(() => monthStart(date) || date);
-    const [to,     setTo]     = useState(date);
+    const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
     const [activeTab, setActiveTab] = useState('overview');
 
@@ -181,46 +179,29 @@ export default function SurgeryDashboard() {
     const qual    = qualQ.data || {};
     const pay     = payQ.data  || {};
 
-    const refetchAll = () => { kpiQ.refetch(); distQ.refetch(); trendQ.refetch(); insQ.refetch(); };
+    const activeQueries = [kpiQ, distQ, trendQ, insQ, surgQ, otQ, anaQ, patQ, qualQ, payQ].filter((query) => query.isEnabled);
+    const refetchAll = () => activeQueries.forEach((query) => query.refetch());
     const isLoading = kpiQ.isLoading;
 
-    const topbar = (
-        <div className="bg-white border-b border-slate-200 px-5 py-3 flex items-center gap-3">
-            <div className="w-8 h-8 rounded-xl bg-gradient-to-br from-red-500 to-orange-500 flex items-center justify-center shadow-sm">
-                <Scissors className="w-4 h-4 text-white" />
-            </div>
-            <div className="flex-1">
-                <h1 className="text-[15px] font-800 text-slate-800">Surgery Analytics</h1>
-                <p className="text-[11px] text-slate-400">{p.from} – {p.to}</p>
-            </div>
-            <button onClick={refetchAll} className="w-8 h-8 flex items-center justify-center border border-slate-200 rounded-lg text-slate-500 hover:bg-slate-50 transition-colors">
-                <RefreshCw className={cn('w-3.5 h-3.5', kpiQ.isFetching && 'animate-spin text-red-500')} />
-            </button>
-        </div>
-    );
-
     return (
-        <AppLayout topbar={topbar}>
-            {/* Tab Bar */}
-            <div className="bg-white border-b border-slate-200 px-4 flex gap-1 flex-shrink-0 no-print">
-                {TABS.map(tab => (
-                    <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-                        className={cn('flex items-center gap-1.5 px-3 py-2.5 text-[12px] font-600 border-b-2 transition-colors whitespace-nowrap',
-                            activeTab === tab.id ? 'border-red-500 text-red-600' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300')}>
-                        <tab.icon className="w-3.5 h-3.5" />{tab.label}
-                    </button>
-                ))}
-            </div>
-
-            <main className="flex-1 overflow-y-auto p-4 space-y-4">
+        <AppLayout topbar={<PageHeader title="Surgery Analytics" icon={Scissors} description="Review procedure volumes, surgeon activity and operating theatre utilization." />}>
+            <main className="space-y-4 p-4 sm:p-6">
                 {/* Date range selector */}
                 <PageDateBar
                     from={from} to={to}
-                    accentColor="red"
-                    onRange={({ from: f, to: t }) => { setFrom(f); setTo(t); }}
+                    onRange={setPageRange}
+                    onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={refetchAll}
-                    isRefreshing={isLoading}
+                    isRefreshing={activeQueries.some((query) => query.isFetching)}
                 />
+                <nav aria-label="Surgery sections" className="workspace-panel flex gap-2 overflow-auto p-2 no-print">
+                    {TABS.map(({ id, icon: Icon, label }) => (
+                        <button key={id} type="button" aria-pressed={activeTab === id} onClick={() => setActiveTab(id)}
+                            className="workspace-control shrink-0 whitespace-nowrap">
+                            <Icon className="size-4" aria-hidden="true" />{label}
+                        </button>
+                    ))}
+                </nav>
 
                 <AnimatePresence mode="wait">
                 {activeTab === 'overview' && (

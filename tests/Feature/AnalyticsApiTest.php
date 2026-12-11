@@ -1,0 +1,188 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\BillItem;
+use App\Models\IpAdmission;
+use App\Models\Surgery;
+use App\Models\User;
+use App\Support\TenantContext;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AnalyticsApiTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_net_revenue_reconciles_for_dashboard_trend_services_and_mis(): void
+    {
+        $admin = User::factory()->admin()->create();
+        foreach ([
+            ['chromepet', 'Sale', 'OP', 'Consultation', 'Cardiology', 100],
+            ['chromepet', 'Refund', 'OP', 'Consultation', 'Cardiology', -20],
+            ['chromepet', 'Active', 'OP', 'Consultation', 'Cardiology', 25],
+            ['chromepet', 'Sale', 'OP', 'Pharmacy', 'Cardiology', 30],
+            ['chromepet', 'Refund', 'OP', 'Pharmacy', 'Cardiology', -5],
+            ['chromepet', 'Sale', null, 'Other', null, 7],
+            ['chromepet', 'Cancelled', 'OP', 'Consultation', 'Cardiology', 900],
+            ['oragadam', 'Sale', 'ER', 'Consultation', 'Emergency', 40],
+        ] as [$branch, $status, $type, $service, $department, $amount]) {
+            BillItem::factory()->forBranch($branch)->forDate('2026-11-02')->create([
+                'tenant_id' => $admin->tenant_id,
+                'status' => $status,
+                'patient_type' => $type,
+                'service_type' => $service,
+                'treating_department' => $department,
+                'net_amount' => $amount,
+            ]);
+        }
+        $this->actingAs($admin);
+        $range = 'from=2026-11-01&to=2026-11-03';
+        $branches = "branch=chromepet,oragadam&{$range}";
+
+        $this->getJson("/api/v1/analytics/kpi/chromepet,oragadam/2026-11-03?{$range}")
+            ->assertOk()->assertJsonPath('data.total_revenue', 177)->assertJsonPath('data.pharmacy_sales', 25);
+        $this->getJson("/api/v1/analytics/kpi/all/2026-11-03?{$range}")
+            ->assertOk()->assertJsonPath('data.total_revenue', 177);
+        $this->getJson("/api/v1/analytics/kpi/chromepet,invalid/2026-11-03?{$range}")
+            ->assertUnprocessable();
+
+        $day = $this->getJson("/api/v1/analytics/charts/daily-trend?{$branches}")->assertOk()->json('data.0');
+        $this->assertSame('2026-11-02', $day['day']);
+        $this->assertEquals(177, $day['revenue']);
+        $this->assertEquals(105, $day['op_revenue']);
+        $this->assertEquals(25, $day['ph_revenue']);
+        $this->assertEquals(7, $day['other_revenue']);
+        $this->assertEquals(40, $day['er_revenue']);
+
+        $service = $this->getJson("/api/v1/analytics/service-revenue?{$branches}")->assertOk();
+        $this->assertEquals(177, $service->json('data.total_revenue'));
+        $pharmacy = $this->getJson("/api/v1/analytics/service-revenue?{$branches}&service_categories[]=Pharmacy")->assertOk();
+        $this->assertEquals(25, $pharmacy->json('data.total_revenue'));
+
+        $departments = $this->getJson("/api/v1/analytics/charts/dept-revenue?{$branches}")->assertOk()->json('data');
+        $this->assertEquals(177, array_sum(array_column($departments, 'revenue')));
+        $this->getJson('/api/v1/mis/chromepet/2026-11-02')->assertOk()
+            ->assertJsonPath('data.totals.sales_ftd', 137)
+            ->assertJsonPath('data.sales.ftd.other', 7);
+    }
+
+    public function test_admissions_analytics_endpoint_queries_treating_department_without_sql_errors(): void
+    {
+        $user = User::factory()->create(['role' => 'admin', 'branch' => 'chromepet']);
+
+        IpAdmission::create([
+            'tenant_id' => TenantContext::id(),
+            'branch' => 'chromepet',
+            'admission_no' => 'ADM001',
+            'uhid' => 'UHID001',
+            'patient_name' => 'John Doe',
+            'admission_date' => '2026-11-01',
+            'treating_department' => 'Cardiology',
+            'gender' => 'Male',
+            'age' => 45,
+            'payer_type' => 'insurance',
+            'admission_source' => 'Emergency',
+        ]);
+
+        $response = $this->actingAs($user)->getJson('/api/v1/analytics/admissions?branch=chromepet&from=2026-10-31&to=2026-11-06');
+
+        $response->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.by_dept.0.department', 'Cardiology')
+            ->assertJsonPath('data.by_dept.0.count', 1)
+            ->assertJsonPath('data.by_gender.0.gender', 'Male')
+            ->assertJsonPath('data.by_gender.0.count', 1)
+            ->assertJsonPath('data.by_payer_type.0.payer_type', 'insurance')
+            ->assertJsonPath('data.by_payer_type.0.count', 1)
+            ->assertJsonPath('data.by_source.0.admission_source', 'Emergency')
+            ->assertJsonPath('data.by_source.0.count', 1);
+    }
+
+    public function test_ip_demographics_analytics_endpoint_calculates_age_brackets(): void
+    {
+        $user = User::factory()->create(['role' => 'admin', 'branch' => 'chromepet']);
+
+        IpAdmission::create([
+            'tenant_id' => TenantContext::id(),
+            'branch' => 'chromepet',
+            'admission_no' => 'ADM002',
+            'uhid' => 'UHID002',
+            'patient_name' => 'Jane Doe',
+            'admission_date' => '2026-11-02',
+            'treating_department' => 'Orthopaedics',
+            'gender' => 'Female',
+            'age' => 25,
+            'actual_los' => 2.5,
+            'mlc' => true,
+        ]);
+        IpAdmission::create([
+            'tenant_id' => TenantContext::id(),
+            'branch' => 'chromepet',
+            'admission_no' => 'ADM003',
+            'admission_date' => '2026-11-03',
+            'age' => '30 Y',
+        ]);
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/analytics/ip-demographics?branch=chromepet&from=2026-10-31&to=2026-11-06')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.total', 2)
+            ->assertJsonPath('data.by_age_group.0.label', '19-40')
+            ->assertJsonPath('data.by_age_group.0.count', 2)
+            ->assertJsonPath('data.avg_los_days', 2.5)
+            ->assertJsonPath('data.mlc_count', 1);
+
+        $this->getJson('/api/v1/analytics/ip-demographics?branch=chromepet&from=2026-11-03&to=2026-11-03')
+            ->assertOk()
+            ->assertJsonPath('data.total', 1)
+            ->assertJsonPath('data.avg_los_days', null)
+            ->assertJsonPath('data.mlc_count', 0);
+    }
+
+    public function test_doctor_performance_returns_the_detailed_frontend_contract(): void
+    {
+        $user = User::factory()->create(['role' => 'admin', 'branch' => 'chromepet']);
+
+        BillItem::factory()->forBranch('chromepet')->forDate('2026-11-02')->create([
+            'treating_doctor' => 'Dr Contract',
+            'treating_doctor_speciality' => 'Cardiology',
+            'patient_type' => 'OP',
+            'visit_id' => 'VISIT-1',
+            'uhid' => 'UHID-DR-1',
+            'net_amount' => 1200,
+            'discount_amount' => 100,
+            'status' => 'Sale',
+        ]);
+        IpAdmission::create([
+            'tenant_id' => TenantContext::id(),
+            'branch' => 'chromepet',
+            'admission_no' => 'ADM-DR-1',
+            'uhid' => 'UHID-DR-1',
+            'admission_date' => '2026-11-02',
+            'treating_doctor' => 'Dr Contract',
+            'actual_los' => 2.5,
+        ]);
+        Surgery::create([
+            'tenant_id' => TenantContext::id(),
+            'branch' => 'chromepet',
+            'surgery_date' => '2026-11-02',
+            'performing_surgeon' => 'Dr Contract',
+        ]);
+
+        $this->actingAs($user)
+            ->getJson('/api/v1/analytics/doctor-performance?branch=chromepet&from=2026-11-01&to=2026-11-03')
+            ->assertOk()
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.total_revenue', 1200)
+            ->assertJsonPath('data.doctors.0.doctor', 'Dr Contract')
+            ->assertJsonPath('data.doctors.0.speciality', 'Cardiology')
+            ->assertJsonPath('data.doctors.0.unique_patients', 1)
+            ->assertJsonPath('data.doctors.0.ip_admissions', 1)
+            ->assertJsonPath('data.doctors.0.avg_los', 2.5)
+            ->assertJsonPath('data.doctors.0.surgeries', 1)
+            ->assertJsonPath('data.by_speciality.0.speciality', 'Cardiology');
+    }
+}

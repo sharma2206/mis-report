@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Exports\BRMExport;
+use App\Support\TenantContext;
 use App\Mail\BrmReportMail;
 use App\Models\AuditLog;
 use Illuminate\Bus\Queueable;
@@ -26,9 +27,23 @@ class EmailBrmReportJob implements ShouldQueue
         private readonly string $to,
         private readonly string $period,
         private readonly string $toEmail,
+        private readonly ?int $tenantId = null,
     ) {}
 
     public function handle(): void
+    {
+        if ($this->tenantId) {
+            TenantContext::set($this->tenantId);
+        }
+
+        try {
+            $this->send();
+        } finally {
+            TenantContext::forget();
+        }
+    }
+
+    private function send(): void
     {
         $branchShort = strtoupper(substr($this->branch, 0, 3));
         $fromFmt     = \Carbon\Carbon::parse($this->from)->format('dMY');
@@ -42,19 +57,27 @@ class EmailBrmReportJob implements ShouldQueue
         );
 
         // Write to temp file for mail attachment
-        $tmpPath = tempnam(sys_get_temp_dir(), 'brm_') . '.xlsx';
-        file_put_contents($tmpPath, $xlsxBytes);
+        $tmpPath = tempnam(sys_get_temp_dir(), 'brm_');
+        if ($tmpPath === false) {
+            throw new \RuntimeException('Unable to create a temporary BRM attachment.');
+        }
 
-        Mail::to($this->toEmail)->send(new BrmReportMail(
-            branch:   $this->branch,
-            from:     $this->from,
-            to:       $this->to,
-            period:   $this->period,
-            xlsxPath: $tmpPath,
-            filename: $filename,
-        ));
+        try {
+            if (file_put_contents($tmpPath, $xlsxBytes) === false) {
+                throw new \RuntimeException('Unable to write the temporary BRM attachment.');
+            }
 
-        @unlink($tmpPath);
+            Mail::to($this->toEmail)->send(new BrmReportMail(
+                branch: $this->branch,
+                from: $this->from,
+                to: $this->to,
+                period: $this->period,
+                xlsxPath: $tmpPath,
+                filename: $filename,
+            ));
+        } finally {
+            unlink($tmpPath);
+        }
 
         AuditLog::record("brm_email_sent", [
             'period' => $this->period,
@@ -66,9 +89,17 @@ class EmailBrmReportJob implements ShouldQueue
 
     public function failed(\Throwable $e): void
     {
-        AuditLog::record('brm_email_failed', [
-            'to'    => $this->toEmail,
-            'error' => $e->getMessage(),
-        ], $this->branch, $this->from);
+        if ($this->tenantId) {
+            TenantContext::set($this->tenantId);
+        }
+
+        try {
+            AuditLog::record('brm_email_failed', [
+                'to'    => $this->toEmail,
+                'error_type' => $e::class,
+            ], $this->branch, $this->from);
+        } finally {
+            TenantContext::forget();
+        }
     }
 }

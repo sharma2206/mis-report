@@ -32,18 +32,22 @@ class KpiEngineTest extends TestCase
         $this->assertTrue($codes->contains('OCCUPANCY'));
     }
 
-    public function test_net_revenue_uses_the_existing_bill_calculation(): void
+    public function test_net_revenue_includes_signed_bill_refunds(): void
     {
         $admin = User::factory()->admin()->create();
         $date = '2026-06-15';
 
         BillItem::factory()->forBranch('chromepet')->forDate($date)->create([
+            'amount' => 2500,
+            'discount_amount' => 0,
             'net_amount' => 2500,
             'status' => 'Sale',
             'patient_type' => 'OP',
         ]);
         BillItem::factory()->forBranch('chromepet')->forDate($date)->create([
-            'net_amount' => 500,
+            'amount' => -500,
+            'discount_amount' => 0,
+            'net_amount' => -500,
             'status' => 'Refund',
             'patient_type' => 'OP',
         ]);
@@ -52,7 +56,7 @@ class KpiEngineTest extends TestCase
             ->getJson("/api/v1/kpis/NET_REVENUE?branch=chromepet&from={$date}")
             ->assertOk()
             ->assertJsonPath('data.code', 'NET_REVENUE')
-            ->assertJsonPath('data.value', 2500);
+            ->assertJsonPath('data.value', 2000);
     }
 
     public function test_another_tenant_does_not_see_the_default_catalog(): void

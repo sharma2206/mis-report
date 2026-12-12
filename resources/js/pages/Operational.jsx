@@ -41,6 +41,13 @@ const TABS = [
     { id: 'analytics',   label: 'Analytics',      icon: TrendingUp      },
 ];
 
+const SOURCE_LABELS = {
+    ip: 'IP admissions',
+    er: 'ER admissions',
+    billing: 'Billing',
+    surgery: 'Surgery',
+};
+
 // ─── Shared UI helpers ────────────────────────────────────────────────────────
 
 
@@ -272,7 +279,7 @@ function OverviewPanel({ kpis, alerts, loadKpis, loadAlerts }) {
             {/* KPI strip */}
             <div className="grid grid-cols-2 lg:grid-cols-4 xl:grid-cols-8 gap-3">
                 <KPICard label="Current IP"       value={k?.current_ip}        sub={`Beds: ${k?.bed_count ?? '—'}`}       color="blue"   icon={BedDouble}    loading={loadKpis} />
-                <KPICard label="Available Beds"   value={k?.available_beds}    sub={`${k?.occupancy_pct ?? '—'}% occupied`} color="green"  icon={BedDouble}    loading={loadKpis} />
+                <KPICard label="Available Beds"   value={k?.available_beds}    sub={k?.occupancy_pct != null ? `${k.occupancy_pct}% occupied` : undefined} color="green" icon={BedDouble} loading={loadKpis} />
                 <KPICard label="Today Admissions" value={k?.today_admissions}  sub={`MTD: ${k?.mtd_admissions ?? '—'}`}   color="violet" icon={UserPlus}     loading={loadKpis} />
                 <KPICard label="Today Discharges" value={k?.today_discharges}  sub={`MTD: ${k?.mtd_discharges ?? '—'}`}   color="cyan"   icon={ChevronRight}  loading={loadKpis} />
                 <KPICard label="Today ER"         value={k?.today_er}          sub={`Current: ${k?.current_er ?? '—'}`}   color="red"    icon={Activity}     loading={loadKpis} />
@@ -346,14 +353,16 @@ function BedsPanel({ bedData, kpis, load }) {
                 <KPICard label="Discharged Today"    value={b?.discharged_today}    color="cyan"  icon={ChevronRight} loading={load} />
                 <KPICard label="MTD Discharges"      value={b?.mtd_discharges}      color="indigo" icon={ChevronRight} loading={load} />
                 <KPICard label="Bed Turnover (MTD)"  value={b?.bed_turnover != null ? b.bed_turnover + 'x' : '—'} color="rose" icon={TrendingUp} loading={load} />
-                <KPICard label="Expected Discharges" value={b?.expected_discharges} color="amber"  icon={AlertTriangle} loading={load} />
+                <KPICard label="Inpatients for 3+ Days" value={b?.expected_discharges} color="amber" icon={AlertTriangle} loading={load} />
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                 {/* Gauge */}
                 <Section title="Bed Occupancy" icon={BedDouble}>
-                    {load ? <ChartSkeleton /> : (
-                        <GaugeChart pct={k?.occupancy_pct ?? 0} label="Occupancy" />
+                    {load ? <ChartSkeleton /> : k?.occupancy_pct == null ? (
+                        <EmptyState title="Occupancy unavailable" description="Bed occupancy requires IP admission records and bed capacity." />
+                    ) : (
+                        <GaugeChart pct={k.occupancy_pct} label="Occupancy" />
                     )}
                 </Section>
 
@@ -400,7 +409,7 @@ function BedsPanel({ bedData, kpis, load }) {
                 {/* Occupancy trend */}
                 <Section title="Occupancy Trend (14 days)" icon={TrendingUp}>
                     {load ? <ChartSkeleton /> : !occDays.length ? (
-                        <EmptyState title="No occupancy trend" description="Upload MIS report to see occupancy trend." />
+                        <EmptyState title="No occupancy trend" description="Upload IP admission records to see occupancy history." />
                     ) : (
                         <EChart height={200} option={lineOpt(occDays, [
                             { name: 'Occupied Beds', data: occValues, area: true },
@@ -446,9 +455,9 @@ function AdmissionsPanel({ admData, kpis, load }) {
                     <EmptyState title="No trend data" description="Upload IP and ER admission CSVs." />
                 ) : (
                     <EChart height={240} option={lineOpt(mergedDays, [
-                        { name: 'Admissions', data: mergedDays.map(d => admMap[d] ?? 0), area: true },
-                        { name: 'Discharges', data: mergedDays.map(d => disMap[d] ?? 0) },
-                        { name: 'ER',         data: mergedDays.map(d => erMap[d]  ?? 0) },
+                        { name: 'Admissions', data: mergedDays.map(d => admMap[d] ?? null), area: true },
+                        { name: 'Discharges', data: mergedDays.map(d => disMap[d] ?? null) },
+                        { name: 'ER',         data: mergedDays.map(d => erMap[d]  ?? null) },
                     ])} />
                 )}
             </Section>
@@ -593,7 +602,7 @@ function CensusPanel({ censusData, kpis, load }) {
             {/* Daily census trend */}
             <Section title="Daily Census Trend (14 days)" icon={TrendingUp}>
                 {load ? <ChartSkeleton /> : !cenDays.length ? (
-                    <EmptyState title="No census trend" description="Generate MIS Reports to build census history." />
+                    <EmptyState title="No census trend" description="Upload IP admission records to see census history." />
                 ) : (
                     <EChart height={200} option={lineOpt(cenDays, [{ name: 'Census', data: cenValues, area: true }])} />
                 )}
@@ -632,14 +641,15 @@ function CensusPanel({ censusData, kpis, load }) {
     );
 }
 
-function SurgeryPanel({ surgData, kpis, load }) {
+function SurgeryPanel({ surgData, date, latestSurgery, from, load }) {
     const s = surgData;
-    const t = s?.today ?? {};
-    const m = s?.mtd   ?? {};
+    const t = latestSurgery === date ? s?.today ?? {} : {};
+    const m = latestSurgery && latestSurgery >= from ? s?.mtd ?? {} : {};
 
     const trendDays  = useMemo(() => s?.trend?.map(r => r.day) ?? [], [s]);
     const electiveD  = useMemo(() => s?.trend?.map(r => r.elective) ?? [], [s]);
     const emergencyD = useMemo(() => s?.trend?.map(r => r.emergency) ?? [], [s]);
+    const otherD = useMemo(() => s?.trend?.map(r => r.total - r.elective - r.emergency) ?? [], [s]);
 
     const otLabels   = useMemo(() => s?.ot_rooms?.map(r => r.ot_name)  ?? [], [s]);
     const otTotals   = useMemo(() => s?.ot_rooms?.map(r => r.total)    ?? [], [s]);
@@ -665,20 +675,20 @@ function SurgeryPanel({ surgData, kpis, load }) {
 
             {/* MTD KPIs */}
             <div>
-                <p className="text-[10px] font-700 uppercase tracking-wider text-slate-400 mb-2">Month-to-Date</p>
+                <p className="text-[10px] font-700 uppercase tracking-wider text-slate-400 mb-2">Selected period</p>
                 <div className="grid grid-cols-2 lg:grid-cols-6 gap-3">
-                    <KPICard label="MTD Total"        value={m.total}           color="blue"   icon={Activity}    loading={load} />
-                    <KPICard label="MTD Completed"    value={m.completed}       color="green"  icon={CheckCircle} loading={load} />
-                    <KPICard label="MTD Cancelled"    value={m.cancelled}       color="red"    icon={XCircle}     loading={load} />
-                    <KPICard label="MTD Emergency"    value={m.emergency}       color="rose"   icon={Activity}    loading={load} />
-                    <KPICard label="MTD Elective"     value={m.elective}        color="violet" icon={Activity}    loading={load} />
-                    <KPICard label="MTD Utilization"  value={m.utilization_pct != null ? m.utilization_pct + '%' : '—'} color="cyan" icon={TrendingUp} loading={load} />
+                    <KPICard label="Total Cases" value={m.total}      color="blue"   icon={Activity}    loading={load} />
+                    <KPICard label="Completed"   value={m.completed}  color="green"  icon={CheckCircle} loading={load} />
+                    <KPICard label="Cancelled"   value={m.cancelled}  color="red"    icon={XCircle}     loading={load} />
+                    <KPICard label="Emergency"   value={m.emergency}  color="rose"   icon={Activity}    loading={load} />
+                    <KPICard label="Elective"    value={m.elective}   color="violet" icon={Activity}    loading={load} />
+                    <KPICard label="Utilization" value={m.utilization_pct != null ? m.utilization_pct + '%' : '—'} color="cyan" icon={TrendingUp} loading={load} />
                 </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
                 {/* OT room utilization */}
-                <Section title="OT Room Utilization (MTD)" icon={Activity}>
+                <Section title="OT Room Utilization" icon={Activity}>
                     {load ? <ChartSkeleton /> : !otLabels.length ? (
                         <EmptyState title="No OT room data" description="Upload surgery CSV." />
                     ) : (
@@ -699,19 +709,20 @@ function SurgeryPanel({ surgData, kpis, load }) {
             </div>
 
             {/* Surgery trend stacked */}
-            <Section title="Surgery Trend — Elective vs Emergency (MTD)" icon={TrendingUp}>
+            <Section title="Surgery Trend" icon={TrendingUp}>
                 {load ? <ChartSkeleton /> : !trendDays.length ? (
                     <EmptyState title="No surgery trend" description="Upload surgery CSV." />
                 ) : (
                     <EChart height={240} option={stackedBarOpt(trendDays, [
                         { name: 'Elective',  data: electiveD  },
                         { name: 'Emergency', data: emergencyD },
+                        ...(otherD.some(count => count > 0) ? [{ name: 'Other or unclassified', data: otherD }] : []),
                     ])} />
                 )}
             </Section>
 
             {/* Surgeon performance table */}
-            <Section title="Surgeon Performance (MTD)" icon={Stethoscope}>
+            <Section title="Surgeon Performance" icon={Stethoscope}>
                 {load ? <TableSkeleton rows={10} cols={7} /> : !s?.surgeons?.length ? (
                     <EmptyState title="No surgeon data" description="Upload surgery CSV." />
                 ) : (
@@ -852,10 +863,10 @@ function AnalyticsPanel({ analyticsData, load }) {
                     <EmptyState title="No trend data" description="Upload IP admission, ER and surgery CSVs." />
                 ) : (
                     <EChart height={260} option={lineOpt(mergedDays, [
-                        { name: 'Admissions', data: mergedDays.map(d => admMap[d]  ?? 0), area: true },
-                        { name: 'Discharges', data: mergedDays.map(d => disMap[d]  ?? 0) },
-                        { name: 'ER',         data: mergedDays.map(d => erMap[d]   ?? 0) },
-                        { name: 'Surgeries',  data: mergedDays.map(d => surgMap[d] ?? 0) },
+                        { name: 'Admissions', data: mergedDays.map(d => admMap[d]  ?? null), area: true },
+                        { name: 'Discharges', data: mergedDays.map(d => disMap[d]  ?? null) },
+                        { name: 'ER',         data: mergedDays.map(d => erMap[d]   ?? null) },
+                        { name: 'Surgeries',  data: mergedDays.map(d => surgMap[d] ?? null) },
                     ])} />
                 )}
             </Section>
@@ -864,7 +875,7 @@ function AnalyticsPanel({ analyticsData, load }) {
                 {/* Occupancy trend */}
                 <Section title="Bed Occupancy Trend" icon={BedDouble}>
                     {load ? <ChartSkeleton /> : !occDays.length ? (
-                        <EmptyState title="No occupancy history" description="Generate MIS reports to track occupancy." />
+                        <EmptyState title="No occupancy history" description="Upload IP admission records to see occupancy history." />
                     ) : (
                         <EChart height={220} option={lineOpt(occDays, [
                             { name: 'Beds Occupied', data: occVals, area: true },
@@ -966,19 +977,17 @@ export default function Operational() {
 
     const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
-    if (!token) return <Navigate to="/login" replace />;
-
     const date = to;
     const dateParams = useMemo(() => ({ branch, date, from, to }), [branch, date, from, to]);
     const kpiParams  = useMemo(() => ({ branch, date }),           [branch, date]);
 
     // Always-on queries
-    const { data: kpisRaw,   isLoading: loadKpis   } = useQuery({
+    const { data: kpisRaw,   isLoading: loadKpis, isError: kpisError } = useQuery({
         queryKey: ['op-kpis',   branch, date],
         queryFn:  () => operationalApi.kpis(kpiParams).then(r => r.data),
         enabled:  !!(branch && date),
     });
-    const { data: alertsRaw, isLoading: loadAlerts  } = useQuery({
+    const { data: alertsRaw, isLoading: loadAlerts, isError: alertsError } = useQuery({
         queryKey: ['op-alerts', branch, date],
         queryFn:  () => operationalApi.alerts(kpiParams).then(r => r.data),
         enabled:  !!(branch && date),
@@ -986,37 +995,37 @@ export default function Operational() {
     });
 
     // Tab-lazy queries
-    const { data: bedRaw,    isLoading: loadBed     } = useQuery({
+    const { data: bedRaw,    isLoading: loadBed, isError: bedError } = useQuery({
         queryKey: ['op-bed',   branch, date],
         queryFn:  () => operationalApi.bedOccupancy(kpiParams).then(r => r.data),
-        enabled:  !!(branch && date) && ['beds', 'overview'].includes(activeTab),
+        enabled:  !!(branch && date) && activeTab === 'beds',
     });
-    const { data: admRaw,    isLoading: loadAdm     } = useQuery({
+    const { data: admRaw,    isLoading: loadAdm, isError: admissionError } = useQuery({
         queryKey: ['op-adm',   branch, from, to],
         queryFn:  () => operationalApi.admissions(dateParams).then(r => r.data),
         enabled:  !!(branch && date) && activeTab === 'admissions',
     });
-    const { data: censusRaw, isLoading: loadCensus  } = useQuery({
+    const { data: censusRaw, isLoading: loadCensus, isError: censusError } = useQuery({
         queryKey: ['op-census', branch, date],
         queryFn:  () => operationalApi.census(kpiParams).then(r => r.data),
         enabled:  !!(branch && date) && activeTab === 'census',
     });
-    const { data: surgRaw,   isLoading: loadSurg    } = useQuery({
+    const { data: surgRaw,   isLoading: loadSurg, isError: surgeryError } = useQuery({
         queryKey: ['op-surg',  branch, from, to],
         queryFn:  () => operationalApi.surgery({ branch, date: to, from, to }).then(r => r.data),
         enabled:  !!(branch && (from || date)) && activeTab === 'surgery',
     });
-    const { data: deptRaw,   isLoading: loadDept    } = useQuery({
+    const { data: deptRaw,   isLoading: loadDept, isError: departmentError } = useQuery({
         queryKey: ['op-dept',  branch, from, to],
         queryFn:  () => operationalApi.departments(dateParams).then(r => r.data),
         enabled:  !!(branch && date) && activeTab === 'departments',
     });
-    const { data: docRaw,    isLoading: loadDoc     } = useQuery({
+    const { data: docRaw,    isLoading: loadDoc, isError: doctorError } = useQuery({
         queryKey: ['op-doc',   branch, from, to],
         queryFn:  () => operationalApi.doctors(dateParams).then(r => r.data),
         enabled:  !!(branch && date) && activeTab === 'doctors',
     });
-    const { data: analyticsRaw, isLoading: loadAnalytics } = useQuery({
+    const { data: analyticsRaw, isLoading: loadAnalytics, isError: analyticsError } = useQuery({
         queryKey: ['op-analytics', branch, from, to],
         queryFn:  () => operationalApi.analytics(dateParams).then(r => r.data),
         enabled:  !!(branch && date) && activeTab === 'analytics',
@@ -1031,7 +1040,13 @@ export default function Operational() {
     const deptData  = deptRaw?.success      ? deptRaw.data      : null;
     const docData   = docRaw?.success       ? docRaw.data       : null;
     const anData    = analyticsRaw?.success ? analyticsRaw.data : null;
+    const sourceGaps = Object.entries(kpis?.source_dates ?? {}).filter(([, latest]) => latest !== date);
+    const tabErrors = {
+        overview: alertsError, beds: bedError, admissions: admissionError, census: censusError,
+        surgery: surgeryError, departments: departmentError, doctors: doctorError, analytics: analyticsError,
+    };
 
+    if (!token) return <Navigate to="/login" replace />;
 
     return (
         <AppLayout topbar={<PageHeader title="Operations Center" icon={LayoutDashboard} description="Monitor bed capacity, patient flow and operational exceptions." actions={<>
@@ -1063,6 +1078,23 @@ export default function Operational() {
                         </select>
                     </label>
                 </PageDateBar>
+                {(kpisError || tabErrors[activeTab]) && (
+                    <p role="alert" className="workspace-panel p-3 text-sm text-[var(--color-danger)]">
+                        Some operations data could not be loaded. Use Refresh to retry.
+                    </p>
+                )}
+                {sourceGaps.length > 0 && (
+                    <div className="workspace-panel space-y-1 p-3 text-sm">
+                        <p className="font-semibold">Source data missing for {date}</p>
+                        <ul className="list-disc pl-5">
+                            {sourceGaps.map(([source, latest]) => (
+                                <li key={source}>
+                                    {SOURCE_LABELS[source]} {latest ? `· Last available on ${latest}` : '· No data through this date'}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
                 {/* Tab navigation */}
                 <nav aria-label="Operations sections" className="workspace-panel sticky top-0 z-10">
                     <div className="flex gap-2 overflow-x-auto p-2">
@@ -1084,7 +1116,7 @@ export default function Operational() {
                     {activeTab === 'beds'        && <BedsPanel       bedData={bedData} kpis={kpis} load={loadBed || loadKpis} />}
                     {activeTab === 'admissions'  && <AdmissionsPanel admData={admData} kpis={kpis} load={loadAdm || loadKpis} />}
                     {activeTab === 'census'      && <CensusPanel     censusData={censData} kpis={kpis} load={loadCensus || loadKpis} />}
-                    {activeTab === 'surgery'     && <SurgeryPanel    surgData={surgData} kpis={kpis} load={loadSurg || loadKpis} />}
+                    {activeTab === 'surgery'     && <SurgeryPanel    surgData={surgData} date={date} latestSurgery={kpis?.source_dates?.surgery} from={from} load={loadSurg || loadKpis} />}
                     {activeTab === 'departments' && <DeptPanel       deptData={deptData} load={loadDept} />}
                     {activeTab === 'doctors'     && <DoctorPanel     doctorData={docData} load={loadDoc} />}
                     {activeTab === 'analytics'   && <AnalyticsPanel  analyticsData={anData} load={loadAnalytics} />}

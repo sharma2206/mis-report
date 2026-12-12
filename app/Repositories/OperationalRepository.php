@@ -2,13 +2,15 @@
 
 namespace App\Repositories;
 
+use App\Enums\Branch;
 use App\Models\BillItem;
 use App\Models\CashierCollection;
 use App\Models\ErAdmission;
+use App\Models\ImportLog;
 use App\Models\IpAdmission;
-use App\Models\MisReport;
 use App\Models\Surgery;
 use Carbon\Carbon;
+use Carbon\CarbonPeriod;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 
@@ -36,6 +38,45 @@ class OperationalRepository
             });
     }
 
+    private function getOccupancyTrend(string $branch, string $from, string $to): array
+    {
+        $admissions = IpAdmission::where('branch', $branch)->where('admission_date', '<=', $to)
+            ->where(fn (Builder $query) => $query->whereNull('discharge_date')
+                ->orWhereColumn('discharge_date', '>=', 'admission_date'));
+        $first = (clone $admissions)->min('admission_date');
+        if ($first === null) {
+            return [];
+        }
+
+        $lastAdmission = (clone $admissions)->max('admission_date');
+        $lastDischarge = (clone $admissions)->whereDate('discharge_date', '<=', $to)->max('discharge_date');
+        $from = max($from, $first);
+        $to = max($lastAdmission, $lastDischarge ? Carbon::parse($lastDischarge)->toDateString() : $lastAdmission);
+        if ($from > $to) {
+            return [];
+        }
+
+        $occupied = $this->ipCensusBase($branch, Carbon::parse($from)->subDay()->toDateString())->count();
+        $arrivals = (clone $admissions)->whereBetween('admission_date', [$from, $to])
+            ->selectRaw('admission_date AS day, COUNT(*) AS total')->groupBy('admission_date')->pluck('total', 'day');
+        $departures = (clone $admissions)->whereDate('discharge_date', '>=', $from)->whereDate('discharge_date', '<=', $to)
+            ->selectRaw('DATE(discharge_date) AS day, COUNT(*) AS total')->groupByRaw('DATE(discharge_date)')->pluck('total', 'day');
+        $capacity = Branch::from($branch)->bedCount();
+        $trend = [];
+
+        foreach (CarbonPeriod::create($from, $to) as $date) {
+            $day = $date->toDateString();
+            $occupied += (int) $arrivals->get($day, 0) - (int) $departures->get($day, 0);
+            $trend[] = [
+                'day' => $day,
+                'occupancy' => $occupied,
+                'occupancy_pct' => $capacity > 0 ? round(100 * $occupied / $capacity, 1) : null,
+            ];
+        }
+
+        return $trend;
+    }
+
     // ─── KPIs ────────────────────────────────────────────────────────────────
 
     public function getKpis(string $branch, string $date): array
@@ -49,14 +90,16 @@ class OperationalRepository
         // Aggregate IP counts: current inpatients, today admissions/discharges, MTD admissions/discharges, pending discharges
         $pendingDate = Carbon::parse($date)->subDays(7)->toDateString();
         $ipAgg = $ipBase->clone()
+            ->where('admission_date', '<=', $date)
             ->selectRaw(
-                'SUM(CASE WHEN discharge_date IS NULL OR DATE(discharge_date) > ? THEN 1 ELSE 0 END) as current_ip,
+                'MAX(admission_date) as latest_day,
+                 SUM(CASE WHEN discharge_date IS NULL OR DATE(discharge_date) > ? THEN 1 ELSE 0 END) as current_ip,
                  SUM(CASE WHEN DATE(admission_date) = ? THEN 1 ELSE 0 END) as today_adm,
                  SUM(CASE WHEN DATE(discharge_date) = ? THEN 1 ELSE 0 END) as today_dis,
                  SUM(CASE WHEN DATE(admission_date) >= ? AND DATE(admission_date) <= ? THEN 1 ELSE 0 END) as mtd_adm,
                  SUM(CASE WHEN DATE(discharge_date) >= ? AND DATE(discharge_date) <= ? THEN 1 ELSE 0 END) as mtd_dis,
-                 SUM(CASE WHEN DATE(admission_date) <= ? THEN 1 ELSE 0 END) as pending_dis',
-                [$date, $date, $date, $from, $date, $from, $date, $pendingDate]
+                 SUM(CASE WHEN admission_date <= ? AND (discharge_date IS NULL OR DATE(discharge_date) > ?) THEN 1 ELSE 0 END) as pending_dis',
+                [$date, $date, $date, $from, $date, $from, $date, $pendingDate, $date]
             )
             ->first();
 
@@ -69,8 +112,10 @@ class OperationalRepository
 
         // ER aggregations
         $erAgg = $erBase->clone()
+            ->where('admission_date', '<=', $date)
             ->selectRaw(
-                'SUM(CASE WHEN discharge_date IS NULL OR DATE(discharge_date) > ? THEN 1 ELSE 0 END) as current_er,
+                'MAX(admission_date) as latest_day,
+                 SUM(CASE WHEN discharge_date IS NULL OR DATE(discharge_date) > ? THEN 1 ELSE 0 END) as current_er,
                  SUM(CASE WHEN DATE(admission_date) = ? THEN 1 ELSE 0 END) as today_er,
                  SUM(CASE WHEN DATE(admission_date) >= ? AND DATE(admission_date) <= ? THEN 1 ELSE 0 END) as mtd_er',
                 [$date, $date, $from, $date]
@@ -83,8 +128,10 @@ class OperationalRepository
 
         // Surgery aggregations (today and MTD, plus category/status breakdowns)
         $surgAgg = $surgBase->clone()
+            ->where('surgery_date', '<=', $date)
             ->selectRaw(
-                "SUM(CASE WHEN DATE(surgery_date) = ? THEN 1 ELSE 0 END) as today_surg,
+                "MAX(surgery_date) as latest_day,
+                 SUM(CASE WHEN DATE(surgery_date) = ? THEN 1 ELSE 0 END) as today_surg,
                  SUM(CASE WHEN DATE(surgery_date) >= ? AND DATE(surgery_date) <= ? THEN 1 ELSE 0 END) as mtd_surg,
                  SUM(CASE WHEN DATE(surgery_date) = ? AND status = 'Completed' THEN 1 ELSE 0 END) as surg_completed,
                  SUM(CASE WHEN DATE(surgery_date) = ? AND status = 'Cancelled' THEN 1 ELSE 0 END) as surg_cancelled,
@@ -104,6 +151,18 @@ class OperationalRepository
         // OP unique patients for today
         $todayOp = BillItem::where('branch', $branch)->whereDate('bill_date', $date)
             ->where('patient_type', 'OP')->saleStatus()->distinct('uhid')->count('uhid');
+        $latestBill = BillItem::where('branch', $branch)->where('bill_date', '<=', $date)->max('bill_date');
+        $imports = ImportLog::where('branch', $branch)->where('report_date', '<=', $date)
+            ->where('status', 'success')->whereNull('rolled_back_at')
+            ->whereIn('report_type', ['ip', 'er', 'surgery', 'bill_items'])
+            ->selectRaw('report_type, MAX(report_date) as latest_day')
+            ->groupBy('report_type')->pluck('latest_day', 'report_type');
+        $latest = [
+            'ip' => max($ipAgg->latest_day, $imports->get('ip')),
+            'er' => max($erAgg->latest_day, $imports->get('er')),
+            'surgery' => max($surgAgg->latest_day, $imports->get('surgery')),
+            'billing' => max($latestBill, $imports->get('bill_items')),
+        ];
 
         // Average LOS remains a separate aggregated calculation
         $avgLos = $ipBase->clone()
@@ -112,23 +171,24 @@ class OperationalRepository
             ->avg('actual_los');
 
         return [
-            'current_ip' => $currentIp,
-            'current_er' => $currentEr,
-            'today_admissions' => $todayAdm,
-            'today_discharges' => $todayDis,
-            'today_er' => $todayEr,
-            'today_op' => $todayOp,
-            'today_surgeries' => $todaySurg,
-            'mtd_admissions' => $mtdAdm,
-            'mtd_discharges' => $mtdDis,
-            'mtd_er' => $mtdEr,
-            'mtd_surgeries' => $mtdSurg,
-            'avg_los' => round((float) ($avgLos ?? 0), 1),
-            'surg_completed' => $surgCompleted,
-            'surg_cancelled' => $surgCancelled,
-            'surg_emergency' => $emergencySurg,
-            'surg_elective' => $electiveSurg,
-            'pending_discharge' => $pendingDis,
+            'source_dates' => $latest,
+            'current_ip' => $latest['ip'] !== null ? $currentIp : null,
+            'current_er' => $latest['er'] !== null ? $currentEr : null,
+            'today_admissions' => $latest['ip'] === $date ? $todayAdm : null,
+            'today_discharges' => $latest['ip'] === $date || $todayDis > 0 ? $todayDis : null,
+            'today_er' => $latest['er'] === $date ? $todayEr : null,
+            'today_op' => $latest['billing'] === $date ? $todayOp : null,
+            'today_surgeries' => $latest['surgery'] === $date ? $todaySurg : null,
+            'mtd_admissions' => $latest['ip'] >= $from ? $mtdAdm : null,
+            'mtd_discharges' => $latest['ip'] >= $from || $mtdDis > 0 ? $mtdDis : null,
+            'mtd_er' => $latest['er'] >= $from ? $mtdEr : null,
+            'mtd_surgeries' => $latest['surgery'] >= $from ? $mtdSurg : null,
+            'avg_los' => $avgLos === null ? null : round((float) $avgLos, 1),
+            'surg_completed' => $latest['surgery'] === $date ? $surgCompleted : null,
+            'surg_cancelled' => $latest['surgery'] === $date ? $surgCancelled : null,
+            'surg_emergency' => $latest['surgery'] === $date ? $emergencySurg : null,
+            'surg_elective' => $latest['surgery'] === $date ? $electiveSurg : null,
+            'pending_discharge' => $latest['ip'] !== null ? $pendingDis : null,
         ];
     }
 
@@ -157,31 +217,15 @@ class OperationalRepository
             ->whereNotNull('billing_category')->where('billing_category', '!=', '')
             ->groupBy('billing_category')->orderByDesc('occupied')->get();
 
-        $avgLos = $ipBase->clone()
-            ->whereDate('discharge_date', '>=', $from)->whereDate('discharge_date', '<=', $date)
-            ->whereNotNull('actual_los')->where('actual_los', '>', 0)
-            ->avg('actual_los');
-
-        $dischargedToday = $ipBase->clone()->whereDate('discharge_date', $date)->count();
-
         $expectedDischarges = $this->ipCensusBase($branch, $date)
             ->whereDate('admission_date', '<=', Carbon::parse($date)->subDays(3)->toDateString())->count();
-
-        $mtdDischarges = $ipBase->clone()
-            ->whereDate('discharge_date', '>=', $from)->whereDate('discharge_date', '<=', $date)->count();
-
-        $mtdAdmissions = $ipBase->clone()
-            ->whereDate('admission_date', '>=', $from)->whereDate('admission_date', '<=', $date)->count();
 
         $admTrend = $ipBase->clone()
             ->whereDate('admission_date', '>=', $twoWeekAgo)->whereDate('admission_date', '<=', $date)
             ->select(DB::raw('DATE(admission_date) as day'), DB::raw('COUNT(*) as cnt'))
             ->groupBy('day')->orderBy('day')->get();
 
-        $occTrend = MisReport::where('branch', $branch)
-            ->whereDate('report_date', '>=', $twoWeekAgo)->whereDate('report_date', '<=', $date)
-            ->select('report_date as day', 'occupancy', 'occupancy_pct')
-            ->orderBy('day')->get();
+        $occTrend = $this->getOccupancyTrend($branch, $twoWeekAgo, $date);
 
         $disTypeDist = IpAdmission::where('branch', $branch)
             ->whereDate('discharge_date', '>=', $from)->whereDate('discharge_date', '<=', $date)
@@ -193,11 +237,7 @@ class OperationalRepository
             'ward_breakdown' => $wardBreakdown,
             'room_breakdown' => $roomBreakdown,
             'billing_cat' => $billingCatBreakdown,
-            'avg_los' => round((float) ($avgLos ?? 0), 1),
-            'discharged_today' => $dischargedToday,
             'expected_discharges' => $expectedDischarges,
-            'mtd_discharges' => $mtdDischarges,
-            'mtd_admissions' => $mtdAdmissions,
             'adm_trend' => $admTrend,
             'occ_trend' => $occTrend,
             'dis_type_dist' => $disTypeDist,
@@ -335,11 +375,10 @@ class OperationalRepository
             ->whereNotNull('payer_name')->where('payer_name', '!=', '')
             ->groupBy('payer_name', 'payer_type')->orderByDesc('cnt')->limit(15)->get();
 
-        $dailyCensus = MisReport::where('branch', $branch)
-            ->whereDate('report_date', '>=', Carbon::parse($date)->subDays(13)->toDateString())
-            ->whereDate('report_date', '<=', $date)
-            ->select('report_date as day', 'occupancy as census')
-            ->orderBy('day')->get();
+        $dailyCensus = array_map(
+            static fn (array $row) => ['day' => $row['day'], 'census' => $row['occupancy']],
+            $this->getOccupancyTrend($branch, Carbon::parse($date)->subDays(13)->toDateString(), $date),
+        );
 
         $erCensus = $this->erCensusBase($branch, $date)
             ->select('treating_department', DB::raw('COUNT(*) as patients'))
@@ -614,8 +653,8 @@ class OperationalRepository
         }
 
         // No admissions today
-        $todayAdm = IpAdmission::where('branch', $branch)->whereDate('admission_date', $date)->count();
-        if ($todayAdm === 0) {
+        $kpis = $this->getKpis($branch, $date);
+        if ($kpis['today_admissions'] === 0) {
             $alerts[] = [
                 'type' => 'warning',
                 'code' => 'NO_ADMISSIONS',
@@ -626,8 +665,7 @@ class OperationalRepository
         }
 
         // No ER cases
-        $todayEr = ErAdmission::where('branch', $branch)->whereDate('admission_date', $date)->count();
-        if ($todayEr === 0) {
+        if ($kpis['today_er'] === 0) {
             $alerts[] = [
                 'type' => 'info',
                 'code' => 'NO_ER',
@@ -638,7 +676,7 @@ class OperationalRepository
         }
 
         // No surgical cases
-        $todaySurg = Surgery::where('branch', $branch)->whereDate('surgery_date', $date)->count();
+        $todaySurg = $kpis['today_surgeries'];
         if ($todaySurg === 0) {
             $alerts[] = [
                 'type' => 'info',
@@ -651,8 +689,7 @@ class OperationalRepository
 
         // High cancellation rate
         if ($todaySurg > 0) {
-            $cancelled = Surgery::where('branch', $branch)->whereDate('surgery_date', $date)
-                ->where('status', 'Cancelled')->count();
+            $cancelled = $kpis['surg_cancelled'];
             $cancelPct = ($cancelled / $todaySurg) * 100;
             if ($cancelPct >= 20) {
                 $alerts[] = [
@@ -693,8 +730,7 @@ class OperationalRepository
         }
 
         // Missing bill data
-        $billsToday = BillItem::where('branch', $branch)->whereDate('bill_date', $date)->count();
-        if ($billsToday === 0) {
+        if ($kpis['source_dates']['billing'] !== $date) {
             $alerts[] = [
                 'type' => 'critical',
                 'code' => 'MISSING_BILLS',
@@ -744,10 +780,7 @@ class OperationalRepository
             ->select(DB::raw('DATE(surgery_date) as day'), DB::raw('COUNT(*) as surgeries'))
             ->groupBy('day')->orderBy('day')->get();
 
-        $occTrend = MisReport::where('branch', $branch)
-            ->whereDate('report_date', '>=', $from)->whereDate('report_date', '<=', $to)
-            ->select('report_date as day', 'occupancy', 'occupancy_pct')
-            ->orderBy('day')->get();
+        $occTrend = $this->getOccupancyTrend($branch, $from, $to);
 
         $losTrend = IpAdmission::where('branch', $branch)
             ->whereDate('discharge_date', '>=', $from)->whereDate('discharge_date', '<=', $to)

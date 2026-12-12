@@ -17,12 +17,12 @@ class OperationalService
         $bedCount   = $branchEnum->bedCount();
         $data       = $this->repo->getKpis($branch, $date);
 
-        $pct = $bedCount > 0 ? round(($data['current_ip'] / $bedCount) * 100, 1) : 0;
+        $census = $data['current_ip'];
 
         return array_merge($data, [
             'bed_count'       => $bedCount,
-            'available_beds'  => max(0, $bedCount - $data['current_ip']),
-            'occupancy_pct'   => $pct,
+            'available_beds'  => $census === null || $bedCount <= 0 ? null : max(0, $bedCount - $census),
+            'occupancy_pct'   => $census === null || $bedCount <= 0 ? null : round(($census / $bedCount) * 100, 1),
             'branch_label'    => $branchEnum->label(),
         ]);
     }
@@ -31,22 +31,22 @@ class OperationalService
 
     public function getBedOccupancy(string $branch, string $date): array
     {
-        $branchEnum = Branch::from($branch);
-        $bedCount   = $branchEnum->bedCount();
         $data       = $this->repo->getBedOccupancy($branch, $date);
-        $kpis       = $this->repo->getKpis($branch, $date);
-
-        $census  = $kpis['current_ip'];
-        $pct     = $bedCount > 0 ? round(($census / $bedCount) * 100, 1) : 0;
-        $turnover = ($bedCount > 0 && $data['mtd_discharges'] > 0)
-            ? round($data['mtd_discharges'] / $bedCount, 2) : 0;
+        $kpis       = $this->getKpis($branch, $date);
+        $bedCount = $kpis['bed_count'];
+        $mtdDischarges = $kpis['mtd_discharges'];
 
         return array_merge($data, [
             'bed_count'      => $bedCount,
-            'occupied'       => $census,
-            'available'      => max(0, $bedCount - $census),
-            'occupancy_pct'  => $pct,
-            'bed_turnover'   => $turnover,
+            'occupied'       => $kpis['current_ip'],
+            'available'      => $kpis['available_beds'],
+            'occupancy_pct'  => $kpis['occupancy_pct'],
+            'avg_los'        => $kpis['avg_los'],
+            'discharged_today' => $kpis['today_discharges'],
+            'mtd_discharges' => $mtdDischarges,
+            'mtd_admissions' => $kpis['mtd_admissions'],
+            'expected_discharges' => $kpis['current_ip'] === null ? null : $data['expected_discharges'],
+            'bed_turnover'   => $bedCount > 0 && $mtdDischarges !== null ? round($mtdDischarges / $bedCount, 2) : null,
         ]);
     }
 

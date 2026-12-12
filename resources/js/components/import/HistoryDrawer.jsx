@@ -28,16 +28,14 @@ function fmtAt(iso) {
 }
 
 export const HistoryDrawer = ({ open, onClose, branch, filterType }) => {
-    const { data, isLoading, refetch } = useQuery({
+    const { data, isLoading, isError, refetch } = useQuery({
         queryKey: ['import-logs', branch, filterType],
-        queryFn:  () => misApi.importLogs(branch, 50).then(r => r.data),
+        queryFn:  () => misApi.importLogs(branch, 50, { type: filterType || undefined }).then(r => r.data),
         enabled:  open && !!branch,
         staleTime: 10_000,
     });
 
-    const logs = (data?.data || []).filter(log =>
-        !filterType || (log.files_uploaded || []).includes(filterType) || log.report_type === filterType
-    );
+    const logs = data?.data ?? [];
 
     return (
         <AnimatePresence>
@@ -73,6 +71,8 @@ export const HistoryDrawer = ({ open, onClose, branch, filterType }) => {
                                 )}
                             </div>
                             <button
+                                type="button"
+                                aria-label="Close import history"
                                 onClick={onClose}
                                 className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer border-0"
                             >
@@ -86,6 +86,11 @@ export const HistoryDrawer = ({ open, onClose, branch, filterType }) => {
                                 <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-400">
                                     <Loader2 className="w-6 h-6 animate-spin" />
                                     <p className="text-[12px]">Loading history…</p>
+                                </div>
+                            ) : isError ? (
+                                <div role="alert" className="space-y-3 py-8 text-center text-sm">
+                                    <p>Import history could not be loaded.</p>
+                                    <button type="button" className="workspace-control mx-auto" onClick={() => refetch()}>Retry</button>
                                 </div>
                             ) : logs.length === 0 ? (
                                 <div className="flex flex-col items-center justify-center py-12 gap-2 text-slate-400">

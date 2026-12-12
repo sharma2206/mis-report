@@ -1,22 +1,39 @@
-﻿# Full project gap analysis and closure register
+# Hospital MIS application audit
 
-Assessment date: 5 December 2026. Scope covers authentication, RBAC, tenant and branch isolation, administration, imports, dashboard and analytics, MIS and BRM reports, Business Review, exports, mail, scheduled jobs, and deployment. This register updates the evidence in the [modernization roadmap](project-audit/06-roadmap.md) and [production readiness assessment](production-readiness-report.md).
+Reviewed on 12 December 2026. The review covered authentication and access, branch and department isolation, administration, HIMS CSV imports, reporting and analytics, exports, notifications, queue and scheduler configuration, the web application shell, and container build configuration.
 
-## Phase status
+## Changes implemented
 
-| Phase | Verified or completed | Pending closure evidence |
+| Area | Finding and fix |
+| --- | --- |
+| Access and privacy | Scoped the MIS dashboard summary and import history to authorized branches. Operations Center applies department assignments at query time and shows branch-wide bed percentages only for branch-wide views. Print preview shares the MIS export permission and account checks. Notification responses return activity metadata with branch scoping. Report responses and sensitive API responses instruct HTTP caches to avoid storage. |
+| Import integrity | The current successful batch can be rolled back. Older or failed batches cannot remove current data. Single-file imports record the success log in the same transaction as replacement. Rollback uses the same source lock and records deletion and audit history in one transaction. Recovering a removed batch requires reimporting the approved CSV. |
+| Controller and UI structure | Split MIS import operations from report delivery, moved rollback to a service, and moved Operations date and scope handling into a form request. The frontend uses one page and permission catalog for route guards, navigation, and default landing pages. |
+| User experience | Mobile navigation starts closed and supports Escape, focus restoration, and skipping to page content. Session verification failures offer a retry before opening protected pages. Import history filters the server results before pagination and shows errors distinctly from empty results. |
+| Performance | Registered only the ECharts modules used by the application. The production chart chunk fell from about 1,146 kB to 656 kB minified, about 43%. The MIS dashboard summary loads authorized branches in one report query. Nginx configuration enables caching and compression for versioned static assets. |
+| Runtime and dependencies | Readiness returns HTTP 503 when MySQL is unavailable. The database queue reservation exceeds the worker timeout. Docker builds exclude local environment files, database copies, and storage. Composer validates its dependencies in a build stage with the production PHP extensions. Updated Pint and the npm development dependencies flagged by registry advisories. |
+
+## Verification results
+
+- The isolated MySQL suite passed 134 tests with 652 assertions. Tests cover department-scoped occupancy, rollback eligibility, print access, notification privacy, and readiness failure handling.
+- The frontend suite passed 36 tests. A production build passed, and headless Chrome verified the permission-based landing page, mobile menu focus and Escape behavior, Surgery trend, and OT heatmap with fixture data.
+- Live Composer and npm audits reported zero advisories after the updates. CI now checks npm development dependencies alongside production dependencies.
+
+## Remaining gaps and verification
+
+| Priority | Area | What remains |
 | --- | --- | --- |
-| 1. Baseline and regression | Passed 122 Laravel tests with 505 assertions and no skips against the isolated MySQL test database. Passed all 26 frontend tests and built production assets. Replaced the inactive CI configuration with GitHub Actions jobs for MySQL, frontend testing, builds and dependency audits. | First successful GitHub Actions run. Live Composer and npm advisory checks could not reach their registries locally. Full browser coverage still needs login, cross-module navigation, import polling and error recovery. |
-| 2. Security and access | Verified auth, branch and tenant regression coverage. Unexpected report, analytics and KPI failures now use the application exception handler. User and role controllers continue to expose specific business-rule messages. Scheduler history applies branch scope and returns activity metadata. | RBAC owner approves the production mapping for legacy accounts before fallback removal. Security owner approves audit retention, access and archival rules. Verify cookie, CORS, TLS, HSTS and CSP behavior at the deployed origins. |
-| 3. Import and data quality | Existing range workflows verify branch/date scope and atomic replacement for IP, ER and surgery. The signed bill quantity migration and isolated sample replay are documented. Import failures now store bounded, user-facing messages and retain specific signed-quantity validation feedback. | Confirm HIMS facility mappings and the cashier file contract. Agree row dispositions, deduplication keys, replacement/rollback retention, and the hostile CSV acceptance matrix. Verify multi-file recovery and actual worker polling with approved fixtures. Deploy and reconcile the signed-quantity change before reprocessing production files. |
-| 4. Dashboard, reports and publication | Dashboard and Business Review have local regression coverage. Report Center now uses authorized navigation and supported MIS/BRM actions. BRM workbooks keep formula-like source values as text. User CSV exports escape spreadsheet formula prefixes. | Finance and operations sign off on the pilot and KPI definitions, including AR, occupancy and MRI. Confirm HIMS read-only grants or approved extracts. New analytics exports, dedicated monthly output, on-demand BRM email and per-report run history need product contracts. |
-| 5. Scheduling, performance and recovery | MIS mail audit events carry tenant context into queued jobs. MIS and BRM mail jobs clean up temporary attachments on failure. Existing scheduler entries and worker configuration are present. | Exercise worker restart, retry and delivery with an authorized mailbox. Prove clean-checkout Compose deployment and scheduler execution. Load-test representative volumes and set measured limits for reports, exports and queue throughput. Rehearse an encrypted backup restore against approved RPO/RTO targets. |
-| 6. Release acceptance | Local code and test evidence is recorded in this register. | Release owner collects sign-off for Phases 1–5 and verifies managed secrets, production grants, monitoring, rollback and reconciliation before publication. Production approval remains open. |
+| High | Deployment and recovery | Verify a clean Compose build, Nginx and PHP-FPM routing, HTTPS, cookies, CSP, queue restart, and scheduled delivery in the target environment. Rehearse an isolated backup restore and verify production database grants. Docker was unavailable on the review workstation. |
+| High | Data and report definitions | Verify read-only HIMS access or approved extracts. Complete source coverage for billing, IP/ER, surgery, bedside census, appointments, and referral linkage where the daily workbook needs them. Finance and Operations need to reconcile source totals and definitions before using the workbook as an acceptance baseline. |
+| High | Access rollout | Review effective branch and department assignments in the deployment so staff see their intended scope. Migrate legacy accounts to approved explicit roles and verify access before retiring legacy permissions. Confirm audit retention and access rules with the system owner. |
+| Medium | Import operations | Expand CSV fixtures for duplicate, malformed, and interrupted uploads. Document retention and approved recovery procedures for replaced source files. Establish representative upload and export sizes before moving additional large workflows to the queue. |
+| Medium | Structure and performance | Continue extracting authentication and user administration workflows as they change. Profile Operations and Business Review query plans, memory, and throughput against representative data. The chart bundle still exceeds the current 600 kB build threshold. |
+| Medium | Product and accessibility | Expand end-to-end browser coverage for real sign-in, authorized navigation, import and export, and scheduler visibility. Verify keyboard and screen-reader behavior across all pages. Agree the scope for monthly-only output, new report exports, and run history before implementing them. |
 
-## Evidence and owners
+## References
 
-- Engineering owns the first CI run, browser and hostile-file coverage, remaining feature contracts and performance instrumentation. The build still reports a roughly 1.15 MB ECharts bundle and third-party annotation warnings. [CI workflow](../.github/workflows/misreport.yml)
-- The application administrator owns the explicit role migration and account-level before/after access evidence. The current MySQL suite covers both explicit RBAC and supported legacy behavior. [RBAC audit](rbac-audit-report.md)
-- HIMS, Finance, Operations, Bed Management, Radiology and the BRM owner own the branch mapping, source controls, date boundaries, calculation definitions and publication approvals. [Owner requests](brm-closure/approval-requests.md)
-- The import and reporting owners have the historical sample evidence and the remaining rollout decisions. [Signed-quantity verification](billing-signed-quantity-fix-report.md) · [Import gap analysis](import-center-gap-analysis.md) · [Report Center gap analysis](report-center-gap-analysis.md)
-- The deployment owner and DBA own target credentials and grants, the clean deployment, external mail and scheduler checks, monitoring and recovery evidence. Docker was unavailable on this workstation, and deployed infrastructure was outside the available test environment. [Deployment runbook](business-review-deployment.md)
+- [OWASP HTTP security response headers](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html)
+- [Apache ECharts selective imports](https://echarts.apache.org/handbook/en/basics/import/)
+- [Laravel queue expiration and timeouts](https://laravel.com/docs/12.x/queues#job-expirations-and-timeouts)
+- [Laravel Pint advisory](https://github.com/laravel/pint/security/advisories/GHSA-x3fj-vxgr-g763)
+- [HIMS and Business Review approvals](brm-closure/approval-requests.md) · [Deployment runbook](business-review-deployment.md) · [CI workflow](../.github/workflows/misreport.yml)

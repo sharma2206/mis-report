@@ -69,8 +69,8 @@ class ReportRangeImport
         $locks = [];
         try {
             foreach (array_keys($groups) as $day) {
-                $lock = "mis_import:{$branch}:{$day}:{$sourceKey}";
-                abort_unless((int) DB::selectOne('SELECT GET_LOCK(?, 5) AS acquired', [$lock])->acquired === 1, 409, 'Another import is processing this date.');
+                $lock = CsvProcessingService::sourceLockName($branch, $day, $sourceKey);
+                abort_unless((int) DB::selectOne('SELECT GET_LOCK(?, 5) AS acquired', [$lock], false)->acquired === 1, 409, 'Another import is processing this date.');
                 $locks[] = $lock;
             }
 

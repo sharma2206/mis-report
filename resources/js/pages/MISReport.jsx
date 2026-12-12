@@ -46,6 +46,7 @@ import {
 } from "../utils/dateHelpers";
 import { BRANCHES, CHART_PALETTE, DATE_PRESETS } from "../constants";
 import { usePageBranch } from "../hooks/usePageBranch";
+import { usePermissions } from "../hooks/usePermissions";
 import { useBranches } from "../hooks/useBranches";
 import { cn } from "../utils/cn";
 import {
@@ -750,6 +751,10 @@ const Section = ({ title, subtitle, children, action }) => (
 
 // ─── Export Panel ─────────────────────────────────────────────────────────────
 const ExportPanel = ({ branch, date, enabled, mis }) => {
+    const { canAny } = usePermissions();
+    const canExport = canAny('mis_report.export');
+    const canPrint = canAny('mis_report.print', 'mis_report.export');
+    const canEmail = canAny('mis_report.email');
     const branchStr = Array.isArray(branch)
         ? branch[0] || "chromepet"
         : branch || "chromepet";
@@ -825,7 +830,9 @@ const ExportPanel = ({ branch, date, enabled, mis }) => {
             fn: null,
             ext: null,
         },
-    ];
+    ].filter(({ id }) => id === 'print' || id === 'pdf' ? canPrint : canExport);
+
+    if (!btns.length && !canEmail) return null;
 
     return (
         <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
@@ -849,8 +856,9 @@ const ExportPanel = ({ branch, date, enabled, mis }) => {
                                 onClick={() => {
                                     if (id === "print") {
                                         window.open(
-                                            misApi.printPreview(branch, date),
+                                            misApi.printPreview(branchStr, date),
                                             "_blank",
+                                            "noopener",
                                         );
                                         return;
                                     }
@@ -882,7 +890,7 @@ const ExportPanel = ({ branch, date, enabled, mis }) => {
                     )}
 
                 {/* Email */}
-                {enabled && (
+                {enabled && canEmail && (
                     <div className="border-t border-slate-100 pt-2">
                         {!emailOpen ? (
                             <button

@@ -9,18 +9,24 @@ class OperationalService
 {
     public function __construct(private OperationalRepository $repo) {}
 
+    public function forDepartments(?array $departments): self
+    {
+        return new self($this->repo->forDepartments($departments));
+    }
+
     // ─── KPIs + Bed Summary ──────────────────────────────────────────────────
 
     public function getKpis(string $branch, string $date): array
     {
         $branchEnum = Branch::from($branch);
-        $bedCount   = $branchEnum->bedCount();
+        $bedCount   = $this->repo->hasBranchTotals() ? $branchEnum->bedCount() : null;
         $data       = $this->repo->getKpis($branch, $date);
 
         $census = $data['current_ip'];
 
         return array_merge($data, [
             'bed_count'       => $bedCount,
+            'department_scoped' => ! $this->repo->hasBranchTotals(),
             'available_beds'  => $census === null || $bedCount <= 0 ? null : max(0, $bedCount - $census),
             'occupancy_pct'   => $census === null || $bedCount <= 0 ? null : round(($census / $bedCount) * 100, 1),
             'branch_label'    => $branchEnum->label(),
@@ -62,7 +68,7 @@ class OperationalService
     public function getCensus(string $branch, string $date): array
     {
         $branchEnum = Branch::from($branch);
-        $bedCount   = $branchEnum->bedCount();
+        $bedCount   = $this->repo->hasBranchTotals() ? $branchEnum->bedCount() : null;
         $data       = $this->repo->getCensus($branch, $date);
         $kpis       = $this->repo->getKpis($branch, $date);
 
@@ -110,7 +116,7 @@ class OperationalService
 
     public function getAlerts(string $branch, string $date): array
     {
-        $bedCount = Branch::from($branch)->bedCount();
+        $bedCount = $this->repo->hasBranchTotals() ? Branch::from($branch)->bedCount() : 0;
         $alerts   = $this->repo->getAlerts($branch, $date, $bedCount);
 
         // Sort: critical first, then warning, then info

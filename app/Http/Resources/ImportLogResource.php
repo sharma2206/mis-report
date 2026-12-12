@@ -9,6 +9,8 @@ class ImportLogResource extends JsonResource
 {
     public function toArray(Request $request): array
     {
+        $notes = is_array($this->notes) ? $this->notes : json_decode($this->notes ?? '', true);
+
         return [
             'id'             => $this->id,
             'branch'         => $this->branch,
@@ -18,12 +20,12 @@ class ImportLogResource extends JsonResource
             'period_to'      => $this->period_to?->toDateString(),
             'uploaded_by'    => $this->uploaded_by,
             'files_uploaded' => $this->files_uploaded ?? [],
-            'file_name'      => is_array($this->notes) ? ($this->notes['file_name'] ?? null) : null,
+            'file_name'      => $notes['file_name'] ?? null,
             'rows_imported'  => (int) $this->rows_imported,
             'rows_skipped'   => (int) $this->rows_skipped,
             'rows_errored'   => (int) $this->rows_errored,
             'status'         => $this->status,
-            'notes'          => $this->notes,
+            'duration_ms'    => $this->duration_ms,
             'rolled_back_at' => $this->rolled_back_at?->toISOString(),
             'rolled_back_by' => $this->rolled_back_by,
             'created_at'     => $this->created_at?->toISOString(),

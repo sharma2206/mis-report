@@ -4,9 +4,11 @@ use App\Http\Controllers\Api\AnalyticsController;
 use App\Http\Controllers\Api\AnalyticsDrilldownController;
 use App\Http\Controllers\Api\AuditLogController;
 use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\HealthController;
 use App\Http\Controllers\Api\IntelligenceFoundationController;
 use App\Http\Controllers\Api\KpiController;
 use App\Http\Controllers\Api\MISController;
+use App\Http\Controllers\Api\MISImportController;
 use App\Http\Controllers\Api\NotificationController;
 use App\Http\Controllers\Api\OperationalController;
 use App\Http\Controllers\Api\RbacController;
@@ -16,25 +18,10 @@ use App\Http\Controllers\Api\UserController;
 use App\Models\HospitalBranch;
 use App\Support\TenantContext;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
 // ─── Health check (no auth, no version prefix) ───────────────────────────────
-Route::get('/health', function () {
-    return response()->json([
-        'status' => 'ok',
-        'timestamp' => now()->toISOString(),
-        'db' => (function () {
-            try {
-                DB::connection()->getPdo();
-
-                return 'ok';
-            } catch (Exception $e) {
-                return 'error';
-            }
-        })(),
-    ]);
-})->middleware('throttle:60,1');
+Route::get('/health', HealthController::class)->middleware('throttle:60,1');
 
 // ─── Date regex (shared) ─────────────────────────────────────────────────────
 require __DIR__.'/masters.php';
@@ -127,9 +114,9 @@ Route::prefix('v1')->group(function () use ($date) {
             Route::post('/data-quality/snapshots', [IntelligenceFoundationController::class, 'qualitySnapshot'])
                 ->middleware('permission:import_center.view|audit_logs.view');
 
-            Route::get('/mis/import-logs', [MISController::class, 'importLogs'])
+            Route::get('/mis/import-logs', [MISImportController::class, 'importLogs'])
                 ->middleware('permission:import_center.view');
-            Route::delete('/mis/import-logs/{id}', [MISController::class, 'rollbackImport'])
+            Route::delete('/mis/import-logs/{id}', [MISImportController::class, 'rollbackImport'])
                 ->middleware('permission:import_center.delete');
 
             Route::get('/mis/dashboard/{date}', [MISController::class, 'dashboard'])
@@ -206,16 +193,16 @@ Route::prefix('v1')->group(function () use ($date) {
                 ->middleware(['throttle:10,1', 'permission:mis_report.export']);
             Route::get('/{branch}/export-brm', [MISController::class, 'exportBrm'])
                 ->middleware(['throttle:10,1', 'permission:brm_report.export']);
-            Route::get('/{branch}/import-status', [MISController::class, 'importStatus'])
+            Route::get('/{branch}/import-status', [MISImportController::class, 'importStatus'])
                 ->middleware('permission:import_center.view');
 
             Route::middleware('permission:import_center.import|mis_report.import')->group(function () {
-                Route::post('/{branch}/upload', [MISController::class, 'upload']);
-                Route::post('/{branch}/upload-single', [MISController::class, 'uploadSingle']);
-                Route::post('/{branch}/admission-range', [MISController::class, 'admissionRange']);
-                Route::post('/{branch}/surgery-range', [MISController::class, 'surgeryRange']);
-                Route::post('/{branch}/bill-range', [MISController::class, 'billRange']);
-                Route::post('/{branch}/cashier-range', [MISController::class, 'cashierRange']);
+                Route::post('/{branch}/upload', [MISImportController::class, 'upload']);
+                Route::post('/{branch}/upload-single', [MISImportController::class, 'uploadSingle']);
+                Route::post('/{branch}/admission-range', [MISImportController::class, 'admissionRange']);
+                Route::post('/{branch}/surgery-range', [MISImportController::class, 'surgeryRange']);
+                Route::post('/{branch}/bill-range', [MISImportController::class, 'billRange']);
+                Route::post('/{branch}/cashier-range', [MISImportController::class, 'cashierRange']);
             });
 
             Route::post('/{branch}/{date}/email', [MISController::class, 'emailReport'])

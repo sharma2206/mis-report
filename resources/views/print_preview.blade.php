@@ -3,6 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="{{ asset('js/print-preview.js') }}" defer></script>
     <title>MIS Report — {{ ucfirst($branch) }} — {{ $date }}</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -26,10 +27,10 @@
 <body>
 
 <div class="no-print" style="text-align:center; margin-bottom:16px;">
-    <button onclick="window.print()" style="padding:8px 20px; background:#2563eb; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:13px;">
+    <button type="button" id="print-report" style="padding:8px 20px; background:#2563eb; color:#fff; border:none; border-radius:6px; cursor:pointer; font-size:13px;">
         🖨 Print / Save as PDF
     </button>
-    <button onclick="window.close()" style="padding:8px 16px; margin-left:8px; border:1px solid #ccc; border-radius:6px; cursor:pointer; font-size:13px;">
+    <button type="button" id="close-preview" style="padding:8px 16px; margin-left:8px; border:1px solid #ccc; border-radius:6px; cursor:pointer; font-size:13px;">
         Close
     </button>
 </div>

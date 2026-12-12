@@ -474,7 +474,7 @@ const CollectionTab = ({ data, isLoading }) => {
                             tooltip: {
                                 trigger: "axis",
                                 formatter: (p) =>
-                                    `${p[0].axisValue}<br/>Collection: ${fmt(p[0].value)}`,
+                                    `${p[0].axisValue}\nCollection: ${fmt(p[0].value)}`,
                                 ...TT,
                             },
                             xAxis: {
@@ -851,8 +851,9 @@ export default function Dashboard() {
 
     if (!token) return <Navigate to="/login" replace />;
 
-    const handlePrint = () =>
-        window.open(misApi.printPreview(branch, date), "_blank");
+    const handlePrint = singleBranch && canAny("mis_report.export", "mis_report.print")
+        ? () => window.open(misApi.printPreview(branch, date), "_blank", "noopener")
+        : undefined;
 
     const tabContent = () => {
         switch (tab) {

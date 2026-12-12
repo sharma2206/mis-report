@@ -1,4 +1,17 @@
-import ReactECharts from 'echarts-for-react';
+import ReactECharts from 'echarts-for-react/lib/core';
+import * as echarts from 'echarts/core';
+import { BarChart, GaugeChart, HeatmapChart, LineChart, PieChart } from 'echarts/charts';
+import {
+    AriaComponent, GridComponent, LegendComponent, MarkLineComponent, TitleComponent,
+    TooltipComponent, VisualMapComponent,
+} from 'echarts/components';
+import { CanvasRenderer } from 'echarts/renderers';
+
+echarts.use([
+    BarChart, GaugeChart, HeatmapChart, LineChart, PieChart,
+    AriaComponent, GridComponent, LegendComponent, MarkLineComponent, TitleComponent,
+    TooltipComponent, VisualMapComponent, CanvasRenderer,
+]);
 
 // Shared tooltip formatter factory
 export const tooltipRupee = () => ({
@@ -43,10 +56,14 @@ export default function EChart({ option, height = 220, style, className, onEvent
         aria: { enabled: true },
         animationDuration: 400,
         ...option,
+        tooltip: Array.isArray(option.tooltip)
+            ? option.tooltip.map((tooltip) => ({ ...tooltip, renderMode: 'richText' }))
+            : { ...option.tooltip, renderMode: 'richText' },
         animation: !reducedMotion && (option.animation ?? true),
     };
     return (
         <ReactECharts
+            echarts={echarts}
             option={merged}
             style={{ height, width: '100%', ...style }}
             className={className}

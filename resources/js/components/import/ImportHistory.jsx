@@ -3,6 +3,8 @@ import { useQueryClient, useQuery, useMutation } from '@tanstack/react-query';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Clock, RefreshCw, RotateCcw } from 'lucide-react';
 import { misApi } from '../../services/api';
+import { usePermissions } from '../../hooks/usePermissions';
+import toast from 'react-hot-toast';
 
 const STATUS_COLOR = {
     success:     { dot: 'bg-emerald-400', text: 'text-emerald-700' },
@@ -11,7 +13,7 @@ const STATUS_COLOR = {
     rolled_back: { dot: 'bg-slate-300',   text: 'text-slate-400'   },
 };
 
-const HistoryEntry = ({ log, onRollback, isRollingBack }) => {
+const HistoryEntry = ({ log, onRollback, isRollingBack, canRollback }) => {
     const [confirming, setConfirming] = useState(false);
     const sc          = STATUS_COLOR[log.status] || STATUS_COLOR.success;
     const dt          = new Date(log.created_at);
@@ -41,11 +43,12 @@ const HistoryEntry = ({ log, onRollback, isRollingBack }) => {
                         <div className="text-[9px] text-red-600">{log.rows_errored} errors</div>
                     )}
                 </div>
-                {!isRolledBack && (
+                {canRollback && log.status === 'success' && (
                     <button
                         onClick={() => setConfirming(true)}
                         disabled={isRollingBack}
                         title="Rollback this import"
+                        aria-label={`Roll back import for ${log.report_date}`}
                         className="w-6 h-6 flex items-center justify-center rounded text-slate-300 hover:text-amber-500 hover:bg-amber-50 transition-colors cursor-pointer flex-shrink-0"
                     >
                         <RotateCcw className="w-3.5 h-3.5" />
@@ -58,7 +61,7 @@ const HistoryEntry = ({ log, onRollback, isRollingBack }) => {
                     <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
                         className="mt-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 overflow-hidden">
                         <p className="text-[11px] font-600 text-amber-800 mb-2">
-                            Rollback will delete all {Number(log.rows_imported).toLocaleString()} rows imported for {log.branch} on {log.report_date}. This cannot be undone.
+                            This permanently removes the current {files || 'source'} data for {log.branch} on {log.report_date}. To recover the data, import the approved source file again.
                         </p>
                         <div className="flex gap-2">
                             <button
@@ -82,8 +85,9 @@ const HistoryEntry = ({ log, onRollback, isRollingBack }) => {
 
 export const ImportHistoryPanel = ({ branch }) => {
     const queryClient = useQueryClient();
+    const { can } = usePermissions();
 
-    const { data, isLoading, refetch } = useQuery({
+    const { data, isLoading, isError, refetch } = useQuery({
         queryKey: ['importLogs', branch],
         queryFn:  () => misApi.importLogs(branch, 15).then(r => r.data),
         staleTime: 0,
@@ -95,9 +99,10 @@ export const ImportHistoryPanel = ({ branch }) => {
             refetch();
             queryClient.invalidateQueries({ queryKey: ['mis', branch] });
             queryClient.invalidateQueries({ queryKey: ['kpi', branch] });
+            queryClient.invalidateQueries({ queryKey: ['import-logs', branch] });
         },
         onError: (err) => {
-            alert(err.response?.data?.message || 'Rollback failed.');
+            toast.error(err.response?.data?.message || 'Rollback failed.');
         },
     });
 
@@ -121,7 +126,8 @@ export const ImportHistoryPanel = ({ branch }) => {
                         <RefreshCw className="w-4 h-4 animate-spin text-slate-300" />
                     </div>
                 )}
-                {!isLoading && logs.length === 0 && (
+                {isError && <p role="alert" className="py-4 text-center text-sm text-red-700">Import history could not be loaded. Use Refresh to retry.</p>}
+                {!isLoading && !isError && logs.length === 0 && (
                     <div className="py-4 text-center text-[11px] text-slate-400">No imports recorded yet.</div>
                 )}
                 {logs.map(log => (
@@ -130,6 +136,7 @@ export const ImportHistoryPanel = ({ branch }) => {
                         log={log}
                         onRollback={rollback}
                         isRollingBack={isRollingBack && rollingId === log.id}
+                        canRollback={can('import_center.delete')}
                     />
                 ))}
             </div>

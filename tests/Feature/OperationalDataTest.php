@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\ImportLog;
 use App\Models\IpAdmission;
 use App\Models\User;
+use App\Models\UserDepartment;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -15,20 +16,27 @@ class OperationalDataTest extends TestCase
     public function test_census_and_missing_sources_follow_the_selected_date(): void
     {
         $staff = User::factory()->create(['role' => 'staff', 'branch' => 'chromepet']);
+        UserDepartment::create(['user_id' => $staff->id, 'department' => 'Cardiology']);
         $branch = ['tenant_id' => $staff->tenant_id, 'branch' => 'chromepet'];
 
-        IpAdmission::create($branch + [
+        $department = $branch + ['treating_department' => 'Cardiology'];
+        IpAdmission::create($department + [
             'admission_no' => 'active',
             'admission_date' => '2026-01-01',
         ]);
-        IpAdmission::create($branch + [
+        IpAdmission::create($department + [
             'admission_no' => 'discharged',
             'admission_date' => '2026-01-01',
             'discharge_date' => '2026-01-10 10:00:00',
         ]);
-        IpAdmission::create($branch + [
+        IpAdmission::create($department + [
             'admission_no' => 'future',
             'admission_date' => '2026-01-11',
+        ]);
+        IpAdmission::create($branch + [
+            'admission_no' => 'different-department',
+            'admission_date' => '2026-01-10',
+            'treating_department' => 'Orthopaedics',
         ]);
         ImportLog::create($branch + [
             'report_type' => 'er',
@@ -51,6 +59,7 @@ class OperationalDataTest extends TestCase
 
         $bedResponse = $this->getJson('/api/v1/operational/bed-occupancy'.$params)->assertOk();
         $this->assertSame(1, $bedResponse->json('data.occupied'));
+        $this->assertNull($bedResponse->json('data.occupancy_pct'));
         $trend = collect($bedResponse->json('data.occ_trend'))->keyBy('day');
         $this->assertSame(2, $trend->get('2026-01-09')['occupancy']);
         $this->assertSame(1, $trend->get('2026-01-10')['occupancy']);

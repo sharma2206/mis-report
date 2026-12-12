@@ -360,7 +360,9 @@ function BedsPanel({ bedData, kpis, load }) {
                 {/* Gauge */}
                 <Section title="Bed Occupancy" icon={BedDouble}>
                     {load ? <ChartSkeleton /> : k?.occupancy_pct == null ? (
-                        <EmptyState title="Occupancy unavailable" description="Bed occupancy requires IP admission records and bed capacity." />
+                        <EmptyState title="Occupancy percentage unavailable" description={k?.department_scoped
+                            ? 'The census is limited to your departments. Bed capacity is tracked for the whole branch.'
+                            : 'Bed occupancy requires IP admission records and bed capacity.'} />
                     ) : (
                         <GaugeChart pct={k.occupancy_pct} label="Occupancy" />
                     )}

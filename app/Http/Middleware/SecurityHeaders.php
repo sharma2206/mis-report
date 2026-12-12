@@ -17,7 +17,7 @@ use Symfony\Component\HttpFoundation\Response;
  *   - Content-Security-Policy  : Defence-in-depth XSS mitigation
  *                                (kept permissive for SPA; tighten in production as needed)
  *   - Strict-Transport-Security: Enforce HTTPS (only added over HTTPS)
- *   - X-XSS-Protection         : Legacy browser XSS filter (belt-and-suspenders)
+ *   - X-XSS-Protection         : Disable legacy browser XSS filters
  */
 class SecurityHeaders
 {
@@ -38,8 +38,11 @@ class SecurityHeaders
         // Disable unnecessary browser features (interest-cohort removed as it was deprecated).
         $response->headers->set('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 
-        // Legacy XSS protection header (belt-and-suspenders for older browsers).
-        $response->headers->set('X-XSS-Protection', '1; mode=block');
+        $response->headers->set('X-XSS-Protection', '0');
+
+        if ($request->is('api/v1/*', 'print/*', 'sanctum/csrf-cookie')) {
+            $response->headers->set('Cache-Control', 'no-store, private');
+        }
 
         // Content-Security-Policy — allows self-hosted resources and inline styles
         // (required for Tailwind-generated styles) while blocking unsafe origins.

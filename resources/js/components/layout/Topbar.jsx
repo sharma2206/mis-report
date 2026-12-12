@@ -375,14 +375,14 @@ export const Topbar = ({ onPrint, isLoading, dataUpdatedAt }) => {
                                 </div>
                             )}
 
-                            <div className="border-t border-slate-100" />
-                            <button
-                                onClick={onPrint}
-                                className="flex items-center gap-2.5 px-4 py-2.5 text-[13px] font-500 text-slate-700 hover:bg-slate-50 w-full border-0 bg-transparent cursor-pointer text-left transition-colors"
-                            >
-                                <Printer className="w-4 h-4 text-violet-600" />{" "}
-                                Print Preview
-                            </button>
+                            {onPrint && (
+                                <button type="button" onClick={onPrint}
+                                    className="flex w-full cursor-pointer items-center gap-2.5 border-0 border-t border-slate-100 bg-transparent px-4 py-2.5 text-left text-[13px] font-500 text-slate-700 transition-colors hover:bg-slate-50"
+                                >
+                                    <Printer className="w-4 h-4 text-violet-600" />
+                                    Print Preview
+                                </button>
+                            )}
                         </div>
                     </div>
 

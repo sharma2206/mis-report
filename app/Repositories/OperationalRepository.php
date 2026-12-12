@@ -16,11 +16,41 @@ use Illuminate\Support\Facades\DB;
 
 class OperationalRepository
 {
+    public function __construct(private ?array $departments = null)
+    {
+    }
+
+    public function forDepartments(?array $departments): self
+    {
+        return new self($departments);
+    }
+
+    public function hasBranchTotals(): bool
+    {
+        return $this->departments === null;
+    }
+
+    private function query(string $model, string $branch): Builder
+    {
+        $query = $model::where('branch', $branch);
+        if ($this->hasBranchTotals()) {
+            return $query;
+        }
+
+        $column = match ($model) {
+            Surgery::class => 'surgery_department',
+            CashierCollection::class => 'user_department',
+            default => 'treating_department',
+        };
+
+        return $query->whereIn($column, $this->departments);
+    }
+
     // ─── Census base queries ──────────────────────────────────────────────────
 
     private function ipCensusBase(string $branch, string $date): Builder
     {
-        return IpAdmission::where('branch', $branch)
+        return $this->query(IpAdmission::class, $branch)
             ->whereDate('admission_date', '<=', $date)
             ->where(function ($q) use ($date) {
                 $q->whereNull('discharge_date')
@@ -30,7 +60,7 @@ class OperationalRepository
 
     private function erCensusBase(string $branch, string $date): Builder
     {
-        return ErAdmission::where('branch', $branch)
+        return $this->query(ErAdmission::class, $branch)
             ->whereDate('admission_date', '<=', $date)
             ->where(function ($q) use ($date) {
                 $q->whereNull('discharge_date')
@@ -40,7 +70,7 @@ class OperationalRepository
 
     private function getOccupancyTrend(string $branch, string $from, string $to): array
     {
-        $admissions = IpAdmission::where('branch', $branch)->where('admission_date', '<=', $to)
+        $admissions = $this->query(IpAdmission::class, $branch)->where('admission_date', '<=', $to)
             ->where(fn (Builder $query) => $query->whereNull('discharge_date')
                 ->orWhereColumn('discharge_date', '>=', 'admission_date'));
         $first = (clone $admissions)->min('admission_date');
@@ -61,7 +91,7 @@ class OperationalRepository
             ->selectRaw('admission_date AS day, COUNT(*) AS total')->groupBy('admission_date')->pluck('total', 'day');
         $departures = (clone $admissions)->whereDate('discharge_date', '>=', $from)->whereDate('discharge_date', '<=', $to)
             ->selectRaw('DATE(discharge_date) AS day, COUNT(*) AS total')->groupByRaw('DATE(discharge_date)')->pluck('total', 'day');
-        $capacity = Branch::from($branch)->bedCount();
+        $capacity = $this->hasBranchTotals() ? Branch::from($branch)->bedCount() : 0;
         $trend = [];
 
         foreach (CarbonPeriod::create($from, $to) as $date) {
@@ -83,9 +113,9 @@ class OperationalRepository
     {
         $from = Carbon::parse($date)->startOfMonth()->toDateString();
         // Base queries
-        $ipBase = IpAdmission::where('branch', $branch);
-        $erBase = ErAdmission::where('branch', $branch);
-        $surgBase = Surgery::where('branch', $branch);
+        $ipBase = $this->query(IpAdmission::class, $branch);
+        $erBase = $this->query(ErAdmission::class, $branch);
+        $surgBase = $this->query(Surgery::class, $branch);
 
         // Aggregate IP counts: current inpatients, today admissions/discharges, MTD admissions/discharges, pending discharges
         $pendingDate = Carbon::parse($date)->subDays(7)->toDateString();
@@ -149,9 +179,9 @@ class OperationalRepository
         $electiveSurg = (int) ($surgAgg->elective_surg ?? 0);
 
         // OP unique patients for today
-        $todayOp = BillItem::where('branch', $branch)->whereDate('bill_date', $date)
+        $todayOp = $this->query(BillItem::class, $branch)->whereDate('bill_date', $date)
             ->where('patient_type', 'OP')->saleStatus()->distinct('uhid')->count('uhid');
-        $latestBill = BillItem::where('branch', $branch)->where('bill_date', '<=', $date)->max('bill_date');
+        $latestBill = $this->query(BillItem::class, $branch)->where('bill_date', '<=', $date)->max('bill_date');
         $imports = ImportLog::where('branch', $branch)->where('report_date', '<=', $date)
             ->where('status', 'success')->whereNull('rolled_back_at')
             ->whereIn('report_type', ['ip', 'er', 'surgery', 'bill_items'])
@@ -200,7 +230,7 @@ class OperationalRepository
         $twoWeekAgo = Carbon::parse($date)->subDays(13)->toDateString();
 
         // Reuse a base query for IpAdmission to avoid repeating branch conditions
-        $ipBase = IpAdmission::where('branch', $branch);
+        $ipBase = $this->query(IpAdmission::class, $branch);
 
         $wardBreakdown = $this->ipCensusBase($branch, $date)
             ->select('ward', DB::raw('COUNT(*) as occupied'))
@@ -227,7 +257,7 @@ class OperationalRepository
 
         $occTrend = $this->getOccupancyTrend($branch, $twoWeekAgo, $date);
 
-        $disTypeDist = IpAdmission::where('branch', $branch)
+        $disTypeDist = $this->query(IpAdmission::class, $branch)
             ->whereDate('discharge_date', '>=', $from)->whereDate('discharge_date', '<=', $date)
             ->whereNotNull('discharge_type')->where('discharge_type', '!=', '')
             ->select('discharge_type', DB::raw('COUNT(*) as cnt'))
@@ -248,8 +278,8 @@ class OperationalRepository
 
     public function getAdmissionStats(string $branch, string $from, string $to): array
     {
-        $ipBase = IpAdmission::where('branch', $branch);
-        $erBase = ErAdmission::where('branch', $branch);
+        $ipBase = $this->query(IpAdmission::class, $branch);
+        $erBase = $this->query(ErAdmission::class, $branch);
 
         $admByType = $ipBase->clone()
             ->whereDate('admission_date', '>=', $from)->whereDate('admission_date', '<=', $to)
@@ -402,8 +432,8 @@ class OperationalRepository
 
     public function getSurgeryStats(string $branch, string $date, string $from): array
     {
-        $today = Surgery::where('branch', $branch)->whereDate('surgery_date', $date);
-        $mtdBase = Surgery::where('branch', $branch)
+        $today = $this->query(Surgery::class, $branch)->whereDate('surgery_date', $date);
+        $mtdBase = $this->query(Surgery::class, $branch)
             ->whereDate('surgery_date', '>=', $from)->whereDate('surgery_date', '<=', $date);
 
         $todayRow = $today->clone()
@@ -507,7 +537,7 @@ class OperationalRepository
 
     public function getDepartmentOps(string $branch, string $from, string $to): array
     {
-        $revenue = BillItem::where('branch', $branch)
+        $revenue = $this->query(BillItem::class, $branch)
             ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
             ->netRevenue()
             ->whereNotNull('treating_department')->where('treating_department', '!=', '')
@@ -520,7 +550,7 @@ class OperationalRepository
             )
             ->groupBy('treating_department')->orderByDesc('revenue')->get();
 
-        $ipStats = IpAdmission::where('branch', $branch)
+        $ipStats = $this->query(IpAdmission::class, $branch)
             ->whereDate('admission_date', '>=', $from)->whereDate('admission_date', '<=', $to)
             ->whereNotNull('treating_department')->where('treating_department', '!=', '')
             ->select(
@@ -530,7 +560,7 @@ class OperationalRepository
             )
             ->groupBy('treating_department')->get()->keyBy('treating_department');
 
-        $disStats = IpAdmission::where('branch', $branch)
+        $disStats = $this->query(IpAdmission::class, $branch)
             ->whereDate('discharge_date', '>=', $from)->whereDate('discharge_date', '<=', $to)
             ->whereNotNull('treating_department')->where('treating_department', '!=', '')
             ->select('treating_department', DB::raw('COUNT(*) as discharges'))
@@ -567,7 +597,7 @@ class OperationalRepository
 
     public function getDoctorOps(string $branch, string $from, string $to): array
     {
-        $revenue = BillItem::where('branch', $branch)
+        $revenue = $this->query(BillItem::class, $branch)
             ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
             ->netRevenue()
             ->whereNotNull('treating_doctor')->where('treating_doctor', '!=', '')
@@ -583,13 +613,13 @@ class OperationalRepository
             )
             ->groupBy('treating_doctor', 'treating_department')->orderByDesc('revenue')->limit(30)->get();
 
-        $ipStats = IpAdmission::where('branch', $branch)
+        $ipStats = $this->query(IpAdmission::class, $branch)
             ->whereDate('admission_date', '>=', $from)->whereDate('admission_date', '<=', $to)
             ->whereNotNull('treating_doctor')->where('treating_doctor', '!=', '')
             ->select('treating_doctor', DB::raw('COUNT(*) as admissions'), DB::raw('AVG(actual_los) as avg_los'))
             ->groupBy('treating_doctor')->get()->keyBy('treating_doctor');
 
-        $disStats = IpAdmission::where('branch', $branch)
+        $disStats = $this->query(IpAdmission::class, $branch)
             ->whereDate('discharge_date', '>=', $from)->whereDate('discharge_date', '<=', $to)
             ->whereNotNull('treating_doctor')->where('treating_doctor', '!=', '')
             ->select('treating_doctor', DB::raw('COUNT(*) as discharges'))
@@ -703,7 +733,7 @@ class OperationalRepository
         }
 
         // High average LOS
-        $avgLos = IpAdmission::where('branch', $branch)
+        $avgLos = $this->query(IpAdmission::class, $branch)
             ->whereDate('discharge_date', '>=', $from)->whereDate('discharge_date', '<=', $date)
             ->whereNotNull('actual_los')->avg('actual_los');
         if ($avgLos && $avgLos > 7) {
@@ -741,7 +771,7 @@ class OperationalRepository
         }
 
         // No cash collection
-        $cashToday = CashierCollection::where('branch', $branch)->whereDate('collection_date', $date)
+        $cashToday = $this->query(CashierCollection::class, $branch)->whereDate('collection_date', $date)
             ->where('payer_type', 'cash')->sum('paid_amount');
         if ((float) $cashToday == 0) {
             $alerts[] = [
@@ -760,35 +790,35 @@ class OperationalRepository
 
     public function getAnalyticsTrends(string $branch, string $from, string $to): array
     {
-        $admTrend = IpAdmission::where('branch', $branch)
+        $admTrend = $this->query(IpAdmission::class, $branch)
             ->whereDate('admission_date', '>=', $from)->whereDate('admission_date', '<=', $to)
             ->select(DB::raw('DATE(admission_date) as day'), DB::raw('COUNT(*) as admissions'))
             ->groupBy('day')->orderBy('day')->get();
 
-        $disTrend = IpAdmission::where('branch', $branch)
+        $disTrend = $this->query(IpAdmission::class, $branch)
             ->whereDate('discharge_date', '>=', $from)->whereDate('discharge_date', '<=', $to)
             ->select(DB::raw('DATE(discharge_date) as day'), DB::raw('COUNT(*) as discharges'))
             ->groupBy('day')->orderBy('day')->get();
 
-        $erTrend = ErAdmission::where('branch', $branch)
+        $erTrend = $this->query(ErAdmission::class, $branch)
             ->whereDate('admission_date', '>=', $from)->whereDate('admission_date', '<=', $to)
             ->select(DB::raw('DATE(admission_date) as day'), DB::raw('COUNT(*) as er'))
             ->groupBy('day')->orderBy('day')->get();
 
-        $surgTrend = Surgery::where('branch', $branch)
+        $surgTrend = $this->query(Surgery::class, $branch)
             ->whereDate('surgery_date', '>=', $from)->whereDate('surgery_date', '<=', $to)
             ->select(DB::raw('DATE(surgery_date) as day'), DB::raw('COUNT(*) as surgeries'))
             ->groupBy('day')->orderBy('day')->get();
 
         $occTrend = $this->getOccupancyTrend($branch, $from, $to);
 
-        $losTrend = IpAdmission::where('branch', $branch)
+        $losTrend = $this->query(IpAdmission::class, $branch)
             ->whereDate('discharge_date', '>=', $from)->whereDate('discharge_date', '<=', $to)
             ->whereNotNull('actual_los')->where('actual_los', '>', 0)
             ->select(DB::raw('DATE(discharge_date) as day'), DB::raw('ROUND(AVG(actual_los),1) as avg_los'))
             ->groupBy('day')->orderBy('day')->get();
 
-        $deptLoad = BillItem::where('branch', $branch)
+        $deptLoad = $this->query(BillItem::class, $branch)
             ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
             ->netRevenue()->whereNotNull('treating_department')->where('treating_department', '!=', '')
             ->select(
@@ -803,7 +833,7 @@ class OperationalRepository
             ->whereNotNull('ward')->where('ward', '!=', '')
             ->groupBy('ward')->orderByDesc('patients')->get();
 
-        $doctorWorkload = BillItem::where('branch', $branch)
+        $doctorWorkload = $this->query(BillItem::class, $branch)
             ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
             ->netRevenue()->whereNotNull('treating_doctor')->where('treating_doctor', '!=', '')
             ->select(
@@ -813,7 +843,7 @@ class OperationalRepository
             )
             ->groupBy('treating_doctor')->orderByDesc('patients')->limit(12)->get();
 
-        $otUtilization = Surgery::where('branch', $branch)
+        $otUtilization = $this->query(Surgery::class, $branch)
             ->whereDate('surgery_date', '>=', $from)->whereDate('surgery_date', '<=', $to)
             ->whereNotNull('ot_name')
             ->select(

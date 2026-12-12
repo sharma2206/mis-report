@@ -40,14 +40,6 @@ export default defineConfig({
                     // State management — cached independently
                     'vendor-state': ['@reduxjs/toolkit', 'react-redux', '@tanstack/react-query'],
 
-                    // ECharts — largest dependency (~1 MB); isolated so it is
-                    // cached by the browser after the first visit and never
-                    // re-downloaded when app code changes.
-                    'vendor-echarts': ['echarts', 'echarts-for-react'],
-
-                    // Recharts — separate charts library
-                    'vendor-recharts': ['recharts'],
-
                     // Animation and icon library
                     'vendor-ui': ['framer-motion', 'lucide-react'],
 

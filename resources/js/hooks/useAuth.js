@@ -2,6 +2,7 @@ import axios from "axios";
 import { useDispatch, useSelector } from "react-redux";
 import { useNavigate } from "react-router-dom";
 import { authApi } from "../services/api";
+import { landingPath } from "../routes/navigation";
 import {
     setCredentials,
     clearCredentials,
@@ -27,7 +28,7 @@ export const useAuth = () => {
 
             if (data.success) {
                 dispatch(setCredentials({ user: data.user }));
-                navigate("/dashboard");
+                navigate(landingPath(data.user), { replace: true });
                 return { success: true };
             }
 

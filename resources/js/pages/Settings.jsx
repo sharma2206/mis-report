@@ -67,7 +67,11 @@ export default function Settings() {
     const tools = administration.filter(({ permission }) => can(permission));
     const health = useQuery({
         queryKey: ["health-check"],
-        queryFn: async ({ signal }) => (await axios.get("/api/health", { signal, timeout: 10000 })).data,
+        queryFn: async ({ signal }) => (await axios.get("/api/health", {
+            signal,
+            timeout: 10000,
+            validateStatus: (status) => status === 200 || status === 503,
+        })).data,
         retry: false,
     });
 

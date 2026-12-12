@@ -1,69 +1,41 @@
-<p align="center"><a href="https://laravel.com" target="_blank"><img src="https://raw.githubusercontent.com/laravel/art/master/logo-lockup/5%20SVG/2%20CMYK/1%20Full%20Color/laravel-logolockup-cmyk-red.svg" width="400" alt="Laravel Logo"></a></p>
+# Hospital MIS
 
-<p align="center">
-<a href="https://github.com/laravel/framework/actions"><img src="https://github.com/laravel/framework/workflows/tests/badge.svg" alt="Build Status"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/dt/laravel/framework" alt="Total Downloads"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/v/laravel/framework" alt="Latest Stable Version"></a>
-<a href="https://packagist.org/packages/laravel/framework"><img src="https://img.shields.io/packagist/l/laravel/framework" alt="License"></a>
-</p>
+Hospital MIS imports hospital information management system (HIMS) CSV files and provides branch-scoped dashboards, Operations Center, Daily MIS, Business Review, and report delivery. The application uses Laravel, MySQL, and React.
 
-## About Laravel
+## Local setup
 
-Laravel is a web application framework with expressive, elegant syntax. We believe development must be an enjoyable and creative experience to be truly fulfilling. Laravel takes the pain out of development by easing common tasks used in many web projects, such as:
+Use PHP 8.3 or newer for the development dependencies, Composer 2, Node.js 22, and MySQL 8.4. Create a local reporting database and application account. Copy .env.example to .env, then configure the database, the local origin, and the administrator credentials.
 
-- [Simple, fast routing engine](https://laravel.com/docs/routing).
-- [Powerful dependency injection container](https://laravel.com/docs/container).
-- Multiple back-ends for [session](https://laravel.com/docs/session) and [cache](https://laravel.com/docs/cache) storage.
-- Expressive, intuitive [database ORM](https://laravel.com/docs/eloquent).
-- Database agnostic [schema migrations](https://laravel.com/docs/migrations).
-- [Robust background job processing](https://laravel.com/docs/queues).
-- [Real-time event broadcasting](https://laravel.com/docs/broadcasting).
+For local HTTP at http://127.0.0.1:7000, set APP_ENV=local, APP_URL=http://127.0.0.1:7000, SANCTUM_STATEFUL_DOMAINS=127.0.0.1:7000, and SESSION_SECURE_COOKIE=false in your local .env. Use HTTPS and secure cookies in deployment.
 
-Laravel is accessible, powerful, and provides tools required for large, robust applications.
+    composer install
+    npm ci
+    php artisan key:generate
+    php artisan migrate --seed
+    npm run build
+    php artisan serve --host=127.0.0.1 --port=7000
 
-## Learning Laravel
+Set ADMIN_DEFAULT_EMAIL and ADMIN_DEFAULT_PASSWORD before seeding if you need a local administrator. Run npm run dev for frontend hot reload. Run php artisan queue:work --timeout=900 in a separate terminal to process queued exports and mail. The sample database queue reservation is 960 seconds.
 
-Laravel has the most extensive and thorough [documentation](https://laravel.com/docs) and video tutorial library of all modern web application frameworks, making it a breeze to get started with the framework. You can also check out [Laravel Learn](https://laravel.com/learn), where you will be guided through building a modern Laravel application.
+## Project structure
 
-If you don't feel like reading, [Laracasts](https://laracasts.com) can help. Laracasts contains thousands of video tutorials on a range of topics including Laravel, modern PHP, unit testing, and JavaScript. Boost your skills by digging into our comprehensive video library.
+| Directory | Responsibility |
+| --- | --- |
+| routes and app/Http | Routes, authentication and scope middleware, request validation, and response contracts |
+| app/Services and app/Repositories | Reporting workflows, import rules, scoped queries, and caching |
+| app/Imports and app/Exports | HIMS file mappings and downloadable report formats |
+| app/Jobs | Queued report generation and delivery |
+| resources/js/routes and resources/js/components | Permission-aware navigation, report pages, and shared controls |
+| tests and resources/js/test | Laravel integration tests and React component tests |
 
-## Laravel Sponsors
+## Verification
 
-We would like to extend our thanks to the following sponsors for funding Laravel development. If you are interested in becoming a sponsor, please visit the [Laravel Partners program](https://partners.laravel.com).
+The Laravel suite uses the isolated mis_reports_testing MySQL database with the credentials from your local environment. The test harness checks that database name before migrations.
 
-### Premium Partners
+    php artisan test
+    npm test
+    npm run build
+    composer audit --locked
+    npm audit
 
-- **[Vehikl](https://vehikl.com)**
-- **[Tighten Co.](https://tighten.co)**
-- **[Kirschbaum Development Group](https://kirschbaumdevelopment.com)**
-- **[64 Robots](https://64robots.com)**
-- **[Curotec](https://www.curotec.com/services/technologies/laravel)**
-- **[DevSquad](https://devsquad.com/hire-laravel-developers)**
-- **[Redberry](https://redberry.international/laravel-development)**
-- **[Active Logic](https://activelogic.com)**
-
-## Contributing
-
-Thank you for considering contributing to the Laravel framework! The contribution guide can be found in the [Laravel documentation](https://laravel.com/docs/contributions).
-
-## Code of Conduct
-
-In order to ensure that the Laravel community is welcoming to all, please review and abide by the [Code of Conduct](https://laravel.com/docs/contributions#code-of-conduct).
-
-## Security Vulnerabilities
-
-If you discover a security vulnerability within Laravel, please send an e-mail to Taylor Otwell via [taylor@laravel.com](mailto:taylor@laravel.com). All security vulnerabilities will be promptly addressed.
-
-## License
-
-The Laravel framework is open-sourced software licensed under the [MIT license](https://opensource.org/licenses/MIT).
-
-## Local SPA auth (prevent automatic logout)
-
-If the dashboard logs out immediately after login when using the built-in SPA (Sanctum cookie flow), ensure the following for local development:
-
-- In your `.env` set `SESSION_DOMAIN=localhost` and `SANCTUM_STATEFUL_DOMAINS=localhost`.
-- The frontend must request the CSRF cookie before submitting credentials and send cookies with requests. The app does this by calling `/sanctum/csrf-cookie` and using `withCredentials: true`.
-- Example: `resources/js/services/api.js` sets `withCredentials: true` and `resources/js/hooks/useAuth.js` calls `/sanctum/csrf-cookie` before login.
-
-If your frontend runs on a different host/port, add that host to `SANCTUM_STATEFUL_DOMAINS` (comma-separated). In production, ensure cookies are configured for your real domain and set `SESSION_SECURE_COOKIE=true` when using HTTPS.
+[Application audit and open gaps](docs/full-project-gap-analysis.md) · [Deployment runbook](docs/business-review-deployment.md)

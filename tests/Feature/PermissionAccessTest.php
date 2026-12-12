@@ -114,4 +114,28 @@ class PermissionAccessTest extends TestCase
             ->assertJsonPath('data.recent_runs.0.branch', 'chromepet')
             ->assertJsonMissingPath('data.recent_runs.0.payload');
     }
+
+    public function test_notifications_only_expose_activity_metadata_in_the_allowed_scope(): void
+    {
+        $viewer = User::factory()->create(['role' => 'viewer', 'branch' => 'chromepet']);
+        $other = User::factory()->create(['role' => 'viewer', 'branch' => 'oragadam']);
+        AuditLog::create(['user_id' => $viewer->id, 'event' => 'login']);
+        AuditLog::create(['user_id' => $other->id, 'event' => 'login']);
+        AuditLog::create([
+            'user_id' => $viewer->id,
+            'event' => 'email_queued',
+            'branch' => 'chromepet',
+            'payload' => ['to' => 'recipient@example.test'],
+            'ip_address' => '192.0.2.1',
+        ]);
+
+        $response = $this->actingAs($viewer)->getJson('/api/v1/notifications')->assertOk();
+        $response->assertJsonCount(2, 'data');
+        foreach ($response->json('data') as $event) {
+            $this->assertSame($viewer->id, $event['user_id']);
+            $this->assertArrayNotHasKey('payload', $event);
+            $this->assertArrayNotHasKey('ip_address', $event);
+            $this->assertArrayNotHasKey('email', $event['user']);
+        }
+    }
 }

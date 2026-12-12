@@ -213,7 +213,7 @@ class CsvProcessingService
         ?string $uploadedBy,
     ): array {
         $startMs = (int) round(microtime(true) * 1000);
-        $lockName = "mis_import:{$branch->value}:{$date}:{$key}";
+        $lockName = self::sourceLockName($branch->value, $date, $key);
 
         $log = [
             'key' => $key,
@@ -241,14 +241,14 @@ class CsvProcessingService
             }
 
             // ── Step 2: Advisory lock — serialise concurrent uploads for same key ─
-            if ((int) DB::selectOne('SELECT GET_LOCK(?, 120) AS acquired', [$lockName])->acquired !== 1) {
+            if ((int) DB::selectOne('SELECT GET_LOCK(?, 120) AS acquired', [$lockName], false)->acquired !== 1) {
                 throw new \DomainException('Another import is processing this report date.');
             }
 
             try {
                 // ── Steps 3-4: Per-file transaction ───────────────────────────
                 DB::transaction(function () use (
-                    $branch, $date, $file, $model, $dateCol, $importClass, &$log
+                    $branch, $date, $file, $model, $dateCol, $importClass, $userId, $uploadedBy, $startMs, &$log
                 ) {
                     // Force-delete (permanent) rows matching exact branch + exact billing date.
                     // Using forceDelete() instead of delete() so rows are physically removed
@@ -270,6 +270,8 @@ class CsvProcessingService
                     }
                     $log['skipped'] = max(0, $log['rows_read'] - $log['inserted']);
                     $log['success'] = true;
+                    $log['duration_ms'] = (int) round(microtime(true) * 1000) - $startMs;
+                    $this->writeImportLog($log, $userId, $uploadedBy, $date);
                 });
 
             } finally {
@@ -292,8 +294,11 @@ class CsvProcessingService
             ]);
         }
 
-        $log['duration_ms'] = (int) round(microtime(true) * 1000) - $startMs;
+        if ($log['success']) {
+            return $log;
+        }
 
+        $log['duration_ms'] = (int) round(microtime(true) * 1000) - $startMs;
         try {
             $this->writeImportLog($log, $userId, $uploadedBy, $date);
         } catch (\Throwable $e) {
@@ -452,6 +457,20 @@ class CsvProcessingService
         return (int) $model::where('branch', $branch->value)
             ->whereDate($dateColumn, $date)
             ->forceDelete();
+    }
+
+    public const SOURCE_TYPES = [
+        'bill' => ['bill_items', 'bill'],
+        'cashier' => ['cashier', 'cashier_collections'],
+        'package' => ['package', 'package_consumptions'],
+        'er' => ['er', 'er_admissions'],
+        'ip' => ['ip', 'ip_admissions'],
+        'surgery' => ['surgery', 'surgeries'],
+    ];
+
+    public static function sourceLockName(string $branch, string $date, string $source): string
+    {
+        return "mis_import:{$branch}:{$date}:{$source}";
     }
 
     /**

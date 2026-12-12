@@ -7,7 +7,8 @@ import { Eye, EyeOff, AtSign, Lock, ArrowRight, Loader2, Hospital, CheckCircle, 
 import { useAuth } from '../hooks/useAuth';
 import { Navigate } from 'react-router-dom';
 import { useSelector } from 'react-redux';
-import { selectToken } from '../store/authSlice';
+import { selectUser } from '../store/authSlice';
+import { landingPath } from '../routes/navigation';
 
 const schema = z.object({
     email:    z.string().email('Enter a valid email'),
@@ -22,7 +23,7 @@ const FEATURES = [
 ];
 
 export default function Login() {
-    const token = useSelector(selectToken);
+    const user = useSelector(selectUser);
     const { login } = useAuth();
     const [showPw, setShowPw]     = useState(false);
     const [apiError, setApiError] = useState('');
@@ -31,7 +32,7 @@ export default function Login() {
         resolver: zodResolver(schema),
     });
 
-    if (token) return <Navigate to="/dashboard" replace />;
+    if (user) return <Navigate to={landingPath(user)} replace />;
 
     const onSubmit = async (values) => {
         setApiError('');

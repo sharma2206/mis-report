@@ -1,12 +1,13 @@
 import { lazy, Suspense } from "react";
-import { Routes, Route, Navigate } from "react-router-dom";
+import { Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { useSelector } from "react-redux";
-import { selectToken } from "../store/authSlice";
+import { selectUser } from "../store/authSlice";
 import { hasAnyPermission } from "../utils/authorization";
 
 import Login from "../pages/Login";
 
-import { access } from "../pages/masters/catalog";
+import { applicationPages, landingPath } from "./navigation";
+import { useAuth } from "../hooks/useAuth";
 const BranchMaster = lazy(() => import("../pages/masters/BranchMaster"));
 const DepartmentMaster = lazy(() => import("../pages/masters/DepartmentMaster"));
 const SubDepartmentMaster = lazy(() => import("../pages/masters/SubDepartmentMaster"));
@@ -36,218 +37,92 @@ const PatientAnalytics = lazy(() => import("../pages/PatientAnalytics"));
 const EncounterAnalytics = lazy(() => import("../pages/EncounterAnalytics"));
 const PaymentAnalytics = lazy(() => import("../pages/PaymentAnalytics"));
 
+const pageComponents = {
+    "/admin/branches": BranchMaster,
+    "/admin/departments": DepartmentMaster,
+    "/admin/sub-departments": SubDepartmentMaster,
+    "/admin/roles": RoleMaster,
+    "/admin/permissions": PermissionMaster,
+    "/dashboard": Dashboard,
+    "/import": ImportCenter,
+    "/reports": ReportCenter,
+    "/mis": MISReport,
+    "/brm": BRMReport,
+    "/business-review": BusinessReview,
+    "/financial": Financial,
+    "/operational": Operational,
+    "/doctors": Doctors,
+    "/roles": Roles,
+    "/users": Users,
+    "/departments": Departments,
+    "/surgery": Surgery,
+    "/pharmacy": Pharmacy,
+    "/audit-logs": AuditLogs,
+    "/notifications": Notifications,
+    "/scheduler": Scheduler,
+    "/settings": Settings,
+    "/branch-comparison": BranchComparison,
+    "/patient-analytics": PatientAnalytics,
+    "/encounter-analytics": EncounterAnalytics,
+    "/payment-analytics": PaymentAnalytics,
+};
+
 const PageLoader = () => (
-    <div className="flex items-center justify-center h-screen bg-slate-50">
-        <div className="w-8 h-8 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
+    <div role="status" aria-label="Loading page" className="grid min-h-dvh place-items-center bg-slate-50">
+        <div className="h-8 w-8 rounded-full border-4 border-blue-200 border-t-blue-600 motion-safe:animate-spin" />
     </div>
 );
 
+function AccessDenied() {
+    const { logout } = useAuth();
+
+    return (
+        <main className="grid min-h-dvh place-items-center bg-slate-50 p-6">
+            <section className="workspace-panel w-full max-w-md space-y-4 p-6 text-center">
+                <h1 className="text-xl font-semibold">No workspace access</h1>
+                <p className="text-sm">Ask your application administrator to assign access to a report or workspace.</p>
+                <button type="button" className="workspace-control mx-auto" onClick={logout}>Sign out</button>
+            </section>
+        </main>
+    );
+}
+
 export const ProtectedRoute = ({ children, permission }) => {
-    const token = useSelector(selectToken);
-    const user = useSelector((state) => state.auth.user);
+    const user = useSelector(selectUser);
+    const { pathname } = useLocation();
 
-    if (!token) return <Navigate to="/login" replace />;
+    if (!user) return <Navigate to="/login" replace />;
 
-    if (permission) {
-        const allowed = permission
-            .split("|")
-            .map((item) => item.trim())
-            .filter(Boolean);
-        if (!hasAnyPermission(user, ...allowed))
-            return <Navigate to="/dashboard" replace />;
+    if (permission && !hasAnyPermission(user, ...permission.split("|"))) {
+        const home = landingPath(user);
+        return pathname === home ? <AccessDenied /> : <Navigate to={home} replace />;
     }
 
     return children;
 };
 
-const Wrap = ({ children, permission }) => (
-    <ProtectedRoute permission={permission}>
-        <Suspense fallback={<PageLoader />}>{children}</Suspense>
-    </ProtectedRoute>
-);
+function WorkspaceHome() {
+    const user = useSelector(selectUser);
+    return <Navigate to={landingPath(user)} replace />;
+}
 
 export const AppRoutes = () => (
     <Routes>
-        <Route path="/admin/branches" element={<Wrap permission={access("branches", "view")}><BranchMaster /></Wrap>} />
-        <Route path="/admin/departments" element={<Wrap permission={access("departments", "view")}><DepartmentMaster /></Wrap>} />
-        <Route path="/admin/sub-departments" element={<Wrap permission={access("sub-departments", "view")}><SubDepartmentMaster /></Wrap>} />
-        <Route path="/admin/roles" element={<Wrap permission={access("roles", "view")}><RoleMaster /></Wrap>} />
-        <Route path="/admin/permissions" element={<Wrap permission={access("permissions", "view")}><PermissionMaster /></Wrap>} />
+        {applicationPages.map(({ path, permission }) => {
+            const Page = pageComponents[path];
+            const route = path === "/business-review" ? path + "/:section?" : path;
+            return (
+                <Route key={path} path={route} element={
+                    <ProtectedRoute permission={permission}>
+                        <Suspense fallback={<PageLoader />}><Page /></Suspense>
+                    </ProtectedRoute>
+                } />
+            );
+        })}
         <Route path="/login" element={<Login />} />
-
-        <Route
-            path="/dashboard"
-            element={
-                <Wrap permission="dashboard.view">
-                    <Dashboard />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/import"
-            element={
-                <Wrap permission="import_center.view">
-                    <ImportCenter />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/reports"
-            element={
-                <Wrap permission="report_center.view">
-                    <ReportCenter />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/mis"
-            element={
-                <Wrap permission="mis_report.view">
-                    <MISReport />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/brm"
-            element={
-                <Wrap permission="brm_report.view">
-                    <BRMReport />
-                </Wrap>
-            }
-        />
-        <Route path="/business-review/:section?" element={<Wrap permission="brm_report.view"><BusinessReview /></Wrap>} />
-        <Route
-            path="/financial"
-            element={
-                <Wrap permission="financial.view">
-                    <Financial />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/operational"
-            element={
-                <Wrap permission="operational.view">
-                    <Operational />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/doctors"
-            element={
-                <Wrap permission="doctors.view">
-                    <Doctors />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/departments"
-            element={
-                <Wrap permission="departments.view">
-                    <Departments />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/surgery"
-            element={
-                <Wrap permission="surgery.view">
-                    <Surgery />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/pharmacy"
-            element={
-                <Wrap permission="pharmacy.view">
-                    <Pharmacy />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/branch-comparison"
-            element={
-                <Wrap permission="dashboard.drill_down">
-                    <BranchComparison />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/patient-analytics"
-            element={
-                <Wrap permission="dashboard.view">
-                    <PatientAnalytics />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/encounter-analytics"
-            element={
-                <Wrap permission="dashboard.view">
-                    <EncounterAnalytics />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/payment-analytics"
-            element={
-                <Wrap permission="dashboard.view|financial.view">
-                    <PaymentAnalytics />
-                </Wrap>
-            }
-        />
-
-        <Route
-            path="/notifications"
-            element={
-                <Wrap permission="notifications.view">
-                    <Notifications />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/users"
-            element={
-                <Wrap permission="users.view">
-                    <Users />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/roles"
-            element={
-                <Wrap permission="roles.view">
-                    <Roles />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/scheduler"
-            element={
-                <Wrap permission="scheduler.view">
-                    <Scheduler />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/audit-logs"
-            element={
-                <Wrap permission="audit_logs.view">
-                    <AuditLogs />
-                </Wrap>
-            }
-        />
-        <Route
-            path="/settings"
-            element={
-                <Wrap permission="settings.view">
-                    <Settings />
-                </Wrap>
-            }
-        />
-
+        <Route path="/access-denied" element={<ProtectedRoute><AccessDenied /></ProtectedRoute>} />
         <Route path="/upload" element={<Navigate to="/import" replace />} />
-        <Route path="/" element={<Navigate to="/dashboard" replace />} />
-        <Route path="*" element={<Navigate to="/dashboard" replace />} />
+        <Route path="/" element={<WorkspaceHome />} />
+        <Route path="*" element={<WorkspaceHome />} />
     </Routes>
 );

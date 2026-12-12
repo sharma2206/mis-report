@@ -34,7 +34,7 @@ class AuditLogController extends Controller
             $q->whereDate('created_at', '<=', $request->to);
         }
 
-        $perPage = min((int) ($request->per_page ?? 50), 200);
+        $perPage = max(1, min((int) ($request->per_page ?? 50), 200));
         $logs = $q->paginate($perPage);
 
         return response()->json([
@@ -49,9 +49,11 @@ class AuditLogController extends Controller
         ]);
     }
 
-    public function events()
+    public function events(Request $request)
     {
-        $events = AuditLog::select('event')
+        $query = AuditLog::query();
+        $this->scopeToAccessibleBranches($request, $query);
+        $events = $query->select('event')
             ->distinct()
             ->orderBy('event')
             ->pluck('event');
@@ -71,7 +73,7 @@ class AuditLogController extends Controller
         // Audit data is deliberately narrower than normal module access:
         // an account explicitly assigned to branches only sees those branches,
         // even if its role can operate globally elsewhere in the dashboard.
-        if ($accessible === []) {
+        if ($accessible === [] && ! $user->restrictsBranches()) {
             return;
         }
 

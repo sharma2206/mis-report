@@ -71,11 +71,16 @@ class MISService
         return $data;
     }
 
-    public function getDashboardSummary(string $date): array
+    public function getDashboardSummary(string $date, array $allowedBranches): array
     {
+        $reports = MisReport::whereIn('branch', $allowedBranches)->where('report_date', $date)->get()->keyBy('branch');
         $summary = [];
         foreach (Branch::cases() as $branch) {
-            $report = MisReport::where('branch', $branch->value)->whereDate('report_date', $date)->first();
+            if (! in_array($branch->value, $allowedBranches, true)) {
+                continue;
+            }
+
+            $report = $reports->get($branch->value);
             $summary[$branch->value] = [
                 'branch'     => $branch->label(),
                 'branch_key' => $branch->value,

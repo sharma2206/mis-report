@@ -1,12 +1,10 @@
-import { useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
-import { useSelector, useDispatch } from "react-redux";
+import { useEffect, useRef, useState } from "react";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { useSelector } from "react-redux";
 import { useLocation, NavLink } from "react-router-dom";
 import { ChevronRight, Home, Menu, Hospital } from "lucide-react";
 import {
     selectSidebarOpen,
-    setSidebarOpen,
-    toggleSidebar,
     selectDarkMode,
 } from "../../store/reportSlice";
 import { Sidebar } from "./Sidebar";
@@ -78,12 +76,17 @@ const Breadcrumb = () => {
     );
 };
 
-export const AppLayout = ({ children, topbar, onPrint }) => {
+export const AppLayout = ({ children, topbar }) => {
     const open = useSelector(selectSidebarOpen);
     const darkMode = useSelector(selectDarkMode);
-    const dispatch = useDispatch();
-
     const isMobile = useIsMobile();
+    const [mobileOpen, setMobileOpen] = useState(false);
+    const reducedMotion = useReducedMotion();
+    const menuTrigger = useRef(null);
+    const closeMenu = useRef(null);
+    const pageContent = useRef(null);
+    const mobileMenuOpen = isMobile && mobileOpen;
+    const closeMobileMenu = () => setMobileOpen(false);
     const { pathname } = useLocation();
     const showBreadcrumb = Boolean(BREADCRUMB_MAP[pathname]);
 
@@ -95,35 +98,59 @@ export const AppLayout = ({ children, topbar, onPrint }) => {
         else delete document.documentElement.dataset.theme;
     }, [darkMode]);
 
+    useEffect(() => {
+        if (!mobileMenuOpen) return;
+
+        closeMenu.current?.focus();
+        return () => menuTrigger.current?.focus();
+    }, [mobileMenuOpen]);
+
     return (
         <div
             className="flex h-dvh overflow-hidden"
+            onKeyDown={(event) => {
+                if (mobileMenuOpen && event.key === "Escape") {
+                    closeMobileMenu();
+                }
+            }}
             style={{
                 background: "var(--color-background)",
                 color: "var(--color-text)",
             }}
         >
             <AnimatePresence>
-                {isMobile && open && (
+                {mobileMenuOpen && (
                     <motion.div
                         key="backdrop"
                         initial={{ opacity: 0 }}
                         animate={{ opacity: 1 }}
                         exit={{ opacity: 0 }}
-                        transition={{ duration: 0.18 }}
+                        transition={{ duration: reducedMotion ? 0 : 0.18 }}
                         className="sidebar-backdrop"
-                        onClick={() => dispatch(setSidebarOpen(false))}
+                        aria-hidden="true"
+                        onClick={closeMobileMenu}
                     />
                 )}
             </AnimatePresence>
 
-            <Sidebar isMobile={isMobile} />
+            <Sidebar isMobile={isMobile} mobileOpen={mobileMenuOpen} closeMobileMenu={closeMobileMenu} closeMenuRef={closeMenu} />
 
             <motion.div
                 animate={{ marginLeft: isMobile ? 0 : open ? 240 : 64 }}
-                transition={{ duration: 0.22, ease: "easeInOut" }}
+                transition={{ duration: reducedMotion ? 0 : 0.22, ease: "easeInOut" }}
                 className="flex flex-1 min-w-0 flex-col overflow-hidden"
+                inert={mobileMenuOpen}
             >
+                <a
+                    href="#page-content"
+                    className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:m-3 focus:rounded-md focus:bg-white focus:p-3 focus:text-slate-900"
+                    onClick={(event) => {
+                        event.preventDefault();
+                        pageContent.current?.focus();
+                    }}
+                >
+                    Skip to content
+                </a>
                 {isMobile && (
                     <div
                         className="flex items-center gap-3 px-3 h-12 flex-shrink-0"
@@ -133,9 +160,12 @@ export const AppLayout = ({ children, topbar, onPrint }) => {
                         }}
                     >
                         <button
+                            ref={menuTrigger}
                             type="button"
-                            onClick={() => dispatch(toggleSidebar())}
+                            onClick={() => setMobileOpen(true)}
                             aria-label="Open navigation menu"
+                            aria-controls="app-navigation"
+                            aria-expanded={mobileMenuOpen}
                             className="w-8 h-8 flex items-center justify-center rounded-md transition-colors border-0 cursor-pointer focus-ring"
                             style={{ color: "var(--color-text)" }}
                         >
@@ -174,7 +204,7 @@ export const AppLayout = ({ children, topbar, onPrint }) => {
                 {syncFilters && <ReportFilterSync key={pathname} />}
                 {showGlobalFilters && <ReportGlobalFilters />}
 
-                <div className="enterprise-page flex-1 min-h-0 overflow-y-auto">
+                <div id="page-content" ref={pageContent} tabIndex={-1} className="enterprise-page flex-1 min-h-0 overflow-y-auto">
                     {children}
                 </div>
             </motion.div>

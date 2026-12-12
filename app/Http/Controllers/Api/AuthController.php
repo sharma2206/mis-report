@@ -263,11 +263,12 @@ class AuthController extends Controller
     {
         $roles = $user->roles()->select('roles.id', 'roles.name', 'roles.slug', 'roles.color', 'roles.is_active')->get();
         $permissions = $user->getAllPermissions();
-        $branches = $user->userBranches()->pluck('branch')->all();
-        $departments = $user->userDepartments()->pluck('department')->all();
+        $branches = $user->branch_list;
+        $departments = $user->department_list;
 
         return [
             'id' => $user->id,
+            'tenant_id' => $user->tenant_id,
             'name' => $user->name,
             'email' => $user->email,
             'employee_code' => $user->employee_code,

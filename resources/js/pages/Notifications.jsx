@@ -8,6 +8,7 @@ import { motion } from 'framer-motion';
 import { Bell, RefreshCw, LogIn, Upload, Download, Trash2, Mail, FileText, AlertTriangle, Info } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { EmptyState } from '../components/ui/EmptyState';
+import { useBranches } from '../hooks/useBranches';
 import { TableSkeleton } from '../components/ui/Skeleton';
 import { selectToken } from '../store/authSlice';
 import { notificationsApi } from '../services/api';
@@ -52,6 +53,7 @@ const timeAgo = (dateStr) => {
 export default function Notifications() {
     const token    = useSelector(selectToken);
     const todayStr = today();
+    const { branches } = useBranches();
 
     const [type,   setType]   = useState('');
     const [branch, setBranch] = useState('');
@@ -108,8 +110,7 @@ export default function Notifications() {
                         <select value={branch} onChange={e => { setBranch(e.target.value); setPage(1); }}
                             className="border border-slate-200 rounded-lg px-2.5 py-1.5 text-[11px] text-slate-700 outline-none focus:border-slate-400 bg-white cursor-pointer">
                             <option value="">All</option>
-                            <option value="chromepet">Chromepet</option>
-                            <option value="oragadam">Oragadam</option>
+                            {branches.map(({ key, label }) => <option key={key} value={key}>{label}</option>)}
                         </select>
                     </div>
                     <div className="flex flex-col gap-1">
@@ -144,6 +145,8 @@ export default function Notifications() {
 
                     {q.isLoading ? (
                         <div className="p-4"><TableSkeleton rows={8} cols={1} /></div>
+                    ) : q.isError ? (
+                        <p role="alert" className="p-4 text-sm text-red-700">Notifications could not be loaded. Use Refresh to try again.</p>
                     ) : logs.length === 0 ? (
                         <div className="p-4">
                             <EmptyState icon={Bell} title="No notifications" description="No system events match the current filters." />
@@ -170,8 +173,7 @@ export default function Notifications() {
                                                 )}
                                             </div>
                                             <div className="text-[11px] text-slate-500 mt-0.5">
-                                                {log.user ? `${log.user.name} (${log.user.email})` : 'System'}
-                                                {log.ip_address && ` · ${log.ip_address}`}
+                                                {log.user?.name ?? 'System'}
                                             </div>
                                         </div>
                                         <span className="text-[10px] text-slate-400 flex-shrink-0 mt-1">{timeAgo(log.created_at)}</span>

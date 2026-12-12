@@ -123,11 +123,11 @@ class AuthorizationService
             : array_filter(array_map('trim', explode(',', (string) $department)));
 
         foreach ($requested as $item) {
-            if ($item === null || trim((string) $item) === '') {
+            if ($item === null || (is_string($item) && trim($item) === '')) {
                 continue;
             }
 
-            if (! in_array(trim((string) $item), $allowed, true)) {
+            if (! is_string($item) || ! in_array(trim($item), $allowed, true)) {
                 return false;
             }
         }

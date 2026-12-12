@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Enums\Branch;
 use App\Models\BillItem;
 use App\Models\CashierCollection;
+use App\Models\ErAdmission;
 use App\Models\IpAdmission;
 use App\Models\Surgery;
 use Carbon\Carbon;
@@ -13,6 +14,58 @@ use Illuminate\Support\Facades\DB;
 
 class AnalyticsService
 {
+    private const OP_VISIT_COUNT = "COUNT(DISTINCT branch, COALESCE(NULLIF(TRIM(visit_id), ''), NULLIF(TRIM(uhid), '')))";
+
+    public function encounterAnalytics(string|array $branch, string $from, string $to, array $filters = []): array
+    {
+        $bills = BillItem::forBranch($branch)
+            ->applyFilters($filters)
+            ->whereBetween('bill_date', [$from, $to]);
+        $opVisits = (clone $bills)->saleStatus()->where('patient_type', 'OP')
+            ->selectRaw('bill_date as day, '.self::OP_VISIT_COUNT.' as volume')
+            ->groupBy('day')->pluck('volume', 'day');
+        $ipAdmissions = IpAdmission::forBranch($branch)->applyFilters($filters)
+            ->whereBetween('admission_date', [$from, $to])
+            ->selectRaw('admission_date as day, COUNT(*) as volume')
+            ->groupBy('day')->pluck('volume', 'day');
+        $erVisits = ErAdmission::forBranch($branch)->applyFilters($filters)
+            ->whereBetween('admission_date', [$from, $to])
+            ->selectRaw('admission_date as day, COUNT(*) as volume')
+            ->groupBy('day')->pluck('volume', 'day');
+        $revenue = $bills->netRevenue()
+            ->whereIn('patient_type', ['OP', 'IP', 'ER'])
+            ->where('service_type', '<>', 'Pharmacy')
+            ->selectRaw('bill_date as day, patient_type, SUM(net_amount) as revenue')
+            ->groupBy('day', 'patient_type')->get()->groupBy('day')
+            ->map(fn (Collection $rows) => $rows->pluck('revenue', 'patient_type'));
+
+        $totals = [];
+        $daily = [];
+        $volumes = ['OP' => $opVisits, 'IP' => $ipAdmissions, 'ER' => $erVisits];
+        $days = $opVisits->keys()->merge($ipAdmissions->keys())->merge($erVisits->keys())
+            ->merge($revenue->keys())->unique()->sort();
+
+        foreach ($volumes as $type => $counts) {
+            $totals[$type] = [
+                'volume' => (int) $counts->sum(),
+                'revenue' => round($revenue->sum(fn (Collection $byType) => $byType->get($type, 0)), 2),
+            ];
+        }
+
+        foreach ($days as $day) {
+            $row = ['day' => $day];
+            foreach ($volumes as $type => $counts) {
+                $row[$type] = [
+                    'volume' => (int) $counts->get($day, 0),
+                    'revenue' => (float) ($revenue->get($day)?->get($type) ?? 0),
+                ];
+            }
+            $daily[] = $row;
+        }
+
+        return ['totals' => $totals, 'daily' => $daily];
+    }
+
     // ─── Daily trend ─────────────────────────────────────────────────────────
 
     public function dailyTrend(string|array $branch, string $from, string $to, array $filters = []): Collection
@@ -439,7 +492,7 @@ class AnalyticsService
         $base = (clone $bills)->saleStatus();
         $op = (clone $base)->where('patient_type', 'OP');
         $opRevenue = $bills->where('patient_type', 'OP')->where('service_type', '<>', 'Pharmacy')->netRevenue();
-        $visits = "COUNT(DISTINCT branch, COALESCE(NULLIF(TRIM(visit_id), ''), NULLIF(TRIM(uhid), '')))";
+        $visits = self::OP_VISIT_COUNT;
         $groupVisits = static fn (string $field, string $alias) => (clone $op)
             ->selectRaw("{$field} as {$alias}, {$visits} as visits")
             ->whereNotNull($field)->where($field, '!=', '')

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\BillItem;
+use App\Models\ErAdmission;
 use App\Models\IpAdmission;
 use App\Models\Surgery;
 use App\Models\User;
@@ -13,6 +14,65 @@ use Tests\TestCase;
 class AnalyticsApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_encounter_analytics_compares_recorded_volumes_and_signed_revenue(): void
+    {
+        $admin = User::factory()->admin()->create();
+        foreach ([
+            ['chromepet', '2026-11-01', 'OP', 'Visit-1', 'Sale', 'Lab', 500],
+            ['chromepet', '2026-11-01', 'OP', 'Visit-1', 'Active', 'Lab', 100],
+            ['chromepet', '2026-11-01', 'OP', 'Visit-1', 'Refund', 'Lab', -200],
+            ['chromepet', '2026-11-01', 'OP', 'Cancelled visit', 'Cancelled', 'Lab', 700],
+            ['oragadam', '2026-11-01', 'OP', 'Visit-1', 'Sale', 'Lab', 50],
+            ['chromepet', '2026-11-02', 'OP', 'Visit-1', 'Sale', 'Lab', 125],
+            ['chromepet', '2026-11-02', 'IP', 'Visit-2', 'Sale', 'Lab', 300],
+            ['chromepet', '2026-11-02', 'ER', 'Visit-3', 'Sale', 'Lab', 200],
+            ['chromepet', '2026-11-02', 'ER', 'Visit-3', 'Sale', 'Pharmacy', 600],
+            ['chromepet', '2026-11-03', 'OP', 'Visit-4', 'Sale', 'Lab', 400],
+        ] as [$branch, $day, $type, $visit, $status, $service, $amount]) {
+            BillItem::factory()->forBranch($branch)->forDate($day)->create([
+                'tenant_id' => $admin->tenant_id,
+                'patient_type' => $type,
+                'visit_id' => $visit,
+                'status' => $status,
+                'service_type' => $service,
+                'net_amount' => $amount,
+            ]);
+        }
+
+        IpAdmission::create([
+            'tenant_id' => $admin->tenant_id,
+            'branch' => 'chromepet',
+            'admission_date' => '2026-11-01',
+        ]);
+        ErAdmission::create([
+            'tenant_id' => $admin->tenant_id,
+            'branch' => 'oragadam',
+            'admission_date' => '2026-11-02',
+        ]);
+
+        $this->actingAs($admin)
+            ->getJson('/api/v1/analytics/encounters?branch=chromepet,oragadam&from=2026-11-01&to=2026-11-02')
+            ->assertOk()
+            ->assertJsonPath('data.totals.OP', ['volume' => 3, 'revenue' => 575])
+            ->assertJsonPath('data.totals.IP', ['volume' => 1, 'revenue' => 300])
+            ->assertJsonPath('data.totals.ER', ['volume' => 1, 'revenue' => 200])
+            ->assertJsonCount(2, 'data.daily')
+            ->assertJsonPath('data.daily.0.day', '2026-11-01')
+            ->assertJsonPath('data.daily.0.OP.volume', 2)
+            ->assertJsonPath('data.daily.0.IP.volume', 1)
+            ->assertJsonPath('data.daily.1.ER.volume', 1);
+
+        $this->getJson('/api/v1/analytics/encounters?branch=chromepet&from=2026-11-01&to=2026-11-02')
+            ->assertOk()
+            ->assertJsonPath('data.totals.OP.volume', 2)
+            ->assertJsonPath('data.totals.ER.volume', 0);
+
+        $this->getJson('/api/v1/analytics/encounters?branch=chromepet&from=2026-11-04&to=2026-11-04')
+            ->assertOk()
+            ->assertJsonPath('data.totals.OP.volume', 0)
+            ->assertJsonPath('data.daily', []);
+    }
 
     public function test_net_revenue_reconciles_for_dashboard_trend_services_and_mis(): void
     {

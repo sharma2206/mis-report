@@ -150,6 +150,8 @@ Route::prefix('v1')->group(function () use ($date) {
                 ->middleware('permission:dashboard.view|financial.view');
             Route::get('/analytics/charts/patient-mix', [AnalyticsController::class, 'patientMix'])
                 ->middleware('permission:dashboard.view');
+            Route::get('/analytics/encounters', [AnalyticsController::class, 'encounterAnalytics'])
+                ->middleware('permission:dashboard.view');
             Route::get('/analytics/charts/branch-comparison', [AnalyticsController::class, 'branchComparison'])
                 ->middleware('permission:dashboard.drill_down|financial.view');
             Route::get('/analytics/charts/doctor-revenue', [AnalyticsController::class, 'doctorRevenue'])

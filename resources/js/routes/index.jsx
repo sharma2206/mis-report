@@ -33,6 +33,7 @@ const Scheduler = lazy(() => import("../pages/Scheduler"));
 const Settings = lazy(() => import("../pages/Settings"));
 const BranchComparison = lazy(() => import("../pages/BranchComparison"));
 const PatientAnalytics = lazy(() => import("../pages/PatientAnalytics"));
+const EncounterAnalytics = lazy(() => import("../pages/EncounterAnalytics"));
 const PaymentAnalytics = lazy(() => import("../pages/PaymentAnalytics"));
 
 const PageLoader = () => (
@@ -176,6 +177,14 @@ export const AppRoutes = () => (
             element={
                 <Wrap permission="dashboard.view">
                     <PatientAnalytics />
+                </Wrap>
+            }
+        />
+        <Route
+            path="/encounter-analytics"
+            element={
+                <Wrap permission="dashboard.view">
+                    <EncounterAnalytics />
                 </Wrap>
             }
         />

@@ -24,6 +24,7 @@ const DATE_FILTER_ROUTES = new Set([
     "/departments",
     "/branch-comparison",
     "/patient-analytics",
+    "/encounter-analytics",
     "/payment-analytics",
 ]);
 const SHELL_FILTER_ROUTES = new Set(["/branch-comparison", "/payment-analytics"]);

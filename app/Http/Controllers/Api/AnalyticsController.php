@@ -135,6 +135,17 @@ class AnalyticsController extends Controller
         ]);
     }
 
+    public function encounterAnalytics(AnalyticsRequest $request): JsonResponse
+    {
+        $to = $request->validated('to') ?? now()->toDateString();
+        $from = $request->validated('from') ?? Carbon::parse($to)->startOfMonth()->toDateString();
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->analytics->encounterAnalytics($request->branches(), $from, $to, $request->filters()),
+        ]);
+    }
+
     public function dailyTrend(AnalyticsRequest $request): JsonResponse
     {
         $branch = $request->branches();

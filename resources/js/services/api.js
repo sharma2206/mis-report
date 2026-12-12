@@ -156,6 +156,7 @@ export const analyticsApi = {
     payerMix: (params) => client.get("/analytics/charts/payer-mix", { params }),
     patientMix: (params) =>
         client.get("/analytics/charts/patient-mix", { params }),
+    encounters: (params) => client.get("/analytics/encounters", { params }),
     branchComparison: (params) =>
         client.get("/analytics/charts/branch-comparison", { params }),
     doctorRevenue: (params) =>

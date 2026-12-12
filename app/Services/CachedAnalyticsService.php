@@ -19,6 +19,15 @@ class CachedAnalyticsService extends AnalyticsService
         return (int) config('cache.analytics_ttl', 900);
     }
 
+    public function encounterAnalytics($branch, string $from, string $to, array $filters = []): array
+    {
+        $bKey = $this->resolveBranchKey($branch);
+        $fKey = $this->resolveFilterKey($filters);
+
+        return $this->rememberArray("encounter-analytics:{$bKey}:{$from}:{$to}{$fKey}", $branch,
+            fn () => $this->inner->encounterAnalytics($branch, $from, $to, $filters));
+    }
+
     public function dailyTrend($branch, string $from, string $to, array $filters = []): Collection
     {
         $bKey = $this->resolveBranchKey($branch);

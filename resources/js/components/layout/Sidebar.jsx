@@ -72,6 +72,7 @@ const NAV_GROUPS = [
             { path: "/surgery", label: "Surgery", Icon: Scissors, permission: "surgery.view" },
             { path: "/pharmacy", label: "Pharmacy", Icon: Pill, permission: "pharmacy.view" },
             { path: "/patient-analytics", label: "Patient Analytics", Icon: UserSearch, permission: "dashboard.view" },
+            { path: "/encounter-analytics", label: "OP / IP / ER Analytics", Icon: Activity, permission: "dashboard.view" },
             { path: "/payment-analytics", label: "Payment Analytics", Icon: CreditCard, permission: "dashboard.view|financial.view" },
         ],
     },

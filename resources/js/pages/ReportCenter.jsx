@@ -27,6 +27,7 @@ const catalog = {
         { id: "payers", title: "Payer-wise Report", description: "Collections and transactions by payer type.", path: "/financial?tab=payers", permission: "financial" },
     ],
     Operational: [
+        { id: "encounters", title: "OP / IP / ER Analytics", description: "Compare patient volumes and net billed revenue by care setting.", path: "/encounter-analytics", permission: "dashboard" },
         { id: "beds", title: "Bed Occupancy Report", description: "Ward-level occupancy and bed availability.", path: "/operational?tab=beds", permission: "operational" },
         { id: "admissions", title: "Admission & Discharge", description: "Admission and discharge trends for the selected period.", path: "/operational?tab=admissions", permission: "operational" },
     ],

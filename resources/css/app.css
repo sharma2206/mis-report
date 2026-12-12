@@ -237,15 +237,6 @@
     overflow: hidden;
 }
 
-/* ── Chart custom tooltip ───────────────────────────────────────── */
-.recharts-tooltip-wrapper .recharts-default-tooltip {
-    border-radius: 10px !important;
-    border: 1px solid #e2e8f0 !important;
-    box-shadow: var(--shadow-dropdown) !important;
-    font-size: 12px !important;
-    padding: 8px 12px !important;
-}
-
 /* ── Tab strip ──────────────────────────────────────────────────── */
 .tab-active-indicator {
     position: absolute;

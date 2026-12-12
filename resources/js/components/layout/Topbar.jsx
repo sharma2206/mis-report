@@ -13,11 +13,9 @@ import {
     Bell,
     ChevronDown,
     Settings,
-    User,
     LogOut,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
-import { selectUser } from "../../store/authSlice";
 import {
     selectBranch,
     selectGlobalTo,

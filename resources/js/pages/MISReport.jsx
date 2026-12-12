@@ -1,8 +1,7 @@
 import { PaginatedRows } from '../components/ui/TablePagination';
-import { useState, useCallback, useRef } from "react";
+import { useState, useCallback } from "react";
 import { useSelector } from "react-redux";
 import { useQuery } from "@tanstack/react-query";
-import { motion, AnimatePresence } from "framer-motion";
 import EChart from "../components/ui/EChart";
 import {
     RefreshCw,
@@ -17,8 +16,6 @@ import {
     TrendingUp,
     TrendingDown,
     Minus,
-    Building2,
-    Calendar,
     BarChart3,
     DollarSign,
     Users,
@@ -44,7 +41,7 @@ import {
     shiftDate,
     formatDisplayDate,
 } from "../utils/dateHelpers";
-import { BRANCHES, CHART_PALETTE, DATE_PRESETS } from "../constants";
+import { BRANCHES } from "../constants";
 import { usePageBranch } from "../hooks/usePageBranch";
 import { usePermissions } from "../hooks/usePermissions";
 import { useBranches } from "../hooks/useBranches";
@@ -52,7 +49,6 @@ import { cn } from "../utils/cn";
 import {
     TableSkeleton,
     ChartSkeleton,
-    KPISkeleton,
 } from "../components/ui/Skeleton";
 import { EmptyState } from "../components/ui/EmptyState";
 import { triggerDownload } from "../utils/download";

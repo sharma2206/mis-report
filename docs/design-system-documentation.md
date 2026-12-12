@@ -44,7 +44,7 @@ A 4px base scale is used: 4, 8, 12, 16, 20, 24 and 32px.
 
 ## Reusable components
 
-Existing components include `AppLayout`, `Sidebar`, `Topbar`, `PageHeader`, `PageContainer`, `FilterToolbar`, `DataTable`, `KpiCard`, `ChartCard`, `EChart`, `DashboardCharts`, `Dialog`, `EmptyState`, `Skeleton`, `Badge`, `Button`, `DateRangeFilter`, `GlobalFilterBar`, `DrilldownDrawer`, and import-specific components.
+Existing components include `AppLayout`, `Sidebar`, `Topbar`, `PageHeader`, `FilterToolbar`, `DataTable`, `KpiCard`, `ChartCard`, `EChart`, `DashboardCharts`, `Dialog`, `EmptyState`, `Skeleton`, `Button`, `DateRangeFilter`, `GlobalFilterBar`, `DrilldownDrawer`, and import-specific components.
 
 ## Interaction conventions
 

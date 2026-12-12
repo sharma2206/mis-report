@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { createColumnHelper } from '@tanstack/react-table';
 import {
     Scissors, Activity, Users, RefreshCw, ShieldAlert, Star,
-    Heart, Stethoscope, BarChart2, TrendingUp, AlertTriangle, Award, Calendar
+    Heart, Stethoscope, BarChart2, TrendingUp, AlertTriangle, Award
 } from 'lucide-react';
 import EChart from '../components/ui/EChart';
 import DataTable from '../components/ui/DataTable';
@@ -21,7 +21,6 @@ import { selectToken } from '../store/authSlice';
 import { selectBranch } from '../store/reportSlice';
 import { surgeryAnalyticsApi } from '../services/api';
 import { CHART_PALETTE } from '../constants';
-import { cn } from '../utils/cn';
 
 const col = createColumnHelper();
 

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
     CheckCircle2, XCircle, AlertTriangle, Clock,
-    ChevronDown, ChevronUp, Trash2, RefreshCw, CheckCheck,
+    ChevronDown, ChevronUp, Trash2, CheckCheck,
     ScanLine, Upload,
 } from 'lucide-react';
 import { cn } from '../../utils/cn';

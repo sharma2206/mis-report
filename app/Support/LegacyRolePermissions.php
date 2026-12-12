@@ -7,8 +7,6 @@ namespace App\Support;
  *
  * Used only when the user has no active RBAC role assignment.
  * Once a role is assigned, HasRoles uses that role's permissions instead.
- *
- * Keep in sync with resources/js/utils/legacyPermissions.js.
  */
 final class LegacyRolePermissions
 {

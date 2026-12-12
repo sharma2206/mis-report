@@ -55,11 +55,6 @@ class CachedMisRepository implements MisRepositoryInterface
         return $this->remember("vol:{$branch->value}:{$date}", fn() => $this->inner->getVolumeData($branch, $date));
     }
 
-    public function getPreviousMtdReports(Branch $branch, string $date): \Illuminate\Database\Eloquent\Collection
-    {
-        return $this->remember("mtd_reports:{$branch->value}:{$date}", fn() => $this->inner->getPreviousMtdReports($branch, $date));
-    }
-
     public static function bustFor(string $branch, string $date): void
     {
         Cache::increment(self::monthGenerationKey($branch, $date));

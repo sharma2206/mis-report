@@ -23,7 +23,6 @@ import {
     Edit3,
     Save,
     AlertTriangle,
-    Activity,
     Shield,
     LayoutDashboard,
     FileBarChart,

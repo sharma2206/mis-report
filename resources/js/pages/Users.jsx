@@ -6,7 +6,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
     Users, Plus, Search, Download, RefreshCw, Edit3, Trash2,
     Lock, Unlock, UserCheck, UserX, Copy, Key, X, Check,
-    AlertTriangle, Shield, Activity, UserCog, Save, Briefcase,
+    AlertTriangle, Shield, UserCog, Save, Briefcase,
     ChevronUp, ChevronDown, ChevronsUpDown,
     Eye, EyeOff, MoreVertical,
 } from 'lucide-react';

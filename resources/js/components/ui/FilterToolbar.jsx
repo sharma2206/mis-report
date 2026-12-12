@@ -1,4 +1,3 @@
-import React from "react";
 
 export const FilterToolbar = ({ children, actions, className = "" }) => (
     <section className={`enterprise-filter-toolbar ${className}`}>

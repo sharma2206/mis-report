@@ -3,13 +3,9 @@ import { motion, AnimatePresence } from "framer-motion";
 import {
     Upload,
     RefreshCw,
-    CheckCircle2,
     AlertTriangle,
     XCircle,
-    Clock,
     Loader2,
-    History,
-    RotateCcw,
     File,
     AlertCircle,
 } from "lucide-react";

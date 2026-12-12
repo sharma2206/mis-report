@@ -418,26 +418,6 @@ class CsvProcessingService
     }
 
     /**
-     * Force-delete (permanent) rows for a specific date only.
-     * Used by the rollback endpoint where no CSV is available to scan.
-     * forceDelete() bypasses SoftDeletes so rows are physically removed.
-     */
-    public function deleteForBranchDate(Branch $branch, string $date): void
-    {
-        $b = $branch->value;
-
-        BillItem::where('branch', $b)->whereDate('bill_date', $date)->forceDelete();
-        CashierCollection::where('branch', $b)->whereDate('collection_date', $date)->forceDelete();
-        ErAdmission::where('branch', $b)->whereDate('admission_date', $date)->forceDelete();
-        IpAdmission::where('branch', $b)->whereDate('admission_date', $date)->forceDelete();
-        Surgery::where('branch', $b)->whereDate('surgery_date', $date)->forceDelete();
-
-        if ($branch === Branch::CHROMEPET) {
-            PackageConsumption::where('branch', $b)->whereDate('consumption_date', $date)->forceDelete();
-        }
-    }
-
-    /**
      * Roll back only the source represented by a single import log.
      */
     public function deleteSourceForBranchDate(Branch $branch, string $date, string $reportType): int

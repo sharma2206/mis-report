@@ -1,4 +1,3 @@
-import React from "react";
 import DataTable from "../ui/DataTable";
 import { createColumnHelper } from "@tanstack/react-table";
 

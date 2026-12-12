@@ -4,7 +4,6 @@ import client from "../../services/api";
 import DataTable from "../ui/DataTable";
 import EChart from "../ui/EChart";
 import { Card, CardHeader, CardTitle, CardContent } from "../ui/Card";
-import { StatusBadge } from "../ui/StatusBadge";
 
 export function label(key) {
     const names = {

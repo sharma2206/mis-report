@@ -13,5 +13,4 @@ interface MisRepositoryInterface
     public function getMriData(Branch $branch, string $date): array;
     public function getPackageAdjustment(Branch $branch, string $date): array;
     public function getVolumeData(Branch $branch, string $date): array;
-    public function getPreviousMtdReports(Branch $branch, string $date): \Illuminate\Database\Eloquent\Collection;
 }

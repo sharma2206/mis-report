@@ -1,446 +1,244 @@
-import { PageHeader } from '../components/ui/PageHeader';
+import { useQuery } from '@tanstack/react-query';
+import { BarChart3, CreditCard, DollarSign, TrendingUp, Wallet } from 'lucide-react';
+import { useSelector } from 'react-redux';
+import { AppLayout } from '../components/layout/AppLayout';
+import EChart, { axisLabel, gridDefault, tooltipRupee } from '../components/ui/EChart';
+import { EmptyState } from '../components/ui/EmptyState';
 import { KpiCard } from '../components/ui/KpiCard';
+import { PageHeader } from '../components/ui/PageHeader';
+import { Section } from '../components/ui/Section';
+import { ChartSkeleton, Skeleton } from '../components/ui/Skeleton';
 import { PaginatedRows } from '../components/ui/TablePagination';
-/**
- * PaymentAnalytics — Cash/UPI/Card/Insurance/Corporate split, trends, multi-mode analysis.
- */
-import { useSelector } from "react-redux";
-import { Navigate } from "react-router-dom";
-import { useQuery } from "@tanstack/react-query";
-import { motion } from "framer-motion";
-import EChart from "../components/ui/EChart";
-import {
-    CreditCard,
-    Wallet,
-    TrendingUp,
-    BarChart3,
-    DollarSign,
-    } from "lucide-react";
-import { AppLayout } from "../components/layout/AppLayout";
-import { Section } from "../components/ui/Section";
-import { selectToken } from "../store/authSlice";
-import {
-    selectBranch,
-    selectGlobalFrom,
-    selectGlobalTo,
-} from "../store/reportSlice";
-import { analyticsApi } from "../services/api";
-import { ChartSkeleton } from "../components/ui/Skeleton";
-import { EmptyState } from "../components/ui/EmptyState";
-import { fmtL } from "../utils/formatters";
+import { analyticsApi } from '../services/api';
+import { selectBranch, selectGlobalFrom, selectGlobalTo } from '../store/reportSlice';
+import { formatDisplayDate } from '../utils/dateHelpers';
+import { fmtL, fmtPct } from '../utils/formatters';
 
-const PAL = [
-    "#1d4ed8",
-    "#7c3aed",
-    "#059669",
-    "#d97706",
-    "#dc2626",
-    "#0891b2",
-    "#9333ea",
-    "#ea580c",
+const COLORS = ['#2563eb', '#7c3aed', '#059669', '#d97706', '#dc2626', '#0891b2', '#9333ea', '#ea580c'];
+const KPI_GRID = 'grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4';
+const fmtRupee = new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+}).format;
+const COLLECTION_TOOLTIP = { ...tooltipRupee(), valueFormatter: fmtRupee };
+const AMOUNT_AXIS = axisLabel({
+    formatter: value => Math.abs(value) >= 100000 ? fmtL(value) : fmtRupee(value),
+});
+
+const summaryMetrics = [
+    { label: 'Total Collection', icon: Wallet },
+    { label: 'Cash Collection', icon: DollarSign, mode: /^cash(?: payment)?$/ },
+    {
+        label: 'Digital Payments',
+        icon: CreditCard,
+        mode: /^(?:upi|online|online payment|digital|digital payment|card|pos|credit card|debit card|google pay|phone pay|phonepe|paytm|neft|rtgs|imps|net banking|razorpay|pine lab)$/,
+    },
+    { label: 'Insurance / TPA', icon: TrendingUp, mode: /^(?:insurance|tpa|insurance\s*\/\s*tpa|tpa\s*\/\s*insurance)$/ },
 ];
-const TOOLTIP = {
-    backgroundColor: "#fff",
-    borderColor: "#e2e8f0",
-    borderWidth: 1,
-    textStyle: { fontSize: 11 },
-    extraCssText: "border-radius:10px",
-};
 
-const fmtRupee = (v) =>
-    v == null
-        ? "—"
-        : `₹${Number(v).toLocaleString("en-IN", { maximumFractionDigits: 0 })}`;
-const fmtPctN = (v, total) =>
-    total ? `${((v / total) * 100).toFixed(1)}%` : "0%";
+function totalForMode(rows, pattern) {
+    return rows.reduce((total, { mode, amount }) => {
+        const label = mode.trim().toLowerCase().replace(/[_-]+/g, ' ').replace(/\s+/g, ' ');
+        return pattern.test(label) ? total + Number(amount) : total;
+    }, 0);
+}
 
-const ModeCard = ({ mode, amount, pct, color, index }) => (
-    <motion.div
-        initial={{ opacity: 0, y: 8 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: index * 0.04 }}
-        className="bg-white border border-slate-200 rounded-xl p-3 shadow-sm"
-    >
-        <div className="flex items-center justify-between mb-2">
-            <p className="text-[11px] font-700 text-slate-600 truncate">
-                {mode}
-            </p>
-            <span className="text-[10px] font-700 px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-600">
-                {pct}
-            </span>
+function DailyTrend({ rows }) {
+    const singleDay = rows.length === 1;
+
+    return (
+        <EChart height={245} option={{
+            useUTC: true,
+            grid: gridDefault({ left: 8 }),
+            tooltip: {
+                ...COLLECTION_TOOLTIP,
+                renderMode: 'richText',
+                formatter: ([point]) => {
+                    if (!point) return '';
+                    const [day, amount] = singleDay ? [rows[0].day, point.value] : point.value;
+                    return `${formatDisplayDate(day)}\nCollection: ${fmtRupee(amount)}`;
+                },
+            },
+            xAxis: singleDay ? {
+                type: 'category',
+                data: [formatDisplayDate(rows[0].day)],
+                axisLabel: axisLabel(),
+            } : {
+                type: 'time',
+                minInterval: 86400000,
+                axisLabel: { ...axisLabel(), formatter: '{dd} {MMM}' },
+            },
+            yAxis: { type: 'value', axisLabel: AMOUNT_AXIS },
+            series: [{
+                name: 'Collection',
+                type: 'line',
+                data: singleDay
+                    ? [Number(rows[0].amount)]
+                    : rows.map(({ day, amount }) => [day, Number(amount)]),
+                showSymbol: singleDay,
+                symbolSize: 8,
+                itemStyle: { color: COLORS[0] },
+                lineStyle: { width: 2 },
+                areaStyle: { opacity: 0.1 },
+            }],
+        }} />
+    );
+}
+
+function CollectionTable({ rows, label, field, total, colors }) {
+    const table = visibleRows => (
+        <div className="report-table" tabIndex={0} role="region" aria-label={label}>
+            <table className="w-full text-sm">
+                <thead>
+                    <tr>
+                        <th scope="col" className="px-3 py-2 text-left">{label}</th>
+                        <th scope="col" className="px-3 py-2 text-right">Amount</th>
+                        <th scope="col" className="px-3 py-2 text-right">Net share</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {visibleRows.map(({ name, amount, color }) => (
+                        <tr key={name}>
+                            <th scope="row" className="px-3 py-2 text-left font-medium">
+                                <span className="flex items-center gap-2">
+                                    {color && <span aria-hidden="true" className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />}
+                                    {name}
+                                </span>
+                            </th>
+                            <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{fmtRupee(amount)}</td>
+                            <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{total ? fmtPct(amount / total * 100) : '—'}</td>
+                        </tr>
+                    ))}
+                </tbody>
+            </table>
         </div>
-        <p className="text-[1.05rem] font-800 text-slate-800 tabular-nums">
-            {fmtRupee(amount)}
-        </p>
-        <div className="mt-2 h-1.5 bg-slate-100 rounded-full overflow-hidden">
-            <motion.div
-                initial={{ width: 0 }}
-                animate={{ width: pct }}
-                transition={{
-                    duration: 0.7,
-                    ease: "easeOut",
-                    delay: index * 0.04,
-                }}
-                className="h-full rounded-full"
-                style={{ background: color }}
-            />
-        </div>
-    </motion.div>
-);
+    );
+    const entries = rows.map((row, index) => ({
+        name: row[field],
+        amount: Number(row.amount),
+        color: colors?.[index % colors.length],
+    }));
+
+    return entries.length > 10
+        ? <PaginatedRows rows={entries} defaultPageSize={10}>{table}</PaginatedRows>
+        : table(entries);
+}
+
+function PaymentModes({ rows, total }) {
+    const showPie = total > 0 && rows.every(({ amount }) => Number(amount) >= 0);
+
+    return (
+        <>
+            {showPie && (
+                <EChart height={200} option={{
+                    color: COLORS,
+                    tooltip: { ...COLLECTION_TOOLTIP, trigger: 'item' },
+                    series: [{
+                        type: 'pie',
+                        radius: ['45%', '73%'],
+                        data: rows.map(({ mode, amount }) => ({ name: mode, value: Number(amount) })),
+                        label: { show: false },
+                    }],
+                }} />
+            )}
+            <CollectionTable rows={rows} label="Payment mode" field="mode" total={total} colors={showPie ? COLORS : undefined} />
+            {rows.some(({ mode }) => mode.includes(',')) && (
+                <p className="mt-3 text-xs text-[var(--color-muted)]">
+                    Receipts with combined payment modes are listed together. The cash, digital and insurance cards show single-mode totals.
+                </p>
+            )}
+        </>
+    );
+}
 
 export default function PaymentAnalytics() {
-    const token = useSelector(selectToken);
     const branch = useSelector(selectBranch);
     const from = useSelector(selectGlobalFrom);
     const to = useSelector(selectGlobalTo);
 
-    if (!token) return <Navigate to="/login" replace />;
-
-    const params = { branch, from, to };
-
-    const { data: colRaw, isLoading } = useQuery({
-        queryKey: ["pay-collection", branch, from, to],
-        queryFn: () => analyticsApi.collection(params).then((r) => r.data),
-        enabled: !!(branch && from && to),
+    const { data, isLoading, isError, isFetching, refetch } = useQuery({
+        queryKey: ['pay-collection', branch, from, to],
+        queryFn: async () => {
+            const { data: result } = await analyticsApi.collection({ branch, from, to });
+            if (!result?.success || !result.data) throw new Error('Could not load cashier collections.');
+            return result.data;
+        },
+        enabled: Boolean(from && to),
     });
 
-    const { data: trendRaw, isLoading: loadTrend } = useQuery({
-        queryKey: ["pay-trend", branch, from, to],
-        queryFn: () =>
-            analyticsApi.dailyTrend({ branch, from, to }).then((r) => r.data),
-        enabled: !!(branch && from && to),
-    });
-
-    const col = colRaw?.success ? colRaw.data : null;
-    const trend = trendRaw?.success ? trendRaw.data : [];
-
-    const byMode = col?.payment_modes ?? col?.by_payment_mode ?? [];
-    const byType = col?.by_patient_type ?? [];
-    const byTxn = col?.by_category ?? [];
-    const daily = col?.daily_trend ?? [];
-    const total = col?.total_collection ?? 0;
-
-    // Summary cards
-    const summaryCards = [
-        { label: "Total Collection", val: total, icon: Wallet, color: "blue" },
-        {
-            label: "Cash Collection",
-            val: byMode.find((m) => m.mode === "Cash")?.amount,
-            icon: DollarSign,
-            color: "green",
-        },
-        {
-            label: "Digital Payments",
-            val: byMode.find((m) => /UPI|Online|Digital/i.test(m.mode))?.amount,
-            icon: CreditCard,
-            color: "violet",
-        },
-        {
-            label: "Insurance / TPA",
-            val: byMode.find((m) => /TPA|Insurance/i.test(m.mode))?.amount,
-            icon: TrendingUp,
-            color: "amber",
-        },
-    ];
+    const modes = data?.payment_modes ?? [];
+    const patientTypes = data?.by_patient_type ?? [];
+    const categories = data?.by_category ?? [];
+    const daily = data?.daily_trend ?? [];
+    const total = Number(data?.total_collection ?? 0);
 
     return (
-        <AppLayout topbar={<PageHeader title="Payment Analytics" icon={CreditCard} description="Track collection trends and payment channels." />}>
-            <main className="flex-1 overflow-y-auto p-4 space-y-4">
-                {/* KPI Row */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                    {summaryCards.map(({ label, val, icon }) => <KpiCard key={label} label={label} value={fmtRupee(val)} icon={icon} />)}
-                </div>
-
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                    {/* Payment mode donut */}
-                    <Section title="Payment Mode Split" icon={CreditCard}>
-                        {isLoading ? (
-                            <ChartSkeleton />
-                        ) : !byMode.length ? (
-                            <EmptyState
-                                title="No collection data"
-                                description="Upload cashier collection CSV."
-                            />
-                        ) : (
-                            <>
-                                <EChart
-                                    height={200}
-                                    option={{
-                                        tooltip: {
-                                            trigger: "item",
-                                            formatter: (p) =>
-                                                `${p.name}: ${fmtRupee(p.value)} (${p.percent}%)`,
-                                            ...TOOLTIP,
-                                        },
-                                        series: [
-                                            {
-                                                type: "pie",
-                                                radius: ["42%", "70%"],
-                                                data: byMode.map((m, i) => ({
-                                                    name: m.mode,
-                                                    value: m.amount,
-                                                    itemStyle: {
-                                                        color: PAL[
-                                                            i % PAL.length
-                                                        ],
-                                                    },
-                                                })),
-                                                label: { show: false },
-                                                itemStyle: {
-                                                    borderWidth: 2,
-                                                    borderColor: "#fff",
-                                                },
-                                            },
-                                        ],
-                                    }}
-                                />
-                                <div className="grid grid-cols-2 gap-2 mt-3">
-                                    {byMode.map((m, i) => (
-                                        <ModeCard
-                                            key={m.mode}
-                                            mode={m.mode}
-                                            amount={m.amount}
-                                            pct={fmtPctN(m.amount, total)}
-                                            color={PAL[i % PAL.length]}
-                                            index={i}
-                                        />
-                                    ))}
-                                </div>
-                            </>
-                        )}
-                    </Section>
-
-                    {/* Patient type collection */}
-                    <Section
-                        title="Collection by Patient Type"
-                        icon={BarChart3}
-                    >
-                        {isLoading ? (
-                            <ChartSkeleton />
-                        ) : !byType.length ? (
-                            <EmptyState
-                                title="No patient type data"
-                                description="Upload cashier collection CSV."
-                            />
-                        ) : (
-                            <EChart
-                                height={220}
-                                option={{
-                                    grid: {
-                                        top: 16,
-                                        right: 16,
-                                        bottom: 32,
-                                        left: 8,
-                                        containLabel: true,
-                                    },
-                                    tooltip: { trigger: "axis", ...TOOLTIP },
-                                    xAxis: {
-                                        type: "category",
-                                        data: byType.map((r) => r.patient_type),
-                                        axisLabel: {
-                                            fontSize: 10,
-                                            color: "#64748b",
-                                            fontWeight: 600,
-                                        },
-                                        axisLine: { show: false },
-                                        axisTick: { show: false },
-                                    },
-                                    yAxis: {
-                                        type: "value",
-                                        axisLabel: {
-                                            fontSize: 9,
-                                            color: "#94a3b8",
-                                            formatter: (v) =>
-                                                `₹${(v / 100000).toFixed(1)}L`,
-                                        },
-                                        axisLine: { show: false },
-                                        splitLine: {
-                                            lineStyle: { color: "#f1f5f9" },
-                                        },
-                                    },
-                                    series: [
-                                        {
-                                            type: "bar",
-                                            barMaxWidth: 48,
-                                            data: byType.map((r, i) => ({
-                                                value: r.amount ?? r.total,
-                                                itemStyle: {
-                                                    color: PAL[i % PAL.length],
-                                                    borderRadius: [6, 6, 0, 0],
-                                                },
-                                                label: {
-                                                    show: true,
-                                                    position: "top",
-                                                    formatter: (p) =>
-                                                        fmtL(p.value),
-                                                    fontSize: 9,
-                                                    color: "#64748b",
-                                                },
-                                            })),
-                                        },
-                                    ],
-                                }}
-                            />
-                        )}
-                    </Section>
-                </div>
-
-                {/* Daily collection trend */}
-                {(daily.length > 0 || trend.length > 0) && (
-                    <Section title="Daily Collection Trend" icon={TrendingUp}>
-                        {loadTrend ? (
-                            <ChartSkeleton />
-                        ) : (
-                            (() => {
-                                const d = daily.length > 0 ? daily : trend;
-                                return (
-                                    <EChart
-                                        height={240}
-                                        option={{
-                                            grid: {
-                                                top: 24,
-                                                right: 16,
-                                                bottom: 40,
-                                                left: 8,
-                                                containLabel: true,
-                                            },
-                                            tooltip: {
-                                                trigger: "axis",
-                                                ...TOOLTIP,
-                                                formatter: (p) =>
-                                                    `${p[0]?.axisValue}<br/>${p.map((s) => `${s.marker}${s.seriesName}: ${fmtRupee(s.value)}`).join("<br/>")}`,
-                                            },
-                                            legend: {
-                                                bottom: 4,
-                                                textStyle: {
-                                                    fontSize: 10,
-                                                    color: "#64748b",
-                                                },
-                                            },
-                                            xAxis: {
-                                                type: "category",
-                                                data: d.map(
-                                                    (r) => r.date ?? r.day,
-                                                ),
-                                                axisLabel: {
-                                                    fontSize: 9,
-                                                    color: "#94a3b8",
-                                                    rotate: 30,
-                                                },
-                                                axisLine: { show: false },
-                                                axisTick: { show: false },
-                                            },
-                                            yAxis: {
-                                                type: "value",
-                                                axisLabel: {
-                                                    fontSize: 9,
-                                                    color: "#94a3b8",
-                                                    formatter: (v) =>
-                                                        `₹${(v / 100000).toFixed(1)}L`,
-                                                },
-                                                axisLine: { show: false },
-                                                splitLine: {
-                                                    lineStyle: {
-                                                        color: "#f1f5f9",
-                                                    },
-                                                },
-                                            },
-                                            series: [
-                                                {
-                                                    name: "Collection",
-                                                    type: "line",
-                                                    smooth: true,
-                                                    symbol: "none",
-                                                    data: d.map(
-                                                        (r) =>
-                                                            r.collection ??
-                                                            r.net_collection ??
-                                                            r.total_collection,
-                                                    ),
-                                                    lineStyle: {
-                                                        width: 2,
-                                                        color: "#1d4ed8",
-                                                    },
-                                                    areaStyle: {
-                                                        opacity: 0.06,
-                                                        color: "#1d4ed8",
-                                                    },
-                                                    itemStyle: {
-                                                        color: "#1d4ed8",
-                                                    },
-                                                },
-                                            ],
-                                        }}
-                                    />
-                                );
-                            })()
-                        )}
-                    </Section>
+        <AppLayout topbar={
+            <PageHeader title="Payment Analytics" icon={CreditCard} description="Track collections by date, payment mode and patient type." />
+        }>
+            <main className="space-y-4 p-4 sm:p-6" aria-busy={isFetching}>
+                {isError && (
+                    <div className="workspace-panel flex flex-wrap items-center justify-between gap-3 p-4">
+                        <p role="alert" className="text-sm text-[var(--color-danger)]">Payment analytics could not be loaded.</p>
+                        <button type="button" className="workspace-control" disabled={isFetching} onClick={() => refetch()}>Retry</button>
+                    </div>
                 )}
 
-                {/* Transaction category breakdown */}
-                {byTxn.length > 0 && (
-                    <Section
-                        title="Transaction Category Breakdown"
-                        icon={Wallet}
-                    >
-                        <PaginatedRows rows={byTxn}>
-                            {(visibleRows, start) => (
-                                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table rows">
-                                    <table className="w-full text-[12px]">
-                                        <thead className="bg-slate-100">
-                                            <tr className="border-b border-slate-200">
-                                                <th className="text-left py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
-                                                    Category
-                                                </th>
-                                                <th className="text-right py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
-                                                    Amount
-                                                </th>
-                                                <th className="text-right py-2 px-3 text-[10px] font-700 uppercase tracking-wider text-slate-400">
-                                                    Share
-                                                </th>
-                                            </tr>
-                                        </thead>
-                                        <tbody className="divide-y divide-slate-50">
-                                            {visibleRows.map((r, i) => (
-                                                <tr
-                                                    key={r.category ?? (start + i)}
-                                                    className="even:bg-slate-50/70 hover:bg-blue-50/70 transition-colors"
-                                                >
-                                                    <td className="py-2 px-3">
-                                                        <div className="flex items-center gap-2">
-                                                            <div
-                                                                className="w-2 h-2 rounded-full flex-shrink-0"
-                                                                style={{
-                                                                    background:
-                                                                        PAL[
-                                                                            (start + i) %
-                                                                                PAL.length
-                                                                        ],
-                                                                }}
-                                                            />
-                                                            <span className="font-600 text-slate-700">
-                                                                {r.category}
-                                                            </span>
-                                                        </div>
-                                                    </td>
-                                                    <td className="py-2 px-3 text-right font-700 text-slate-800 tabular-nums">
-                                                        {fmtRupee(r.amount ?? r.total)}
-                                                    </td>
-                                                    <td className="py-2 px-3 text-right font-600 text-slate-500">
-                                                        {fmtPctN(
-                                                            r.amount ?? r.total,
-                                                            total,
-                                                        )}
-                                                    </td>
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-                        </PaginatedRows>
-                    </Section>
+                {isLoading ? (
+                    <>
+                        <div className={KPI_GRID}>
+                            {summaryMetrics.map(({ label }) => <Skeleton key={label} className="h-28" />)}
+                        </div>
+                        <Section title="Daily Collection Trend" icon={TrendingUp}><ChartSkeleton height={245} /></Section>
+                    </>
+                ) : data && (
+                    daily.length === 0 ? (
+                        <Section title="Collections" icon={Wallet}>
+                            <EmptyState title="No collection data" description="No cashier collections were found for the selected branches and dates." />
+                        </Section>
+                    ) : (
+                        <>
+                            <div className={KPI_GRID}>
+                                {summaryMetrics.map(({ label, icon, mode }) => (
+                                    <KpiCard key={label} label={label} icon={icon}
+                                        value={fmtRupee(mode ? totalForMode(modes, mode) : total)} />
+                                ))}
+                            </div>
+
+                            <Section title="Daily Collection Trend" icon={TrendingUp}>
+                                <DailyTrend rows={daily} />
+                            </Section>
+
+                            <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
+                                <Section title="Payment Mode Split" icon={CreditCard}>
+                                    <PaymentModes rows={modes} total={total} />
+                                </Section>
+
+                                <Section title="Collection by Patient Type" icon={BarChart3}>
+                                    <EChart height={220} option={{
+                                        grid: gridDefault({ left: 8, top: 22 }),
+                                        tooltip: COLLECTION_TOOLTIP,
+                                        xAxis: { type: 'category', data: patientTypes.map(row => row.patient_type), axisLabel: axisLabel({ overflow: 'truncate', width: 90 }) },
+                                        yAxis: { type: 'value', axisLabel: AMOUNT_AXIS },
+                                        series: [{
+                                            name: 'Collection',
+                                            type: 'bar',
+                                            barMaxWidth: 44,
+                                            data: patientTypes.map(row => Number(row.amount)),
+                                            itemStyle: { color: COLORS[0] },
+                                        }],
+                                    }} />
+                                    <CollectionTable rows={patientTypes} label="Patient type" field="patient_type" total={total} />
+                                </Section>
+                            </div>
+
+                            <Section title="Transaction Category Breakdown" icon={Wallet}>
+                                <CollectionTable rows={categories} label="Transaction category" field="category" total={total} />
+                            </Section>
+                        </>
+                    )
                 )}
             </main>
         </AppLayout>

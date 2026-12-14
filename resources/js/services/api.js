@@ -99,8 +99,8 @@ export const misApi = {
         client.post(`/mis/${branch}/admission-range`, fd),
     surgeryRange: (branch, fd) =>
         client.post(`/mis/${branch}/surgery-range`, fd),
-    billRange: (branch, fd) =>
-        client.post(`/mis/${branch}/bill-range`, fd),
+    billRange: (branch, fd, options) =>
+        client.post(`/mis/${branch}/bill-range`, fd, options),
     cashierRange: (branch, fd) =>
         client.post(`/mis/${branch}/cashier-range`, fd),
     upload: (branch, fd) =>

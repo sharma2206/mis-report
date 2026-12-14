@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ImportLog;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
@@ -44,21 +45,22 @@ class AdmissionRangeImportTest extends TestCase
         ]);
     }
 
-    public function test_bill_range_uses_bill_creation_dates_and_replaces_only_confirmed_days(): void
+    public function test_bill_range_appends_new_lines_and_preserves_existing_rows(): void
     {
         $admin = User::factory()->admin()->create();
         foreach (['2026-01-02', '2026-01-03', '2026-01-04'] as $index => $date) {
             \App\Models\BillItem::create([
                 'tenant_id' => $admin->tenant_id, 'branch' => 'chromepet', 'bill_date' => $date, 'bill_no' => "OLD-{$index}",
-                'patient_id' => 'TEST-U', 'service_type' => 'Consultation',
+                'patient_id' => 'TEST-U', 'uhid' => 'TEST-U', 'service_type' => 'Consultation',
+                'amount' => 100, 'net_amount' => 90, 'discount_amount' => 10,
             ]);
         }
-        $csv = "Bill No,UHID,Bill Date Time,Bill / Refund Creation Date Time,Quantity,Amount,Net Amount\n"
-            ."NEW-2,TEST-U,2026-01-01,\"03/01/2026, 10:00 am\",2,120,110\n"
-            ."NEW-1,TEST-U,2026-01-01,\"02/01/2026, 10:00 am\",1,100,90\n"
-            ."NEW-1,TEST-U,2026-01-01,\"02/01/2026, 10:00 am\",-1,-100,-90\n";
+        $csv = "Bill No,UHID,Bill Date Time,Bill / Refund Creation Date Time,Quantity,Amount,Net Amount,Service Request Id\n"
+            ."NEW-2,TEST-U,2026-01-01,\"03/01/2026, 10:00 am\",2,120,110,ORDER-2\n"
+            ."OLD-0,TEST-U,2026-01-01,\"02/01/2026, 10:00 am\",1,100,90,ORDER-1\n"
+            ."NEW-1,TEST-U,2026-01-01,\"02/01/2026, 10:00 am\",-1,-100,-90,ORDER-1\n";
         $submit = fn (array $extra = [], ?string $data = null) => $this->actingAs($admin)->post('/api/v1/mis/chromepet/bill-range', [
-            'file' => UploadedFile::fake()->createWithContent('bill.csv', $data ?? $csv),
+            'file' => UploadedFile::fake()->createWithContent('bill.csv', $data ?? $csv)->size(36317),
             ...$extra,
         ], ['Accept' => 'application/json']);
 
@@ -66,7 +68,9 @@ class AdmissionRangeImportTest extends TestCase
             ->assertJsonPath('type', 'bill_items')
             ->assertJsonPath('days.0.date', '2026-01-02')
             ->assertJsonPath('days.0.incoming', 2)
-            ->assertJsonPath('days.0.replace', 1)
+            ->assertJsonPath('days.0.new', 1)
+            ->assertJsonPath('days.0.duplicates', 1)
+            ->assertJsonPath('days.0.replace', 0)
             ->assertJsonPath('days.1.date', '2026-01-03');
         $this->assertDatabaseCount('bill_items', 3);
 
@@ -74,14 +78,24 @@ class AdmissionRangeImportTest extends TestCase
         $submit($confirmation, str_replace('NEW-2', 'OTHER-BILL', $csv))->assertConflict();
         $this->assertDatabaseCount('bill_items', 3);
         $submit($confirmation)->assertOk();
-        $this->assertDatabaseCount('bill_items', 4);
-        $this->assertDatabaseMissing('bill_items', ['bill_no' => 'OLD-0']);
-        $this->assertDatabaseMissing('bill_items', ['bill_no' => 'OLD-1']);
+        $this->assertDatabaseCount('bill_items', 5);
+        $this->assertDatabaseHas('bill_items', ['bill_no' => 'OLD-0']);
+        $this->assertDatabaseHas('bill_items', ['bill_no' => 'OLD-1']);
         $this->assertDatabaseHas('bill_items', ['bill_date' => '2026-01-04', 'bill_no' => 'OLD-2']);
         $this->assertDatabaseHas('bill_items', ['bill_date' => '2026-01-02', 'bill_no' => 'NEW-1', 'quantity' => -1]);
         $this->assertDatabaseHas('import_logs', [
-            'report_type' => 'bill_items', 'report_date' => '2026-01-02', 'rows_imported' => 2, 'status' => 'success',
+            'report_type' => 'bill_items', 'report_date' => '2026-01-02', 'rows_imported' => 1, 'rows_skipped' => 1, 'status' => 'success',
         ]);
+        $logId = ImportLog::where('report_date', '2026-01-02')->firstOrFail()->id;
+        $submit($confirmation)->assertConflict();
+        $retry = $submit()->assertOk()->assertJsonPath('days.0.new', 0)->assertJsonPath('days.1.new', 0);
+        $submit(['confirm' => '1', 'approval' => $retry->json('approval')])->assertOk();
+        $this->assertDatabaseCount('bill_items', 5);
+
+        $this->deleteJson("/api/v1/mis/import-logs/{$logId}")->assertOk();
+        $this->assertDatabaseCount('bill_items', 4);
+        $this->assertDatabaseHas('bill_items', ['bill_no' => 'OLD-0']);
+        $this->assertDatabaseMissing('bill_items', ['bill_no' => 'NEW-1']);
     }
 
     public function test_surgery_range_replaces_only_confirmed_dates_and_preserves_multiple_procedures(): void

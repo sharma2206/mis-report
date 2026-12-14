@@ -423,7 +423,7 @@ export default function ImportCenter() {
             setBatchResult({
                 success: false,
                 message:
-                    "Use the matching Individual Import card to preview and confirm replacement for multi-day files.",
+                    "Use the matching Individual Import card to preview and import multi-day files.",
             });
             return;
         }
@@ -626,10 +626,7 @@ export default function ImportCenter() {
                                                 Individual Import Mode
                                             </p>
                                             <p className="text-[11px] text-blue-600 mt-0.5">
-                                                Upload reports one by one. Each
-                                                upload only replaces data for
-                                                that report type — other reports
-                                                are unaffected.
+                                                Use the Bill Items card to preview new and existing rows before importing.
                                             </p>
                                         </div>
                                         {/* Report date surfaced for individual mode */}

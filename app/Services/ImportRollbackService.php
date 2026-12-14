@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Enums\Branch;
 use App\Models\AuditLog;
+use App\Models\BillItem;
 use App\Models\ImportLog;
 use App\Models\MisReport;
 use App\Repositories\CachedMisRepository;
@@ -34,14 +35,20 @@ class ImportRollbackService
                 abort_if($log->rolled_back_at, 422, 'This import has already been rolled back.');
                 abort_unless($log->status === 'success', 409, 'Only successful imports can be rolled back.');
 
-                $superseded = ImportLog::withTrashed()->where('branch', $branch->value)->where('report_date', $date)
-                    ->whereIn('report_type', $sources[$source])
-                    ->where('id', '>', $id)
-                    ->where(fn ($query) => $query->where('status', 'success')->orWhereNotNull('rolled_back_at'))
-                    ->exists();
-                abort_if($superseded, 409, 'A newer import replaced this batch.');
-
-                $deleted = $this->csv->deleteSourceForBranchDate($branch, $date, $log->report_type);
+                $append = $source === 'bill' && (json_decode($log->notes ?? '', true)['mode'] ?? null) === 'append';
+                abort_if($append && $log->rows_imported === 0, 422, 'This import did not add any rows.');
+                if ($append) {
+                    $deleted = BillItem::withTrashed()->where('branch', $branch->value)->where('bill_date', $date)
+                        ->where('import_log_id', $id)->forceDelete();
+                } else {
+                    $superseded = ImportLog::withTrashed()->where('branch', $branch->value)->where('report_date', $date)
+                        ->whereIn('report_type', $sources[$source])
+                        ->where('id', '>', $id)
+                        ->where(fn ($query) => $query->where('status', 'success')->orWhereNotNull('rolled_back_at'))
+                        ->exists();
+                    abort_if($superseded, 409, 'A newer import was recorded for this date.');
+                    $deleted = $this->csv->deleteSourceForBranchDate($branch, $date, $log->report_type);
+                }
                 MisReport::where('branch', $branch->value)->where('report_date', $date)->delete();
                 $log->update([
                     'rolled_back_at' => now(),

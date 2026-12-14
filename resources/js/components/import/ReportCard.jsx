@@ -198,8 +198,9 @@ export const ReportCard = ({
     const [scanProgress, setScanProgress] = useState(0);
     const [uploadProgress, setUploadProgress] = useState(0);
     const [preview, setPreview] = useState(null);
+    const [billResult, setBillResult] = useState(null);
 
-    const submitRange = async (file, approval) => {
+    const submitRange = async (file, approval, signal) => {
         const body = new FormData();
         body.append("file", file);
         if (approval) {
@@ -213,7 +214,11 @@ export const ReportCard = ({
             ip: misApi.admissionRange,
             er: misApi.admissionRange,
         }[typeKey];
-        return (await uploadRange(branch, body)).data;
+        const options = typeKey === "bill_items" ? {
+            signal,
+            onUploadProgress: ({ progress }) => setUploadProgress(Math.round((progress ?? 0) * 100)),
+        } : undefined;
+        return (await uploadRange(branch, body, options)).data;
     };
 
     const confirmRange = async () => {
@@ -221,13 +226,22 @@ export const ReportCard = ({
         const operation = new AbortController();
         activeUpload.current = operation;
         setLocalStatus("uploading");
+        setUploadProgress(0);
         try {
-            await submitRange(preview.file, preview.approval);
+            const result = await submitRange(preview.file, preview.approval, operation.signal);
+            if (operation.signal.aborted) return;
+            if (typeKey === "bill_items") {
+                setBillResult({
+                    added: result.days.reduce((total, day) => total + day.new, 0),
+                    skipped: result.days.reduce((total, day) => total + day.duplicates, 0),
+                });
+            }
             setPreview(null);
             setLocalStatus(null);
             setFilePreview(null);
             onSuccess?.();
         } catch (error) {
+            if (operation.signal.aborted) return;
             setPreview(null);
             setLocalStatus("error");
             setErrorMsg(
@@ -276,11 +290,21 @@ export const ReportCard = ({
             setPreview(null);
             setErrorMsg(null);
             setLocalRows(null);
+            setBillResult(null);
             setFilePreview({ name: file.name, size: file.size });
             setDupWarning(false);
             pendingFileRef.current = null;
 
             try {
+                if (typeKey === "bill_items") {
+                    setLocalStatus("uploading");
+                    setUploadProgress(0);
+                    const result = await submitRange(file, null, operation.signal);
+                    if (operation.signal.aborted) return;
+                    setPreview({ ...result, file });
+                    setLocalStatus(null);
+                    return;
+                }
                 // Step 2: Scan
                 setLocalStatus("scanning");
                 setScanProgress(0);
@@ -290,7 +314,7 @@ export const ReportCard = ({
                 const detectedFrom = scan.min ? tsToYMD(scan.min) : date;
                 const detectedTo = scan.max ? tsToYMD(scan.max) : date;
                 if (
-                    ["bill_items", "cashier", "ip", "er", "surgery"].includes(typeKey) &&
+                    ["cashier", "ip", "er", "surgery"].includes(typeKey) &&
                     scan.min &&
                     scan.max &&
                     scan.min !== scan.max
@@ -320,7 +344,7 @@ export const ReportCard = ({
 
                 // Extract rows
                 const typeRows =
-                    data.logs?.[typeKey === "bill_items" ? "bill" : typeKey]
+                    data.logs?.[typeKey]
                         ?.inserted ?? data.imported?.[typeKey];
                 const count =
                     typeof typeRows === "object"
@@ -712,11 +736,9 @@ export const ReportCard = ({
                                 0,
                             )}{" "}
                             incoming ·{" "}
-                            {preview.days.reduce(
-                                (total, day) => total + day.replace,
-                                0,
-                            )}{" "}
-                            to replace
+                            {typeKey === "bill_items"
+                                ? `${preview.days.reduce((total, day) => total + day.new, 0)} new · ${preview.days.reduce((total, day) => total + day.duplicates, 0)} to skip`
+                                : `${preview.days.reduce((total, day) => total + day.replace, 0)} to replace`}
                         </p>
                         <div className="max-h-56 overflow-auto">
                             <DateWiseReplacementTable
@@ -737,7 +759,7 @@ export const ReportCard = ({
                             onClick={confirmRange}
                             className="rounded bg-blue-700 px-3 py-2 text-white"
                         >
-                            Confirm replacement and import
+                            {typeKey === "bill_items" ? "Import new rows" : "Confirm replacement and import"}
                         </button>
                         <button
                             type="button"
@@ -748,6 +770,11 @@ export const ReportCard = ({
                             Cancel
                         </button>
                     </section>
+                )}
+                {billResult && (
+                    <p role="status" className="text-xs text-emerald-700">
+                        {fmtRows(billResult.added)} added · {fmtRows(billResult.skipped)} skipped
+                    </p>
                 )}
                 {displayStatus === "error" && errorMsg && (
                     <div className="flex items-start gap-1.5 bg-red-50 rounded-lg p-2 border border-red-100">

@@ -1,5 +1,8 @@
-import { act, renderHook, waitFor } from '@testing-library/react';
-import { expect, it } from 'vitest';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { expect, it, vi } from 'vitest';
+import { File as FileIcon } from 'lucide-react';
+import { ReportCard } from '../components/import/ReportCard';
+import { misApi } from '../services/api';
 import { useBatchState } from '../pages/ImportCenter';
 import { scanCsvFile, tsToYMD } from '../utils/csvScanner';
 
@@ -25,4 +28,24 @@ it('recognizes a selected bill report, scans its creation date and replaces a re
     act(() => result.current.addFiles([csv]));
     await waitFor(() => expect(result.current.items[0].status).toBe('ready'));
     expect(result.current.items).toHaveLength(1);
+});
+
+it('previews bill items and shows the added and skipped counts after confirmation', async () => {
+    const days = [{ date: '2026-11-27', incoming: 5, existing: 4, new: 2, duplicates: 3, replace: 0 }];
+    const upload = vi.spyOn(misApi, 'billRange')
+        .mockResolvedValueOnce({ data: { type: 'bill_items', branch: 'chromepet', days, approval: 'preview-token' } })
+        .mockResolvedValueOnce({ data: { success: true, days } });
+    try {
+        const { container } = render(<ReportCard typeKey="bill_items" label="Bill Items" icon={FileIcon} branch="chromepet" />);
+        const csv = new File(['Bill No\nBILL-1'], 'bill.csv', { type: 'text/csv' });
+        fireEvent.change(container.querySelector('input[type=file]'), { target: { files: [csv] } });
+        const confirm = await screen.findByRole('button', { name: 'Import new rows' });
+        expect(screen.getByText('5 incoming · 2 new · 3 to skip', { exact: false })).toBeInTheDocument();
+        expect(upload.mock.calls[0][1].has('confirm')).toBe(false);
+        fireEvent.click(confirm);
+        expect(await screen.findByText('2 added · 3 skipped')).toBeInTheDocument();
+        expect(upload.mock.calls[1][1].get('approval')).toBe('preview-token');
+    } finally {
+        upload.mockRestore();
+    }
 });

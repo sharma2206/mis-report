@@ -2,12 +2,14 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Enums\Branch;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\MISUploadRequest;
 use App\Http\Requests\MISUploadSingleRequest;
 use App\Http\Resources\ImportLogResource;
 use App\Models\AuditLog;
 use App\Models\ImportLog;
+use App\Services\BillItemCsvImport;
 use App\Services\CsvProcessingService;
 use App\Services\ImportRollbackService;
 use App\Services\MISService;
@@ -45,11 +47,22 @@ class MISImportController extends Controller
 
     private function reportRange(Request $request, string $branch, ReportRangeImport $import, string $report): JsonResponse
     {
+        $fileLimit = config($report === 'bill_items' ? 'imports.max_bill_file_kilobytes' : 'imports.max_file_kilobytes');
         $data = $request->validate([
-            'file' => ['required', 'file', 'extensions:csv', 'mimes:csv,txt', 'max:'.config('imports.max_file_kilobytes')],
+            'file' => ['required', 'file', 'extensions:csv', 'mimes:csv,txt', 'max:'.$fileLimit],
             'approval' => ['nullable', 'string', 'max:1000000', 'required_if:confirm,true'],
             'confirm' => ['sometimes', 'boolean'],
         ]);
+
+        if ($report === 'bill_items') {
+            $selectedBranch = Branch::tryFrom($branch);
+            abort_unless($selectedBranch, 422, 'Select a supported branch for report imports.');
+
+            return response()->json(app(BillItemCsvImport::class)->handle(
+                $data['file'], $selectedBranch, $request->user()->id, $request->user()->name,
+                $request->boolean('confirm') ? $data['approval'] : null,
+            ));
+        }
 
         return response()->json($import->handle(
             $data['file'],

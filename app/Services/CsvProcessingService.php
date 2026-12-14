@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\Branch;
-use App\Imports\BillItemImport;
 use App\Imports\CashierCollectionImport;
 use App\Imports\ErAdmissionImport;
 use App\Imports\IpAdmissionImport;
@@ -75,17 +74,7 @@ class CsvProcessingService
         // ── Each file is processed independently ─────────────────────────────
 
         if ($billFile) {
-            $r = $this->importFile(
-                key: 'bill',
-                branch: $branch,
-                date: $date,
-                file: $billFile,
-                model: BillItem::class,
-                dateCol: 'bill_date',
-                importClass: BillItemImport::class,
-                userId: $userId,
-                uploadedBy: $uploadedBy,
-            );
+            $r = $this->importBill($billFile, $branch, $date, $userId, $uploadedBy);
             $results['bill_items'] = $r['inserted'];
             $results['sources']['bill'] = $r['success'];
             $results['logs']['bill'] = $r;
@@ -181,6 +170,34 @@ class CsvProcessingService
         CachedAnalyticsService::bustForBranch($branch->value);
 
         return $results;
+    }
+
+    private function importBill(UploadedFile $file, Branch $branch, string $date, ?int $userId, ?string $uploadedBy): array
+    {
+        $started = microtime(true);
+        $metadata = [
+            'key' => 'bill', 'branch' => $branch->value, 'billing_date' => $date,
+            'file_name' => basename($file->getClientOriginalName()), 'deleted' => 0,
+        ];
+        try {
+            $result = app(BillItemCsvImport::class)->handle($file, $branch, $userId, $uploadedBy, singleDate: $date);
+            $day = $result['days'][0];
+
+            return [
+                ...$metadata, 'success' => true, 'inserted' => $day['new'], 'skipped' => $day['duplicates'],
+                'duplicates' => $day['duplicates'], 'rows_read' => $day['incoming'],
+                'errors' => 0, 'error_message' => null, 'duration_ms' => (int) ((microtime(true) - $started) * 1000),
+            ];
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            $log = [
+                ...$metadata, 'success' => false, 'inserted' => 0,
+                'skipped' => 0, 'duplicates' => 0, 'rows_read' => 1, 'errors' => 1,
+                'duration_ms' => (int) ((microtime(true) - $started) * 1000), 'error_message' => $e->getMessage(),
+            ];
+            $this->writeImportLog($log, $userId, $uploadedBy, $date);
+
+            return $log;
+        }
     }
 
     /**
@@ -382,7 +399,6 @@ class CsvProcessingService
             fseek($source, $headerStart);
             $header = fread($source, $dataStart - $headerStart);
             $chunkPath = stream_get_meta_data($chunk)['uri'];
-            $rowOffset = 0;
 
             // The spreadsheet CSV reader scans the entire input for each chunk.
             // Give it one record-aligned block at a time to keep the work linear.
@@ -405,11 +421,7 @@ class CsvProcessingService
                     throw new \RuntimeException('Could not prepare CSV import chunk.');
                 }
 
-                if ($importer instanceof BillItemImport) {
-                    $importer->sourceRowOffset = $rowOffset;
-                }
                 Excel::import($importer, new UploadedFile($chunkPath, 'chunk.csv', 'text/csv', null, true));
-                $rowOffset += $count;
             }
         } finally {
             fclose($chunk);

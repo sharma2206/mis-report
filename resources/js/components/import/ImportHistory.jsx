@@ -43,7 +43,7 @@ const HistoryEntry = ({ log, onRollback, isRollingBack, canRollback }) => {
                         <div className="text-[9px] text-red-600">{log.rows_errored} errors</div>
                     )}
                 </div>
-                {canRollback && log.status === 'success' && (
+                {canRollback && log.status === 'success' && (log.mode !== 'append' || log.rows_imported > 0) && (
                     <button
                         onClick={() => setConfirming(true)}
                         disabled={isRollingBack}
@@ -61,7 +61,9 @@ const HistoryEntry = ({ log, onRollback, isRollingBack, canRollback }) => {
                     <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} exit={{ opacity: 0, height: 0 }}
                         className="mt-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 overflow-hidden">
                         <p className="text-[11px] font-600 text-amber-800 mb-2">
-                            This permanently removes the current {files || 'source'} data for {log.branch} on {log.report_date}. To recover the data, import the approved source file again.
+                            {log.mode === 'append'
+                                ? `This permanently removes the bill items added by this import for ${log.branch} on ${log.report_date}.`
+                                : `This permanently removes the current ${files || 'source'} data for ${log.branch} on ${log.report_date}. To recover the data, import the approved source file again.`}
                         </p>
                         <div className="flex gap-2">
                             <button

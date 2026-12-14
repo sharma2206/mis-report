@@ -12,7 +12,7 @@ class CsvImportTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_individual_bill_csv_import_runs_without_worker_and_preserves_data_on_invalid_replacement(): void
+    public function test_individual_bill_csv_import_runs_without_worker_and_skips_existing_rows(): void
     {
         Queue::fake();
         config(['queue.default' => 'database']);
@@ -26,8 +26,11 @@ class CsvImportTest extends TestCase
 
         $upload('TEST-1,TEST-U,"02/01/2026, 09:30 am",100,0')
             ->assertOk()->assertJsonPath('queued', false)->assertJsonPath('imported.bill_items', 1);
+        $upload('TEST-1,TEST-U,"02/01/2026, 09:30 am",100,0')
+            ->assertOk()->assertJsonPath('imported.bill_items', 0)->assertJsonPath('logs.bill.skipped', 1);
         $upload('TEST-2,TEST-U,invalid,50,50')->assertUnprocessable()->assertJsonPath('success', false);
         Queue::assertNothingPushed();
+        $this->assertDatabaseCount('bill_items', 1);
         $this->assertDatabaseHas('bill_items', [
             'tenant_id' => $user->tenant_id, 'bill_no' => 'TEST-1', 'branch' => 'oragadam', 'net_amount' => 0,
         ]);

@@ -3,7 +3,6 @@
 namespace App\Services;
 
 use App\Enums\Branch;
-use App\Imports\BillItemImport;
 use App\Imports\CashierCollectionImport;
 use App\Imports\SurgeryImport;
 use App\Support\TenantContext;
@@ -31,7 +30,6 @@ class ReportRangeImport
                 'ip' => ['ip_admissions', 'admission_date'],
                 'er' => ['er_admissions', 'admission_date'],
                 'surgery' => ['surgeries', 'surgery_date'],
-                'bill_items' => ['bill_items', 'bill_date'],
                 'cashier' => ['cashier_collections', 'collection_date'],
             };
             $impact = $hashes = [];
@@ -65,7 +63,7 @@ class ReportRangeImport
             abort(409, 'Preview expired or invalid. Generate a new preview.');
         }
         abort_unless($identity === $approvedIdentity && $expires >= now()->timestamp, 409, 'Preview expired or file changed. Generate a new preview.');
-        $sourceKey = $type === 'bill_items' ? 'bill' : $type;
+        $sourceKey = $type;
         $locks = [];
         try {
             foreach (array_keys($groups) as $day) {
@@ -103,7 +101,7 @@ class ReportRangeImport
                 $headers[0] = preg_replace('/^\xEF\xBB\xBF/', '', (string) $headers[0]);
             }
             $keys = HeadingRowFormatter::format($headers);
-            if (in_array($report, ['surgery', 'bill_items', 'cashier'], true)) {
+            if (in_array($report, ['surgery', 'cashier'], true)) {
                 return $this->readDatedRows($stream, $headers, $keys, $report);
             }
             $ip = in_array('ip_conversion_date_time', $keys, true);
@@ -205,8 +203,6 @@ class ReportRangeImport
     private function readDatedRows($stream, array $headers, array $keys, string $type): array
     {
         $headerError = match ($type) {
-            'bill_items' => in_array(BillItemImport::CREATION_DATE_COLUMN, $keys, true)
-                ? null : 'Use a Bill Item CSV with a Bill / Refund Creation Date Time column.',
             'cashier' => array_intersect(CashierCollectionImport::DATE_COLUMNS, $keys)
                 ? null : 'Use a Cashier Collection CSV with a Receipt/Refund Date Time column.',
             'surgery' => in_array('surgery_name', $keys, true) && array_intersect(SurgeryImport::DATE_COLUMNS, $keys)
@@ -234,18 +230,15 @@ class ReportRangeImport
                 continue;
             }
             $day = $fields === null ? null : match ($type) {
-                'bill_items' => BillItemImport::reportDate($fields[BillItemImport::CREATION_DATE_COLUMN] ?? null),
                 'cashier' => CashierCollectionImport::reportDate($fields),
                 'surgery' => SurgeryImport::reportDate($fields),
             };
             $error = match (true) {
                 $fields === null => 'Column count differs from the header.',
                 ! $day || $day > $today => match ($type) {
-                    'bill_items' => 'Invalid, missing or future Bill / Refund Creation Date Time.',
                     'cashier' => 'Invalid, missing or future Receipt/Refund Date Time.',
                     'surgery' => 'Invalid or missing surgery start or scheduled date.',
                 },
-                $type === 'bill_items' => $this->validateBillFields($fields),
                 $type === 'surgery' && trim((string) ($fields['surgery_name'] ?? '')) === ''
                     && trim((string) ($fields['admission_no'] ?? '')) === '' => 'Surgery name or admission number is required.',
                 default => null,
@@ -261,20 +254,6 @@ class ReportRangeImport
         ksort($groups);
 
         return [$type, $headers, $groups, $errors];
-    }
-
-    private function validateBillFields(array $fields): ?string
-    {
-        if (! array_filter(array_intersect_key($fields, array_flip(['uhid', 'bill_no', 'billno', 'bill_number'])), fn ($value) => ! empty(trim((string) $value)))) {
-            return 'Bill number or UHID is required.';
-        }
-
-        $quantity = $fields['quantity'] ?? $fields['qty'] ?? '1';
-        if (trim((string) $quantity) === '' && isset($fields['qty'])) {
-            $quantity = $fields['qty'];
-        }
-
-        return BillItemImport::quantityError(trim((string) $quantity));
     }
 
     private function importDay(UploadedFile $source, array $headers, array $rows, string $day, Branch $branch, string $type, int $user, string $name): void
@@ -295,7 +274,7 @@ class ReportRangeImport
             $history = DB::table('import_logs')->where('tenant_id', TenantContext::id())
                 ->where('branch', $branch->value)->where('report_type', $type)->where('report_date', $day);
             $lastLog = (int) (clone $history)->max('id');
-            $sourceKey = $type === 'bill_items' ? 'bill' : $type;
+            $sourceKey = $type;
             $result = app(CsvProcessingService::class)->process($branch, $day, ...[
                 $sourceKey.'File' => $file, 'userId' => $user, 'uploadedBy' => $name,
             ]);

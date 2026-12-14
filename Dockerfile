@@ -25,6 +25,7 @@ WORKDIR /var/www
 COPY --chown=www-data:www-data . .
 COPY --from=vendor --chown=www-data:www-data /app/vendor ./vendor
 COPY --from=frontend --chown=www-data:www-data /app/public/build ./public/build
+RUN printf 'upload_max_filesize=100M\npost_max_size=128M\n' > /usr/local/etc/php/conf.d/uploads.ini
 RUN mkdir -p storage/app/private storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache \
     && chown -R www-data:www-data storage bootstrap/cache
 

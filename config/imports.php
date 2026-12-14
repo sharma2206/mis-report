@@ -2,6 +2,7 @@
 
 return [
     'max_file_kilobytes' => (int) env('IMPORT_MAX_FILE_KB', 20480),
+    'max_bill_file_kilobytes' => (int) env('IMPORT_MAX_BILL_FILE_KB', 102400),
     'max_rows' => (int) env('IMPORT_MAX_ROWS', 250000),
     'admission_prefixes' => [
         'chromepet' => [

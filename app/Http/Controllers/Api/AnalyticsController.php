@@ -166,7 +166,7 @@ class AnalyticsController extends Controller
         $branch = $request->branches();
         $from   = $request->input('from', $request->input('date', Carbon::now()->format('Y-m-d')));
         $to     = $request->input('to', $from);
-        return response()->json(['success' => true, 'data' => $this->analytics->deptRevenue($branch, $from, $to, $request->filters())]);
+        return response()->json(['success' => true, 'data' => $this->analytics->deptRevenue($branch, $from, $to, $request->brmFilters())]);
     }
 
     public function payerMix(AnalyticsRequest $request): JsonResponse
@@ -253,7 +253,7 @@ class AnalyticsController extends Controller
         $branch = $request->branches();
         $from   = $request->input('from', Carbon::now()->startOfMonth()->format('Y-m-d'));
         $to     = $request->input('to',   Carbon::now()->format('Y-m-d'));
-        return response()->json(['success' => true, 'data' => $this->analytics->doctorPerformance($branch, $from, $to, $request->filters())]);
+        return response()->json(['success' => true, 'data' => $this->analytics->doctorPerformance($branch, $from, $to, $request->brmFilters())]);
     }
 
     public function opMetrics(AnalyticsRequest $request): JsonResponse

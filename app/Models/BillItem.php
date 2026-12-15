@@ -2,7 +2,9 @@
 
 namespace App\Models;
 
+use App\Enums\Branch;
 use App\Models\Traits\BelongsToTenant;
+use App\Models\Traits\HasIbrPayerScope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -12,7 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class BillItem extends Model
 {
-    use HasFactory, SoftDeletes, BelongsToTenant;
+    use HasFactory, SoftDeletes, BelongsToTenant, HasIbrPayerScope;
 
     /**
      * The attributes that are mass assignable.
@@ -89,6 +91,13 @@ class BillItem extends Model
 
         $val = $branch instanceof \BackedEnum ? $branch->value : $branch;
         return $query->where('branch', $val);
+    }
+
+    public function scopeWithoutChromepetIbr(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $bills) => $bills
+            ->where('branch', '!=', Branch::CHROMEPET->value)
+            ->orWhere(fn (Builder $otherPayers) => $otherPayers->forIbrPayers(false)));
     }
 
     /**

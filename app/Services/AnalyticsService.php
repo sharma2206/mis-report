@@ -122,6 +122,7 @@ class AnalyticsService
             COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients, COUNT(*) as transactions")
             ->forBranch($branch)
             ->applyFilters($filters)
+            ->when($filters['exclude_ibr'] ?? false, fn ($bills) => $bills->withoutChromepetIbr())
             ->whereDate('bill_date', '>=', $from)->whereDate('bill_date', '<=', $to)
             ->netRevenue()
             ->groupByRaw($department)
@@ -399,6 +400,7 @@ class AnalyticsService
     {
         $base = BillItem::forBranch($branch)
             ->applyFilters($filters)
+            ->when($filters['exclude_ibr'] ?? false, fn ($bills) => $bills->withoutChromepetIbr())
             ->whereDate('bill_date', '>=', $from)
             ->whereDate('bill_date', '<=', $to)
             ->netRevenue()

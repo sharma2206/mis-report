@@ -2,6 +2,7 @@
 
 namespace App\Jobs;
 
+use App\Enums\Branch;
 use App\Exports\BRMExport;
 use App\Support\TenantContext;
 use App\Mail\BrmReportMail;
@@ -49,10 +50,11 @@ class EmailBrmReportJob implements ShouldQueue
         $fromFmt     = \Carbon\Carbon::parse($this->from)->format('dMY');
         $toFmt       = \Carbon\Carbon::parse($this->to)->format('dMY');
         $filename    = "BRM-{$branchShort}-{$fromFmt}-{$toFmt}.xlsx";
+        $ibr = $this->branch === Branch::CHROMEPET->value ? false : null;
 
         // Generate Excel bytes in memory
         $xlsxBytes = Excel::raw(
-            new BRMExport($this->branch, $this->from, $this->to),
+            new BRMExport($this->branch, $this->from, $this->to, $ibr),
             \Maatwebsite\Excel\Excel::XLSX
         );
 

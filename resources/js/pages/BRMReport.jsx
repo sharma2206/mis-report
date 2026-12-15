@@ -114,16 +114,18 @@ export default function BRMReport() {
     const [dlError, setDlErr] = useState(null);
     const { from, to, setPageRange, resetPageRange, hasPageRange } = usePageRange();
 
-    const params = { branch, from, to };
+    const isChromepet = branch === "chromepet";
+    const filters = isChromepet ? { exclude_ibr: 1 } : {};
+    const params = { branch, from, to, ...filters };
 
     const { data: deptRaw, isLoading: loadDept, refetch: refreshDepartments, isFetching: fetchingDepartments } = useQuery({
-        queryKey: ["deptRevenue", branch, from, to, {}],
+        queryKey: ["deptRevenue", branch, from, to, filters],
         queryFn: () => analyticsApi.deptRevenue(params).then((r) => r.data),
         enabled: !!(branch && from && to),
     });
 
     const { data: perfRaw, isLoading: loadPerf, refetch: refreshDoctors, isFetching: fetchingDoctors } = useQuery({
-        queryKey: ["doctorPerformance", branch, from, to, {}],
+        queryKey: ["doctorPerformance", branch, from, to, filters],
         queryFn: () =>
             analyticsApi.doctorPerformance(params).then((r) => r.data),
         enabled: !!(branch && from && to),
@@ -143,7 +145,6 @@ export default function BRMReport() {
         0,
     );
 
-    const isChromepet = branch === "chromepet";
     const handleDownload = async (report) => {
         const branchShort = report === "ibr" ? "IBR" : branch.slice(0, 3).toUpperCase();
         const f = from.replace(/-/g, "");

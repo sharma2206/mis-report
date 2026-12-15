@@ -127,6 +127,46 @@ class AnalyticsApiTest extends TestCase
             ->assertJsonPath('data.sales.ftd.other', 7);
     }
 
+    public function test_brm_excludes_ibr_billing_only_for_chromepet(): void
+    {
+        $admin = User::factory()->admin()->create();
+        foreach ([
+            ['chromepet', null, 'Sale', 100],
+            ['chromepet', 'Self Pay', 'Sale', 30],
+            ['chromepet', '  ibr tariff  ', 'Sale', 40],
+            ['chromepet', ' pppl-company ', 'Sale', 50],
+            ['chromepet', 'IBR TARIFF', 'Refund', -10],
+            ['oragadam', 'IBR TARIFF', 'Sale', 25],
+        ] as [$branch, $payer, $status, $amount]) {
+            BillItem::factory()->forBranch($branch)->forDate('2026-11-02')->create([
+                'tenant_id' => $admin->tenant_id,
+                'payer_name' => $payer,
+                'status' => $status,
+                'net_amount' => $amount,
+                'treating_doctor' => 'Dr BRM',
+                'treating_department' => 'Cardiology',
+            ]);
+        }
+
+        $this->actingAs($admin);
+        foreach ([
+            ['chromepet', '', 210, 5],
+            ['chromepet', '&exclude_ibr=1', 130, 2],
+            ['chromepet,oragadam', '&exclude_ibr=1', 155, 3],
+        ] as [$branch, $filter, $expectedRevenue, $expectedTransactions]) {
+            $query = "branch={$branch}&from=2026-11-01&to=2026-11-03{$filter}";
+
+            $this->getJson("/api/v1/analytics/doctor-performance?{$query}")
+                ->assertOk()
+                ->assertJsonPath('data.total_revenue', $expectedRevenue);
+
+            $departments = $this->getJson("/api/v1/analytics/charts/dept-revenue?{$query}")
+                ->assertOk()->json('data');
+            $this->assertEquals($expectedRevenue, $departments[0]['revenue']);
+            $this->assertEquals($expectedTransactions, $departments[0]['transactions']);
+        }
+    }
+
     public function test_admissions_analytics_endpoint_queries_treating_department_without_sql_errors(): void
     {
         $user = User::factory()->create(['role' => 'admin', 'branch' => 'chromepet']);

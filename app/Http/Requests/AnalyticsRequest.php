@@ -78,6 +78,7 @@ class AnalyticsRequest extends FormRequest
             'payers.*' => 'string|max:255',
             'service_categories' => 'nullable|array|max:100',
             'service_categories.*' => 'string|max:255',
+            'exclude_ibr' => 'sometimes|boolean',
         ];
     }
 
@@ -135,6 +136,16 @@ class AnalyticsRequest extends FormRequest
                 ? array_values(array_intersect($filters['departments'], $allowedDepartments))
                 : $allowedDepartments;
             $filters['departments'] = $departments ?: ['__no_department_access__'];
+        }
+
+        return $filters;
+    }
+
+    public function brmFilters(): array
+    {
+        $filters = $this->filters();
+        if ($this->boolean('exclude_ibr')) {
+            $filters['exclude_ibr'] = true;
         }
 
         return $filters;

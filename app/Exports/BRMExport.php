@@ -33,13 +33,19 @@ class BRMExport extends DefaultValueBinder implements WithCustomValueBinder, Wit
     {
         $data = app(BrmService::class)->buildBrmData($this->branch, $this->from, $this->to, $this->ibr);
 
+        $admissionSheet = new BRMSheetERIP(
+            $data['erip'], $data['eripSpecialities'],
+            $data['erCols'], $data['ipCols'],
+            $data['erCounts'], $data['ipCounts'],
+            $this->from, $this->to, $this->ibr === true
+        );
+
+        if ($this->ibr === true) {
+            return [$admissionSheet];
+        }
+
         return [
-            new BRMSheetERIP(
-                $data['erip'], $data['specialities'],
-                $data['erCols'], $data['ipCols'],
-                $data['erCounts'], $data['ipCounts'],
-                $this->from, $this->to, $this->ibr === true
-            ),
+            $admissionSheet,
             new BRMSheetOPServices(
                 $data['opServices'], $data['specialities'],
                 $data['opCols'], $this->from, $this->to

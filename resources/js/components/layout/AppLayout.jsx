@@ -11,6 +11,7 @@ import { Sidebar } from "./Sidebar";
 import { useIsMobile } from "../../hooks/useIsMobile";
 import { useUrlFilters } from "../../hooks/useUrlFilters";
 import { ReportGlobalFilters } from "../ui/ReportGlobalFilters";
+import { MASTER_DATA_NAV } from "../../routes/navigation";
 
 const DATE_FILTER_ROUTES = new Set([
     "/brm",
@@ -32,10 +33,8 @@ function ReportFilterSync() {
     return null;
 }
 
-import { masters } from "../../pages/masters/catalog";
-
 const BREADCRUMB_MAP = Object.fromEntries(
-    Object.keys(masters).map((key) => [`/admin/${key}`, ["Administration", "Masters"]]),
+    MASTER_DATA_NAV.items.map(({ path, label }) => [path, [MASTER_DATA_NAV.label, label]]),
 );
 
 const Breadcrumb = () => {

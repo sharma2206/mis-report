@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { NavLink, useLocation } from "react-router-dom";
+import { NavLink } from "react-router-dom";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { ChevronLeft, Hospital, LogOut, Moon, Search, Sun, X } from "lucide-react";
 import { useDispatch, useSelector } from "react-redux";
@@ -26,9 +26,6 @@ export const Sidebar = ({ isMobile, mobileOpen, closeMobileMenu, closeMenuRef })
     const { canAny } = usePermissions();
     const reducedMotion = useReducedMotion();
 
-    const { pathname } = useLocation();
-    const [mastersOpen, setMastersOpen] = useState(null);
-    const showMasters = mastersOpen ?? pathname.startsWith("/admin/");
     const [navQuery, setNavQuery] = useState("");
     const name = user?.name || user?.email || "User";
     const role = user?.roles?.[0]?.name || user?.role || "viewer";
@@ -45,7 +42,11 @@ export const Sidebar = ({ isMobile, mobileOpen, closeMobileMenu, closeMenuRef })
                         !canAny(...item.permission.split("|"))
                     )
                         return false;
-                    if (query && !item.label.toLowerCase().includes(query))
+                    if (
+                        query &&
+                        !item.label.toLowerCase().includes(query) &&
+                        !label.toLowerCase().includes(query)
+                    )
                         return false;
                     return true;
                 }),
@@ -222,14 +223,13 @@ export const Sidebar = ({ isMobile, mobileOpen, closeMobileMenu, closeMenuRef })
                                     />
                                 )}
 
-                                {label === "Administration" && (open || isMobile) && <button type="button" aria-expanded={showMasters} onClick={() => setMastersOpen(!showMasters)} className="px-3 py-2 text-xs text-white">Masters {showMasters ? "▾" : "▸"}</button>}
-                                {(label !== "Administration" || showMasters || query || !open) && visibleItems.map(
+                                {visibleItems.map(
                                     ({
                                         path,
                                         label: itemLabel,
                                         Icon,
                                     }) => (
-                                        <div key={path} className={label === "Administration" && open ? "ml-3 border-l border-white/10" : ""}>
+                                        <div key={path}>
                                             <NavLink
                                                 title={itemLabel}
                                                 aria-label={itemLabel}

@@ -112,7 +112,7 @@ class BrmService
         }
 
         $knownSpecialities = array_replace($eripSpecialities, $specialities);
-        $doctorKey = fn (string $name) => strtoupper(preg_replace('/[.\s]+/', '', $name));
+        $doctorKey = fn(string $name) => strtoupper(preg_replace('/[.\s]+/', '', $name));
         $specialitiesByName = [];
         foreach ($knownSpecialities as $doc => $speciality) {
             $specialitiesByName[$doctorKey($doc)] ??= $speciality;
@@ -169,12 +169,12 @@ class BrmService
             ->where('discharge_date', '<', CarbonImmutable::parse($to)->addDay()->toDateString())
             ->where('admission_no', '!=', '')
             ->whereRaw("NULLIF(TRIM(admitting_doctor), '') IS NOT NULL")
-            ->when($ibr !== null, fn (Builder $query) => $query->forIbrPayers($ibr))
+            ->when($ibr !== null, fn(Builder $query) => $query->forIbrPayers($ibr))
             ->orderBy('id')
             ->select('tenant_id', 'admission_no')
             ->selectRaw("TRIM(admitting_doctor) AS doctor, NULLIF(TRIM(admitting_doctor_speciality), '') AS speciality")
             ->get()
-            ->keyBy(fn ($row) => $row->tenant_id . ':' . strtoupper(trim($row->admission_no)));
+            ->keyBy(fn($row) => $row->tenant_id . ':' . strtoupper(trim($row->admission_no)));
     }
 
     private function admissionDoctors(

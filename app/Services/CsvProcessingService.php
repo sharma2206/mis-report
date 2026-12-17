@@ -3,11 +3,6 @@
 namespace App\Services;
 
 use App\Enums\Branch;
-use App\Imports\CashierCollectionImport;
-use App\Imports\ErAdmissionImport;
-use App\Imports\IpAdmissionImport;
-use App\Imports\PackageConsumptionImport;
-use App\Imports\SurgeryImport;
 use App\Models\BillItem;
 use App\Models\CashierCollection;
 use App\Models\ErAdmission;
@@ -16,12 +11,8 @@ use App\Models\IpAdmission;
 use App\Models\PackageConsumption;
 use App\Models\Surgery;
 use App\Repositories\CachedMisRepository;
+use App\Support\TenantContext;
 use Illuminate\Http\UploadedFile;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Maatwebsite\Excel\Facades\Excel;
-use PhpOffice\PhpSpreadsheet\Reader\Csv;
-use PhpOffice\PhpSpreadsheet\Reader\Csv\Delimiter;
 
 class CsvProcessingService
 {
@@ -30,10 +21,6 @@ class CsvProcessingService
      *
      * Key guarantee: each file is imported in its own independent transaction.
      * A failure in one file rolls back only that file; others are unaffected.
-     *
-     * Soft-delete condition: ONLY `branch = $branch AND DATE(date_col) = $date`.
-     * We NEVER derive a delete range from CSV content — the billing date comes
-     * exclusively from the user-submitted request field.
      *
      * @return array{
      *   bill_items:int, cashier_collections:int, package_consumptions:int,
@@ -71,98 +58,22 @@ class CsvProcessingService
             'logs' => [],
         ];
 
-        // ── Each file is processed independently ─────────────────────────────
-
-        if ($billFile) {
-            $r = $this->importBill($billFile, $branch, $date, $userId, $uploadedBy);
-            $results['bill_items'] = $r['inserted'];
-            $results['sources']['bill'] = $r['success'];
-            $results['logs']['bill'] = $r;
-        }
-
-        if ($cashierFile) {
-            $r = $this->importFile(
-                key: 'cashier',
-                branch: $branch,
-                date: $date,
-                file: $cashierFile,
-                model: CashierCollection::class,
-                dateCol: 'collection_date',
-                importClass: CashierCollectionImport::class,
-                userId: $userId,
-                uploadedBy: $uploadedBy,
-            );
-            $results['cashier_collections'] = $r['inserted'];
-            $results['sources']['cashier'] = $r['success'];
-            $results['logs']['cashier'] = $r;
-        }
-
-        if ($branch === Branch::CHROMEPET && $packageFile) {
-            $r = $this->importFile(
-                key: 'package',
-                branch: $branch,
-                date: $date,
-                file: $packageFile,
-                model: PackageConsumption::class,
-                dateCol: 'consumption_date',
-                importClass: PackageConsumptionImport::class,
-                userId: $userId,
-                uploadedBy: $uploadedBy,
-            );
-            $results['package_consumptions'] = $r['inserted'];
-            $results['sources']['package'] = $r['success'];
-            $results['logs']['package'] = $r;
-        }
-
-        if ($erFile) {
-            $r = $this->importFile(
-                key: 'er',
-                branch: $branch,
-                date: $date,
-                file: $erFile,
-                model: ErAdmission::class,
-                dateCol: 'admission_date',
-                importClass: ErAdmissionImport::class,
-                userId: $userId,
-                uploadedBy: $uploadedBy,
-            );
-            $results['er_admissions'] = $r['inserted'];
-            $results['sources']['er'] = $r['success'];
-            $results['logs']['er'] = $r;
-        }
-
-        if ($ipFile) {
-            $r = $this->importFile(
-                key: 'ip',
-                branch: $branch,
-                date: $date,
-                file: $ipFile,
-                model: IpAdmission::class,
-                dateCol: 'admission_date',
-                importClass: IpAdmissionImport::class,
-                userId: $userId,
-                uploadedBy: $uploadedBy,
-            );
-            $results['ip_admissions'] = $r['inserted'];
-            $results['sources']['ip'] = $r['success'];
-            $results['logs']['ip'] = $r;
-        }
-
-        if ($surgeryFile) {
-            $r = $this->importFile(
-                key: 'surgery',
-                branch: $branch,
-                date: $date,
-                file: $surgeryFile,
-                model: Surgery::class,
-                dateCol: 'surgery_date',
-                importClass: SurgeryImport::class,
-                userId: $userId,
-                uploadedBy: $uploadedBy,
-            );
-            $results['surgeries'] = $r['inserted'];
-            $results['sources']['surgery'] = $r['success'];
-            $results['logs']['surgery'] = $r;
+        $files = [
+            'bill' => [$billFile, 'bill_items'],
+            'cashier' => [$cashierFile, 'cashier_collections'],
+            'package' => [$branch === Branch::CHROMEPET ? $packageFile : null, 'package_consumptions'],
+            'er' => [$erFile, 'er_admissions'],
+            'ip' => [$ipFile, 'ip_admissions'],
+            'surgery' => [$surgeryFile, 'surgeries'],
+        ];
+        foreach ($files as $type => [$file, $resultKey]) {
+            if ($file === null) {
+                continue;
+            }
+            $log = $this->importFile($type, $file, $branch, $date, $userId, $uploadedBy);
+            $results[$resultKey] = $log['inserted'];
+            $results['sources'][$type] = $log['success'];
+            $results['logs'][$type] = $log;
         }
 
         // Bust caches after all files are processed
@@ -172,19 +83,21 @@ class CsvProcessingService
         return $results;
     }
 
-    private function importBill(UploadedFile $file, Branch $branch, string $date, ?int $userId, ?string $uploadedBy): array
+    private function importFile(string $type, UploadedFile $file, Branch $branch, string $date, ?int $userId, ?string $uploadedBy): array
     {
         $started = microtime(true);
         $metadata = [
-            'key' => 'bill', 'branch' => $branch->value, 'billing_date' => $date,
+            'key' => $type, 'branch' => $branch->value, 'billing_date' => $date,
             'file_name' => basename($file->getClientOriginalName()), 'deleted' => 0,
         ];
         try {
-            $result = app(BillItemCsvImport::class)->handle($file, $branch, $userId, $uploadedBy, singleDate: $date);
+            $result = $type === 'bill'
+                ? app(BillItemCsvImport::class)->handle($file, $branch, $userId, $uploadedBy, singleDate: $date)
+                : app(ReportRangeImport::class)->handle($file, $branch->value, $userId, $uploadedBy, null, $type, $date);
             $day = $result['days'][0];
 
             return [
-                ...$metadata, 'success' => true, 'inserted' => $day['new'], 'skipped' => $day['duplicates'],
+                ...$metadata, 'success' => true, 'inserted' => $day['new'], 'skipped' => $day['skipped'] ?? $day['duplicates'],
                 'duplicates' => $day['duplicates'], 'rows_read' => $day['incoming'],
                 'errors' => 0, 'error_message' => null, 'duration_ms' => (int) ((microtime(true) - $started) * 1000),
             ];
@@ -192,137 +105,12 @@ class CsvProcessingService
             $log = [
                 ...$metadata, 'success' => false, 'inserted' => 0,
                 'skipped' => 0, 'duplicates' => 0, 'rows_read' => 1, 'errors' => 1,
-                'duration_ms' => (int) ((microtime(true) - $started) * 1000), 'error_message' => $e->getMessage(),
+                'duration_ms' => (int) ((microtime(true) - $started) * 1000), 'error_message' => implode(' ', $e->errors()['file'] ?? [$e->getMessage()]),
             ];
             $this->writeImportLog($log, $userId, $uploadedBy, $date);
 
             return $log;
         }
-    }
-
-    /**
-     * Import a single CSV file in its own isolated transaction.
-     *
-     * Flow:
-     *   1. Validate the CSV has at least 1 data row.
-     *   2. Acquire a MySQL advisory lock (prevents concurrent re-upload collision).
-     *   3. BEGIN TRANSACTION
-     *       a. Force-delete (permanent) rows WHERE branch=$branch AND DATE(date_col)=$date.
-     *          forceDelete() bypasses SoftDeletes so rows are physically removed.
-     *       b. Import rows via Laravel Excel (chunk-read + batch-insert).
-     *   4. COMMIT (or ROLLBACK on exception — no data is lost on failure).
-     *   5. RELEASE advisory lock.
-     *   6. Write one ImportLog row with full statistics.
-     *
-     * @return array{key:string, success:bool, inserted:int, deleted:int, skipped:int,
-     *               rows_read:int, errors:int, duration_ms:int, error_message:string|null,
-     *               file_name:string, billing_date:string, branch:string}
-     */
-    private function importFile(
-        string $key,
-        Branch $branch,
-        string $date,
-        UploadedFile $file,
-        string $model,
-        string $dateCol,
-        string $importClass,
-        ?int $userId,
-        ?string $uploadedBy,
-    ): array {
-        $startMs = (int) round(microtime(true) * 1000);
-        $lockName = self::sourceLockName($branch->value, $date, $key);
-
-        $log = [
-            'key' => $key,
-            'file_name' => basename($file->getClientOriginalName()),
-            'billing_date' => $date,
-            'branch' => $branch->value,
-            'success' => false,
-            'rows_read' => 0,
-            'deleted' => 0,
-            'inserted' => 0,
-            'skipped' => 0,
-            'duplicates' => 0,
-            'errors' => 0,
-            'duration_ms' => 0,
-            'error_message' => null,
-        ];
-
-        try {
-            // ── Step 1: Validate CSV has data before doing anything destructive ─
-            $rowsRead = $this->countCsvRows($file->getRealPath());
-            $log['rows_read'] = $rowsRead;
-
-            if ($rowsRead === 0) {
-                throw new \DomainException('CSV file is empty or contains only a header row.');
-            }
-
-            // ── Step 2: Advisory lock — serialise concurrent uploads for same key ─
-            if ((int) DB::selectOne('SELECT GET_LOCK(?, 120) AS acquired', [$lockName], false)->acquired !== 1) {
-                throw new \DomainException('Another import is processing this report date.');
-            }
-
-            try {
-                // ── Steps 3-4: Per-file transaction ───────────────────────────
-                DB::transaction(function () use (
-                    $branch, $date, $file, $model, $dateCol, $importClass, $userId, $uploadedBy, $startMs, &$log
-                ) {
-                    // Force-delete (permanent) rows matching exact branch + exact billing date.
-                    // Using forceDelete() instead of delete() so rows are physically removed
-                    // and can never appear as ghost/duplicate entries in queries.
-                    $deleted = $model::where('tenant_id', \App\Support\TenantContext::id())
-                        ->where('branch', $branch->value)
-                        ->where($dateCol, $date)
-                        ->forceDelete();   // hard delete — bypasses SoftDeletes
-
-                    $log['deleted'] = (int) $deleted;
-
-                    // Import new rows (chunk-read + batch-insert inside the importer)
-                    $importer = new $importClass($branch, $date);
-                    $this->readCsv($importer, $file, $log['rows_read']);
-
-                    $log['inserted'] = $importer->rowCount ?? 0;
-                    if ($log['inserted'] === 0) {
-                        throw new \DomainException('No importable rows found. Check the CSV headers and report type.');
-                    }
-                    $log['skipped'] = max(0, $log['rows_read'] - $log['inserted']);
-                    $log['success'] = true;
-                    $log['duration_ms'] = (int) round(microtime(true) * 1000) - $startMs;
-                    $this->writeImportLog($log, $userId, $uploadedBy, $date);
-                });
-
-            } finally {
-                // Always release advisory lock regardless of success/failure
-                DB::statement('SELECT RELEASE_LOCK(?)', [$lockName]);
-            }
-
-        } catch (\Throwable $e) {
-            $log['success'] = false;
-            $log['errors'] = 1;
-            $log['error_message'] = $e instanceof \DomainException
-                ? $e->getMessage()
-                : 'This file could not be imported. Check the file and selected report date.';
-
-            Log::error("CSV import failed [{$key}]", [
-                'branch' => $branch->value,
-                'date' => $date,
-                'exception_type' => $e::class,
-                'error_code' => $e->getCode(),
-            ]);
-        }
-
-        if ($log['success']) {
-            return $log;
-        }
-
-        $log['duration_ms'] = (int) round(microtime(true) * 1000) - $startMs;
-        try {
-            $this->writeImportLog($log, $userId, $uploadedBy, $date);
-        } catch (\Throwable $e) {
-            Log::error('Failed to write ImportLog', ['exception_type' => $e::class, 'error_code' => $e->getCode()]);
-        }
-
-        return $log;
     }
 
     private function writeImportLog(array $log, ?int $userId, ?string $uploadedBy, string $date): void
@@ -355,84 +143,10 @@ class CsvProcessingService
         ImportLog::create($attributes);
     }
 
-    private function readCsv(object $importer, UploadedFile $file, int $rowsRead): void
-    {
-        $path = $file->getRealPath();
-        $settings = config('excel.imports.csv');
-        if ($rowsRead <= $importer->chunkSize() || $settings['contiguous']
-            || ! in_array($settings['input_encoding'], [Csv::GUESS_ENCODING, 'UTF-8'], true)
-            || Csv::guessEncoding($path) !== 'UTF-8') {
-            Excel::import($importer, $file);
-
-            return;
-        }
-
-        $source = fopen($path, 'rb');
-        $chunk = tmpfile();
-        if ($source === false || $chunk === false) {
-            if (is_resource($source)) {
-                fclose($source);
-            }
-            if (is_resource($chunk)) {
-                fclose($chunk);
-            }
-            throw new \RuntimeException('Could not open CSV import streams.');
-        }
-
-        try {
-            $enclosure = $settings['enclosure'];
-            $escape = $settings['escape_character'];
-            $headerStart = fread($source, 3) === "\xEF\xBB\xBF" ? 3 : 0;
-            fseek($source, $headerStart);
-            $firstLine = fgets($source);
-            fseek($source, $headerStart);
-            $delimiter = $settings['delimiter'] ?? (new Delimiter($source, $escape, $enclosure))->infer() ?? ',';
-            if ($delimiter !== ',' || preg_match('/^sep=.$/i', rtrim($firstLine, "\r\n"))) {
-                Excel::import($importer, $file);
-
-                return;
-            }
-
-            fseek($source, $headerStart);
-            fgetcsv($source, 0, ',', $enclosure, $escape);
-            $dataStart = ftell($source);
-            fseek($source, $headerStart);
-            $header = fread($source, $dataStart - $headerStart);
-            $chunkPath = stream_get_meta_data($chunk)['uri'];
-
-            // The spreadsheet CSV reader scans the entire input for each chunk.
-            // Give it one record-aligned block at a time to keep the work linear.
-            while (! feof($source)) {
-                $start = ftell($source);
-                $count = 0;
-                while ($count < $importer->chunkSize() && fgetcsv($source, 0, ',', $enclosure, $escape) !== false) {
-                    $count++;
-                }
-                if ($count === 0) {
-                    break;
-                }
-
-                $length = ftell($source) - $start;
-                fseek($source, $start);
-                rewind($chunk);
-                $chunkHeader = "\xEF\xBB\xBFsep=,\n".$header;
-                if (! ftruncate($chunk, 0) || fwrite($chunk, $chunkHeader) !== strlen($chunkHeader)
-                    || stream_copy_to_stream($source, $chunk, $length) !== $length || ! fflush($chunk)) {
-                    throw new \RuntimeException('Could not prepare CSV import chunk.');
-                }
-
-                Excel::import($importer, new UploadedFile($chunkPath, 'chunk.csv', 'text/csv', null, true));
-            }
-        } finally {
-            fclose($chunk);
-            fclose($source);
-        }
-    }
-
     /**
      * Roll back only the source represented by a single import log.
      */
-    public function deleteSourceForBranchDate(Branch $branch, string $date, string $reportType): int
+    public function deleteSourceForBranchDate(Branch $branch, string $date, string $reportType, ?int $importLogId = null): int
     {
         $source = match ($reportType) {
             'bill', 'bill_items' => [BillItem::class, 'bill_date'],
@@ -446,8 +160,9 @@ class CsvProcessingService
 
         [$model, $dateColumn] = $source;
 
-        return (int) $model::where('branch', $branch->value)
+        return (int) $model::where('tenant_id', TenantContext::id())->where('branch', $branch->value)
             ->whereDate($dateColumn, $date)
+            ->when($importLogId !== null, fn ($query) => $query->where('import_log_id', $importLogId))
             ->forceDelete();
     }
 
@@ -462,36 +177,10 @@ class CsvProcessingService
 
     public static function sourceLockName(string $branch, string $date, string $source): string
     {
+        if (in_array($source, ['ip', 'er'], true)) {
+            return "mis_import:{$branch}:{$source}";
+        }
+
         return "mis_import:{$branch}:{$date}:{$source}";
-    }
-
-    /**
-     * Count data rows in a CSV file (header excluded).
-     * Returns 0 if the file cannot be opened or has no data rows.
-     */
-    private function countCsvRows(string $path): int
-    {
-        $handle = @fopen($path, 'r');
-        if (! $handle) {
-            return 0;
-        }
-
-        fgetcsv($handle); // skip header
-
-        $count = 0;
-        $maximum = max(1, (int) config('imports.max_rows'));
-        while (($row = fgetcsv($handle)) !== false) {
-            if (array_filter($row, fn ($v) => trim((string) $v) !== '')) {
-                $count++;
-                if ($count > $maximum) {
-                    fclose($handle);
-                    throw new \DomainException("CSV row limit exceeded. Maximum allowed rows: {$maximum}.");
-                }
-            }
-        }
-
-        fclose($handle);
-
-        return $count;
     }
 }

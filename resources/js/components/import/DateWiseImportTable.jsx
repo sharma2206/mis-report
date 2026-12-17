@@ -21,30 +21,16 @@ const columns = [
     }),
     helper.accessor("new", { header: "New", meta: { align: "right" } }),
     helper.accessor("duplicates", {
-        header: "Duplicate Candidates",
+        header: "To Skip",
         meta: { align: "right" },
-    }),
-    helper.accessor("replace", {
-        header: "Replacement",
-        meta: { align: "right" },
-        cell: (info) => (
-            <span className="font-700 text-[var(--color-warning)]">
-                {info.getValue()}
-            </span>
-        ),
     }),
 ];
 
-const replacementColumns = columns.filter((column) => !["new", "duplicates"].includes(column.accessorKey));
-const billColumns = columns.filter((column) => column.accessorKey !== "replace").map((column) =>
-    column.accessorKey === "duplicates" ? { ...column, header: "To Skip" } : column,
-);
-
-export const DateWiseReplacementTable = ({ days = [], reportType }) => (
+export const DateWiseImportTable = ({ days = [] }) => (
     <div className="rounded-[var(--radius-panel)] border border-[var(--color-border)] bg-[var(--color-surface)]">
         <DataTable
             data={days}
-            columns={reportType === "bill_items" ? billColumns : ["surgery", "cashier"].includes(reportType) ? replacementColumns : columns}
+            columns={columns}
             searchable={false}
             pageSize={20}
             emptyText="No affected dates in this preview."

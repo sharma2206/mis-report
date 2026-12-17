@@ -203,6 +203,7 @@ Route::prefix('v1')->group(function () use ($date) {
                 Route::post('/{branch}/surgery-range', [MISImportController::class, 'surgeryRange']);
                 Route::post('/{branch}/bill-range', [MISImportController::class, 'billRange']);
                 Route::post('/{branch}/cashier-range', [MISImportController::class, 'cashierRange']);
+                Route::post('/{branch}/package-range', [MISImportController::class, 'packageRange']);
             });
 
             Route::post('/{branch}/{date}/email', [MISController::class, 'emailReport'])

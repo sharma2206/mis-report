@@ -3,9 +3,12 @@
 namespace Tests\Feature;
 
 use App\Models\User;
+use App\Models\ImportLog;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class CsvImportTest extends TestCase
@@ -88,5 +91,39 @@ class CsvImportTest extends TestCase
         $this->assertDatabaseHas('bill_items', [
             'tenant_id' => $admin->tenant_id, 'bill_no' => 'TEST-1001', 'quantity' => 2, 'net_amount' => 0,
         ]);
+    }
+
+    #[DataProvider('nonBillingReports')]
+    public function test_individual_import_skips_overlap_and_rolls_back_only_new_rows(string $type, string $table, string $header, string $old, string $new): void
+    {
+        $date = '2026-01-02';
+        $this->actingAs(User::factory()->admin()->create());
+        $upload = fn (string $rows) => $this->post('/api/v1/mis/chromepet/upload-single', [
+            'date' => $date,
+            $type.'_file' => UploadedFile::fake()->createWithContent("{$type}.csv", $header."\n".$rows),
+        ], ['Accept' => 'application/json']);
+
+        $upload($old)->assertOk()->assertJsonPath("logs.{$type}.inserted", 1);
+        $originalId = DB::table($table)->value('id');
+        $upload($old."\n".$new)->assertOk()->assertJsonPath("logs.{$type}.inserted", 1)
+            ->assertJsonPath("logs.{$type}.skipped", 1);
+        $logId = ImportLog::where('report_type', $type)->latest('id')->firstOrFail()->id;
+        $upload($old."\n".$new)->assertOk()->assertJsonPath("logs.{$type}.inserted", 0)
+            ->assertJsonPath("logs.{$type}.skipped", 2);
+        $this->assertDatabaseCount($table, 2);
+        $this->deleteJson("/api/v1/mis/import-logs/{$logId}")->assertOk();
+        $this->assertDatabaseCount($table, 1);
+        $this->assertDatabaseHas($table, ['id' => $originalId]);
+    }
+
+    public static function nonBillingReports(): array
+    {
+        return [
+            'cashier' => ['cashier', 'cashier_collections', 'Receipt No,Receipt Date Time,Paid Amount', 'RECEIPT-1,2026-01-02,100', 'RECEIPT-2,2026-01-02,50'],
+            'package' => ['package', 'package_consumptions', 'Bill No,Bill Date Time,Package Service Type,Package Service Item,Service Item Amount', 'BILL-1,2026-01-02,Pharmacy,ITEM-1,100', 'BILL-1,2026-01-02,Pharmacy,ITEM-2,100'],
+            'surgery' => ['surgery', 'surgeries', 'Admission No,Surgery Name,Surgery Start Date and Time', 'TEST-1,Procedure A,2026-01-02 10:00:00', 'TEST-1,Procedure B,2026-01-02 10:00:00'],
+            'ip' => ['ip', 'ip_admissions', 'Admission No,Admission Date Time,UHID', 'PH/IP/TEST-1,2026-01-02,TEST-U', 'PH/IP/TEST-2,2026-01-02,TEST-U'],
+            'er' => ['er', 'er_admissions', 'Admission No,Admission Date Time,UHID', 'PH/ER/TEST-1,2026-01-02,TEST-U', 'PH/ER/TEST-2,2026-01-02,TEST-U'],
+        ];
     }
 }

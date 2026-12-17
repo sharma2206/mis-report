@@ -3,90 +3,66 @@
 namespace App\Imports;
 
 use App\Enums\Branch;
-use App\Models\IpAdmission;
 use Carbon\Carbon;
 use Illuminate\Support\Collection;
-use Maatwebsite\Excel\Concerns\ToCollection;
-use Maatwebsite\Excel\Concerns\WithHeadingRow;
-use Maatwebsite\Excel\Concerns\WithChunkReading;
 
-class IpAdmissionImport implements ToCollection, WithHeadingRow, WithChunkReading
+class IpAdmissionImport
 {
-    public int $rowCount = 0;
-
     public function __construct(
         private Branch $branch,
         private string $date
     ) {}
 
-    public function collection(Collection $rows): void
+    public function mapRow(array $row): ?array
     {
-        $insert = [];
+        $admissionNo = trim($this->getValue($row, ['admission_no', 'admission_no'], ''));
+        $uhid        = trim($row['uhid'] ?? '');
 
-        foreach ($rows as $row) {
-            $admissionNo = trim($this->getValue($row, ['admission_no', 'admission_no'], ''));
-            $uhid        = trim($row['uhid'] ?? '');
-
-            if (empty($admissionNo) && empty($uhid)) {
-                continue;
-            }
-
-            $admissionDate = $this->parseDateOnly(
-                $this->getValue($row, ['admission_date_time', 'ip_conversion_date_time'], null)
-            ) ?? $this->date;
-            if ($admissionDate !== $this->date) {
-                throw new \RuntimeException(
-                    "IP admission date {$admissionDate} for "
-                    . ($admissionNo ?: $uhid)
-                    . " does not match selected import date {$this->date}."
-                );
-            }
-
-            $insert[] = [
-                'branch'                     => $this->branch->value,
-                'admission_date'             => $admissionDate,
-                'admission_no'               => $admissionNo ?: null,
-                'uhid'                       => $uhid ?: null,
-                'patient_name'               => trim($row['patient_name'] ?? '') ?: null,
-                'age'                        => trim($this->getValue($row, ['patient_age', 'age'], '')) ?: null,
-                'gender'                     => trim($this->getValue($row, ['patient_gender', 'gender'], '')) ?: null,
-                'admission_type'             => trim($row['admission_type'] ?? '') ?: null,
-                'admission_source'           => trim($row['admission_source'] ?? '') ?: null,
-                'status'                     => trim($row['status'] ?? '') ?: null,
-                'treating_doctor'            => trim($this->getValue($row, ['treating_doctor_team', 'treating_doctorteam'], '')) ?: null,
-                'treating_doctor_speciality' => trim($row['treating_doctor_speciality'] ?? '') ?: null,
-                'treating_department'        => trim($row['treating_department'] ?? '') ?: null,
-                'treating_sub_department'    => trim($row['treating_sub_department'] ?? '') ?: null,
-                'admitting_doctor'           => trim($this->getValue($row, ['admitting_doctor_team', 'admitting_doctorteam'], '')) ?: null,
-                'admitting_doctor_speciality'=> trim($row['admitting_doctor_speciality'] ?? '') ?: null,
-                'admitting_department'       => trim($row['admitting_department'] ?? '') ?: null,
-                'ward'                       => trim($this->getValue($row, ['current_ward', 'admitting_ward', 'ward'], '')) ?: null,
-                'room'                       => trim($row['room'] ?? '') ?: null,
-                'payer_type'                 => strtolower(trim($row['payer_type'] ?? '')) ?: null,
-                'payer_name'                 => trim($row['payer_name'] ?? '') ?: null,
-                'payer_group'                => trim($row['payer_group'] ?? '') ?: null,
-                'billing_category'           => trim($row['billing_category'] ?? '') ?: null,
-                'high_risk'                  => strtolower(trim($row['high_risk'] ?? '')) === 'yes',
-                'mlc'                        => strtolower(trim($row['mlc'] ?? '')) === 'yes',
-                'discharge_type'             => trim($row['discharge_type'] ?? '') ?: null,
-                'discharge_date'             => $this->parseDateTime($this->getValue($row, ['discharge_date_and_time', 'discharge_date_time', 'discharge_date'], null)),
-                'actual_los'                 => $this->parseNumeric($this->getValue($row, ['actual_los_in_days', 'actual_los'], null)),
-                'created_at'                 => now(),
-                'updated_at'                 => now(),
-            ];
+        if (empty($admissionNo) && empty($uhid)) {
+            return null;
         }
 
-        if (!empty($insert)) {
-            foreach (array_chunk($insert, 500) as $chunk) {
-                IpAdmission::insert(\App\Support\TenantContext::stamp($chunk));
-            }
-            $this->rowCount += count($insert);
+        $admissionDate = $this->parseDateOnly(
+            $this->getValue($row, ['admission_date_time', 'ip_conversion_date_time'], null)
+        ) ?? $this->date;
+        if ($admissionDate !== $this->date) {
+            throw new \DomainException(
+                "IP admission date {$admissionDate} for "
+                . ($admissionNo ?: $uhid)
+                . " does not match selected import date {$this->date}."
+            );
         }
-    }
 
-    public function chunkSize(): int
-    {
-        return 1000;
+        return [
+            'branch'                     => $this->branch->value,
+            'admission_date'             => $admissionDate,
+            'admission_no'               => $admissionNo ?: null,
+            'uhid'                       => $uhid ?: null,
+            'patient_name'               => trim($row['patient_name'] ?? '') ?: null,
+            'age'                        => trim($this->getValue($row, ['patient_age', 'age'], '')) ?: null,
+            'gender'                     => trim($this->getValue($row, ['patient_gender', 'gender'], '')) ?: null,
+            'admission_type'             => trim($row['admission_type'] ?? '') ?: null,
+            'admission_source'           => trim($row['admission_source'] ?? '') ?: null,
+            'status'                     => trim($row['status'] ?? '') ?: null,
+            'treating_doctor'            => trim($this->getValue($row, ['treating_doctor_team', 'treating_doctorteam'], '')) ?: null,
+            'treating_doctor_speciality' => trim($row['treating_doctor_speciality'] ?? '') ?: null,
+            'treating_department'        => trim($row['treating_department'] ?? '') ?: null,
+            'treating_sub_department'    => trim($row['treating_sub_department'] ?? '') ?: null,
+            'admitting_doctor'           => trim($this->getValue($row, ['admitting_doctor_team', 'admitting_doctorteam'], '')) ?: null,
+            'admitting_doctor_speciality'=> trim($row['admitting_doctor_speciality'] ?? '') ?: null,
+            'admitting_department'       => trim($row['admitting_department'] ?? '') ?: null,
+            'ward'                       => trim($this->getValue($row, ['current_ward', 'admitting_ward', 'ward'], '')) ?: null,
+            'room'                       => trim($row['room'] ?? '') ?: null,
+            'payer_type'                 => strtolower(trim($row['payer_type'] ?? '')) ?: null,
+            'payer_name'                 => trim($row['payer_name'] ?? '') ?: null,
+            'payer_group'                => trim($row['payer_group'] ?? '') ?: null,
+            'billing_category'           => trim($row['billing_category'] ?? '') ?: null,
+            'high_risk'                  => strtolower(trim($row['high_risk'] ?? '')) === 'yes',
+            'mlc'                        => strtolower(trim($row['mlc'] ?? '')) === 'yes',
+            'discharge_type'             => trim($row['discharge_type'] ?? '') ?: null,
+            'discharge_date'             => $this->parseDateTime($this->getValue($row, ['discharge_date_and_time', 'discharge_date_time', 'discharge_date'], null)),
+            'actual_los'                 => $this->parseNumeric($this->getValue($row, ['actual_los_in_days', 'actual_los'], null)),
+        ];
     }
 
     private function getValue($row, array $keys, $default = '')

@@ -4,7 +4,6 @@ namespace App\Services;
 
 use App\Enums\Branch;
 use App\Models\AuditLog;
-use App\Models\BillItem;
 use App\Models\ImportLog;
 use App\Models\MisReport;
 use App\Repositories\CachedMisRepository;
@@ -35,11 +34,10 @@ class ImportRollbackService
                 abort_if($log->rolled_back_at, 422, 'This import has already been rolled back.');
                 abort_unless($log->status === 'success', 409, 'Only successful imports can be rolled back.');
 
-                $append = $source === 'bill' && (json_decode($log->notes ?? '', true)['mode'] ?? null) === 'append';
+                $append = (json_decode($log->notes ?? '', true)['mode'] ?? null) === 'append';
                 abort_if($append && $log->rows_imported === 0, 422, 'This import did not add any rows.');
                 if ($append) {
-                    $deleted = BillItem::withTrashed()->where('branch', $branch->value)->where('bill_date', $date)
-                        ->where('import_log_id', $id)->forceDelete();
+                    $deleted = $this->csv->deleteSourceForBranchDate($branch, $date, $log->report_type, $id);
                 } else {
                     $superseded = ImportLog::withTrashed()->where('branch', $branch->value)->where('report_date', $date)
                         ->whereIn('report_type', $sources[$source])

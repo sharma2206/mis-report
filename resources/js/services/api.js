@@ -95,20 +95,23 @@ export const authApi = {
 };
 
 export const misApi = {
-    admissionRange: (branch, fd) =>
-        client.post(`/mis/${branch}/admission-range`, fd),
-    surgeryRange: (branch, fd) =>
-        client.post(`/mis/${branch}/surgery-range`, fd),
+    admissionRange: (branch, fd, options) =>
+        client.post(`/mis/${branch}/admission-range`, fd, options),
+    surgeryRange: (branch, fd, options) =>
+        client.post(`/mis/${branch}/surgery-range`, fd, options),
     billRange: (branch, fd, options) =>
         client.post(`/mis/${branch}/bill-range`, fd, options),
-    cashierRange: (branch, fd) =>
-        client.post(`/mis/${branch}/cashier-range`, fd),
+    cashierRange: (branch, fd, options) =>
+        client.post(`/mis/${branch}/cashier-range`, fd, options),
+    packageRange: (branch, fd, options) =>
+        client.post(`/mis/${branch}/package-range`, fd, options),
     upload: (branch, fd) =>
         client.post(`/mis/${branch}/upload`, fd, {
             headers: { "Content-Type": "multipart/form-data" },
         }),
-    uploadSingle: (branch, fd) =>
+    uploadSingle: (branch, fd, options) =>
         client.post(`/mis/${branch}/upload-single`, fd, {
+            ...options,
             headers: { "Content-Type": "multipart/form-data" },
         }),
     importStatus: (branch, signal) =>

@@ -45,9 +45,14 @@ class MISImportController extends Controller
         return $this->reportRange($request, $branch, $import, 'cashier');
     }
 
+    public function packageRange(Request $request, string $branch, ReportRangeImport $import): JsonResponse
+    {
+        return $this->reportRange($request, $branch, $import, 'package');
+    }
+
     private function reportRange(Request $request, string $branch, ReportRangeImport $import, string $report): JsonResponse
     {
-        $fileLimit = config($report === 'bill_items' ? 'imports.max_bill_file_kilobytes' : 'imports.max_file_kilobytes');
+        $fileLimit = config($report === 'bill_items' ? 'imports.max_bill_file_kilobytes' : 'imports.max_individual_file_kilobytes');
         $data = $request->validate([
             'file' => ['required', 'file', 'extensions:csv', 'mimes:csv,txt', 'max:'.$fileLimit],
             'approval' => ['nullable', 'string', 'max:1000000', 'required_if:confirm,true'],

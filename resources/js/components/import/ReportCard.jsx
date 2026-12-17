@@ -7,13 +7,12 @@ import {
     XCircle,
     Loader2,
     File,
-    AlertCircle,
 } from "lucide-react";
 import { cn } from "../../utils/cn";
 import { scanCsvFile, tsToYMD } from "../../utils/csvScanner";
 import { fmtSize } from "../../utils/fileDetect";
 import { misApi } from "../../services/api";
-import { DateWiseReplacementTable } from "./DateWiseReplacementTable";
+import { DateWiseImportTable } from "./DateWiseImportTable";
 
 // ── Status configuration ──────────────────────────────────────────────────────
 const STATUS_CFG = {
@@ -198,7 +197,7 @@ export const ReportCard = ({
     const [scanProgress, setScanProgress] = useState(0);
     const [uploadProgress, setUploadProgress] = useState(0);
     const [preview, setPreview] = useState(null);
-    const [billResult, setBillResult] = useState(null);
+    const [importResult, setImportResult] = useState(null);
 
     const submitRange = async (file, approval, signal) => {
         const body = new FormData();
@@ -210,14 +209,15 @@ export const ReportCard = ({
         const uploadRange = {
             bill_items: misApi.billRange,
             cashier: misApi.cashierRange,
+            package: misApi.packageRange,
             surgery: misApi.surgeryRange,
             ip: misApi.admissionRange,
             er: misApi.admissionRange,
         }[typeKey];
-        const options = typeKey === "bill_items" ? {
+        const options = {
             signal,
             onUploadProgress: ({ progress }) => setUploadProgress(Math.round((progress ?? 0) * 100)),
-        } : undefined;
+        };
         return (await uploadRange(branch, body, options)).data;
     };
 
@@ -230,12 +230,10 @@ export const ReportCard = ({
         try {
             const result = await submitRange(preview.file, preview.approval, operation.signal);
             if (operation.signal.aborted) return;
-            if (typeKey === "bill_items") {
-                setBillResult({
-                    added: result.days.reduce((total, day) => total + day.new, 0),
-                    skipped: result.days.reduce((total, day) => total + day.duplicates, 0),
-                });
-            }
+            setImportResult({
+                added: result.days.reduce((total, day) => total + day.new, 0),
+                skipped: result.days.reduce((total, day) => total + day.duplicates, 0),
+            });
             setPreview(null);
             setLocalStatus(null);
             setFilePreview(null);
@@ -253,11 +251,6 @@ export const ReportCard = ({
             activeUpload.current = null;
         }
     };
-
-    // Duplicate guard — track last successfully imported fingerprint
-    const [lastFingerprint, setLastFingerprint] = useState(null);
-    const [dupWarning, setDupWarning] = useState(false); // show confirmation prompt
-    const pendingFileRef = useRef(null); // hold file while user confirms dup
 
     // Resolve display status
     const displayStatus =
@@ -290,10 +283,8 @@ export const ReportCard = ({
             setPreview(null);
             setErrorMsg(null);
             setLocalRows(null);
-            setBillResult(null);
+            setImportResult(null);
             setFilePreview({ name: file.name, size: file.size });
-            setDupWarning(false);
-            pendingFileRef.current = null;
 
             try {
                 if (typeKey === "bill_items") {
@@ -314,12 +305,14 @@ export const ReportCard = ({
                 const detectedFrom = scan.min ? tsToYMD(scan.min) : date;
                 const detectedTo = scan.max ? tsToYMD(scan.max) : date;
                 if (
-                    ["cashier", "ip", "er", "surgery"].includes(typeKey) &&
                     scan.min &&
                     scan.max &&
                     scan.min !== scan.max
                 ) {
-                    const result = await submitRange(file);
+                    setLocalStatus("uploading");
+                    setUploadProgress(0);
+                    const result = await submitRange(file, null, operation.signal);
+                    if (operation.signal.aborted) return;
                     if (result.type !== typeKey)
                         throw new Error("Select the matching report card.");
                     setPreview({ ...result, file });
@@ -336,26 +329,17 @@ export const ReportCard = ({
                 fd.append(fieldName, file);
 
                 setUploadProgress(40);
-                const { data } = await misApi.uploadSingle(branch, fd);
+                const { data } = await misApi.uploadSingle(branch, fd, { signal: operation.signal });
                 if (operation.signal.aborted) return;
                 setUploadProgress(100);
                 if (!data.success)
                     throw new Error(data.message || "Import failed");
 
-                // Extract rows
-                const typeRows =
-                    data.logs?.[typeKey]
-                        ?.inserted ?? data.imported?.[typeKey];
-                const count =
-                    typeof typeRows === "object"
-                        ? (typeRows?.count ?? typeRows?.imported ?? 0)
-                        : Number(typeRows) || 0;
-
-                setLocalRows(count);
+                const log = data.logs[typeKey];
+                setLocalRows(log.inserted);
+                setImportResult({ added: log.inserted, skipped: log.skipped });
                 setLocalStatus(null);
                 setFilePreview(null);
-                // Record fingerprint to guard against accidental re-upload
-                setLastFingerprint(`${file.name}|${file.size}`);
                 onSuccess?.();
             } catch (err) {
                 if (operation.signal.aborted) return;
@@ -376,21 +360,9 @@ export const ReportCard = ({
         [typeKey, fieldName, branch, date, onSuccess],
     );
 
-    // ── File entry point — check for duplicates ────────────────────────────
-    const handleFile = useCallback(
-        (file) => {
-            if (!file || isActive || activeUpload.current) return;
-            const fp = `${file.name}|${file.size}`;
-            if (fp === lastFingerprint) {
-                // Same file fingerprint — ask for confirmation
-                pendingFileRef.current = file;
-                setDupWarning(true);
-            } else {
-                doUpload(file);
-            }
-        },
-        [lastFingerprint, doUpload, isActive],
-    );
+    const handleFile = (file) => {
+        if (file && !isActive) doUpload(file);
+    };
 
     const handleFileChange = (e) => {
         const file = e.target.files?.[0];
@@ -627,45 +599,6 @@ export const ReportCard = ({
                     )}
                 </AnimatePresence>
 
-                {/* Duplicate-file warning prompt */}
-                <AnimatePresence>
-                    {dupWarning && (
-                        <motion.div
-                            initial={{ opacity: 0, scale: 0.97 }}
-                            animate={{ opacity: 1, scale: 1 }}
-                            exit={{ opacity: 0, scale: 0.97 }}
-                            className="bg-amber-50 border border-amber-200 rounded-lg p-3 space-y-2"
-                        >
-                            <div className="flex items-start gap-2">
-                                <AlertCircle className="w-3.5 h-3.5 text-amber-600 flex-shrink-0 mt-0.5" />
-                                <p className="text-[11px] text-amber-800 font-600 leading-snug">
-                                    This file was already imported. Import
-                                    again?
-                                </p>
-                            </div>
-                            <div className="flex gap-2">
-                                <button
-                                    onClick={() => {
-                                        setDupWarning(false);
-                                        pendingFileRef.current = null;
-                                    }}
-                                    className="flex-1 px-2 py-1 text-[10px] font-700 rounded-md border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    onClick={() => {
-                                        doUpload(pendingFileRef.current);
-                                    }}
-                                    className="flex-1 px-2 py-1 text-[10px] font-700 rounded-md bg-amber-600 text-white hover:bg-amber-700 cursor-pointer"
-                                >
-                                    Yes, Re-import
-                                </button>
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-
                 {/* Metadata (shown when imported) */}
                 {isImported && !isActive && (
                     <div className="bg-slate-50 rounded-lg p-2.5 space-y-1.5">
@@ -711,7 +644,7 @@ export const ReportCard = ({
                 )}
 
                 {/* Pending hint */}
-                {displayStatus === "pending" && !dupWarning && (
+                {displayStatus === "pending" && (
                     <div className="flex items-center gap-2 rounded-lg border border-dashed border-slate-200 px-3 py-2.5 text-slate-400">
                         <Upload className="w-3.5 h-3.5 flex-shrink-0" />
                         <span className="text-[11px]">
@@ -736,22 +669,11 @@ export const ReportCard = ({
                                 0,
                             )}{" "}
                             incoming ·{" "}
-                            {typeKey === "bill_items"
-                                ? `${preview.days.reduce((total, day) => total + day.new, 0)} new · ${preview.days.reduce((total, day) => total + day.duplicates, 0)} to skip`
-                                : `${preview.days.reduce((total, day) => total + day.replace, 0)} to replace`}
+                            {preview.days.reduce((total, day) => total + day.new, 0)} new ·{" "}
+                            {preview.days.reduce((total, day) => total + day.duplicates, 0)} to skip
                         </p>
                         <div className="max-h-56 overflow-auto">
-                            <DateWiseReplacementTable
-                                reportType={preview.type}
-                                days={preview.days.map((day) => ({
-                                    date: day.date,
-                                    incoming: day.incoming,
-                                    existing: day.existing,
-                                    new: day.new,
-                                    duplicates: day.duplicates,
-                                    replace: day.replace,
-                                }))}
-                            />
+                            <DateWiseImportTable days={preview.days} />
                         </div>
                         <button
                             type="button"
@@ -759,7 +681,7 @@ export const ReportCard = ({
                             onClick={confirmRange}
                             className="rounded bg-blue-700 px-3 py-2 text-white"
                         >
-                            {typeKey === "bill_items" ? "Import new rows" : "Confirm replacement and import"}
+                            Import new rows
                         </button>
                         <button
                             type="button"
@@ -771,9 +693,9 @@ export const ReportCard = ({
                         </button>
                     </section>
                 )}
-                {billResult && (
+                {importResult && (
                     <p role="status" className="text-xs text-emerald-700">
-                        {fmtRows(billResult.added)} added · {fmtRows(billResult.skipped)} skipped
+                        {fmtRows(importResult.added)} added · {fmtRows(importResult.skipped)} skipped
                     </p>
                 )}
                 {displayStatus === "error" && errorMsg && (
@@ -802,13 +724,13 @@ export const ReportCard = ({
                 <div className="flex items-center gap-2 pt-1 border-t border-slate-100">
                     <button
                         onClick={triggerUpload}
-                        disabled={isActive || dupWarning}
+                        disabled={isActive}
                         className={cn(
                             "flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[11px] font-600 border transition-all cursor-pointer flex-1 justify-center",
                             isImported
                                 ? "border-slate-200 text-slate-600 hover:border-slate-300 hover:bg-slate-50"
                                 : `border-transparent ${ac.bg} text-white hover:opacity-90`,
-                            (isActive || dupWarning) &&
+                            isActive &&
                                 "opacity-60 cursor-not-allowed",
                         )}
                     >

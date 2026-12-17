@@ -43,6 +43,9 @@ class AdmissionRangeImportTest extends TestCase
         $this->assertDatabaseHas('import_logs', [
             'report_type' => 'cashier', 'report_date' => '2026-01-04', 'rows_imported' => 1, 'status' => 'success',
         ]);
+        $retry = $submit()->assertOk()->assertJsonPath('days.0.new', 0)->assertJsonPath('days.1.duplicates', 1);
+        $submit(['confirm' => '1', 'approval' => $retry->json('approval')])->assertOk();
+        $this->assertDatabaseCount('cashier_collections', 3);
     }
 
     public function test_bill_range_appends_new_lines_and_preserves_existing_rows(): void
@@ -98,7 +101,7 @@ class AdmissionRangeImportTest extends TestCase
         $this->assertDatabaseMissing('bill_items', ['bill_no' => 'NEW-1']);
     }
 
-    public function test_surgery_range_replaces_only_confirmed_dates_and_preserves_multiple_procedures(): void
+    public function test_surgery_range_keeps_existing_rows_and_preserves_multiple_procedures(): void
     {
         $admin = User::factory()->admin()->create();
         foreach (['2026-01-02', '2026-01-03', '2026-01-04'] as $day) {
@@ -122,15 +125,37 @@ class AdmissionRangeImportTest extends TestCase
             ->assertJsonPath('type', 'surgery')
             ->assertJsonPath('days.0.date', '2026-01-02')
             ->assertJsonPath('days.0.incoming', 2)
-            ->assertJsonPath('days.0.replace', 1)
+            ->assertJsonPath('days.0.new', 2)
+            ->assertJsonPath('days.0.replace', 0)
             ->assertJsonPath('days.1.date', '2026-01-03');
         $this->assertDatabaseCount('surgeries', 3);
 
         $submit(['confirm' => '1', 'approval' => $preview->json('approval')])->assertOk();
-        $this->assertDatabaseCount('surgeries', 4);
-        $this->assertDatabaseMissing('surgeries', ['surgery_date' => '2026-01-02', 'surgery_name' => 'Original procedure']);
+        $this->assertDatabaseCount('surgeries', 6);
+        $this->assertDatabaseHas('surgeries', ['surgery_date' => '2026-01-02', 'surgery_name' => 'Original procedure']);
         $this->assertDatabaseHas('surgeries', ['surgery_date' => '2026-01-02', 'surgery_name' => 'Second procedure']);
         $this->assertDatabaseHas('surgeries', ['surgery_date' => '2026-01-04', 'surgery_name' => 'Original procedure']);
+        $submit()->assertOk()->assertJsonPath('days.0.new', 0)->assertJsonPath('days.0.duplicates', 2);
+    }
+
+    public function test_package_range_skips_previously_imported_pharmacy_lines(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $header = "Bill No,Bill Date Time,Package Service Type,Package Service Item,Service Item Amount\n";
+        $old = "BILL-1,2026-01-02,Pharmacy,ITEM-1,100\n";
+        $this->post('/api/v1/mis/chromepet/upload-single', [
+            'date' => '2026-01-02',
+            'package_file' => UploadedFile::fake()->createWithContent('package.csv', $header.$old),
+        ], ['Accept' => 'application/json'])->assertOk();
+
+        $upload = fn (array $extra = []) => $this->post('/api/v1/mis/chromepet/package-range', [
+            'file' => UploadedFile::fake()->createWithContent('package.csv',
+                $header.$old."BILL-2,2026-01-03,Pharmacy,ITEM-2,200\nBILL-2,2026-01-03,Laboratory,ITEM-3,300\n")->size(36317),
+            ...$extra,
+        ], ['Accept' => 'application/json']);
+        $preview = $upload()->assertOk()->assertJsonPath('days.0.duplicates', 1)->assertJsonPath('days.1.new', 1);
+        $upload(['confirm' => '1', 'approval' => $preview->json('approval')])->assertOk();
+        $this->assertDatabaseCount('package_consumptions', 2);
     }
 
     public function test_oragadam_prefixes_accept_multi_day_ip_and_er_previews(): void

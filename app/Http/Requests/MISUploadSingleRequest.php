@@ -33,7 +33,7 @@ class MISUploadSingleRequest extends FormRequest
             'file',
             'extensions:csv',
             'mimes:csv,txt',
-            'max:'.config('imports.max_file_kilobytes'),
+            'max:'.config('imports.max_individual_file_kilobytes'),
         ];
 
         return [

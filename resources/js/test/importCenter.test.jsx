@@ -30,14 +30,17 @@ it('recognizes a selected bill report, scans its creation date and replaces a re
     expect(result.current.items).toHaveLength(1);
 });
 
-it('previews bill items and shows the added and skipped counts after confirmation', async () => {
+it.each([
+    ['bill_items', 'billRange', 'Bill No\nBILL-1'],
+    ['package', 'packageRange', 'Bill No,Bill Date Time\nBILL-1,2026-11-27\nBILL-2,2026-11-28'],
+])('previews %s and shows the added and skipped counts after confirmation', async (type, method, contents) => {
     const days = [{ date: '2026-11-27', incoming: 5, existing: 4, new: 2, duplicates: 3, replace: 0 }];
-    const upload = vi.spyOn(misApi, 'billRange')
-        .mockResolvedValueOnce({ data: { type: 'bill_items', branch: 'chromepet', days, approval: 'preview-token' } })
+    const upload = vi.spyOn(misApi, method)
+        .mockResolvedValueOnce({ data: { type, branch: 'chromepet', days, approval: 'preview-token' } })
         .mockResolvedValueOnce({ data: { success: true, days } });
     try {
-        const { container } = render(<ReportCard typeKey="bill_items" label="Bill Items" icon={FileIcon} branch="chromepet" />);
-        const csv = new File(['Bill No\nBILL-1'], 'bill.csv', { type: 'text/csv' });
+        const { container } = render(<ReportCard typeKey={type} label={type} icon={FileIcon} branch="chromepet" />);
+        const csv = new File([contents], `${type}.csv`, { type: 'text/csv' });
         fireEvent.change(container.querySelector('input[type=file]'), { target: { files: [csv] } });
         const confirm = await screen.findByRole('button', { name: 'Import new rows' });
         expect(screen.getByText('5 incoming · 2 new · 3 to skip', { exact: false })).toBeInTheDocument();

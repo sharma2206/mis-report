@@ -78,10 +78,43 @@ export function scanCsvFile(file, typeKey = null) {
         reader.onload = (e) => {
             try {
                 const text    = e.target.result;
-                const lines = [];
                 let row = [];
                 let fieldStart = 0;
                 let quoted = false;
+                let columns = null;
+                let colName = null;
+                let minTs = Infinity;
+                let maxTs = -Infinity;
+
+                const scanRow = (cells) => {
+                    if (columns === null) {
+                        const headers = cells.map(normalizeHeader);
+                        columns = (DATE_COLS_BY_TYPE[typeKey] ?? [])
+                            .map(target => headers.indexOf(normalizeHeader(target)))
+                            .filter(index => index !== -1);
+                        if (!columns.length && typeKey !== 'surgery') {
+                            for (const pattern of FALLBACK_DATE_PATTERNS) {
+                                const index = cells.findIndex(header => pattern.test(header));
+                                if (index !== -1) {
+                                    columns.push(index);
+                                    break;
+                                }
+                            }
+                        }
+                        colName = cells[columns[0]] ?? null;
+                        return;
+                    }
+
+                    for (const index of columns) {
+                        const timestamp = parseKareDate(cells[index]);
+                        if (timestamp !== null) {
+                            minTs = Math.min(minTs, timestamp);
+                            maxTs = Math.max(maxTs, timestamp);
+                            break;
+                        }
+                    }
+                };
+
                 for (let i = 0; i <= text.length; i++) {
                     const ch = text[i];
                     if (ch === '"') {
@@ -91,55 +124,15 @@ export function scanCsvFile(file, typeKey = null) {
                             quoted = !quoted;
                         }
                     }
+
                     if (i === text.length || (!quoted && (ch === ',' || ch === '\r' || ch === '\n'))) {
                         row.push(text.slice(fieldStart, i).trim().replace(/^"|"$/g, '').replace(/""/g, '"'));
                         if (ch !== ',') {
-                            if (row.some(Boolean)) lines.push(row);
+                            if (row.some(Boolean)) scanRow(row);
                             row = [];
                             if (ch === '\r' && text[i + 1] === '\n') i++;
                         }
                         fieldStart = i + 1;
-                    }
-                }
-                if (lines.length < 2) return resolve({ min: null, max: null, col: null });
-
-                // Parse headers; keep original casing for display, normalise for matching.
-                const rawHeaders = lines[0];
-                const normHeaders = rawHeaders.map(normalizeHeader);
-
-                const surgeryColumns = typeKey === 'surgery'
-                    ? DATE_COLS_BY_TYPE.surgery.map(target => normHeaders.indexOf(normalizeHeader(target))).filter(index => index !== -1)
-                    : [];
-                let colIdx  = -1;
-                let colName = null;
-
-                // 1. Try file-type-specific columns in declared priority order.
-                for (const target of (DATE_COLS_BY_TYPE[typeKey] ?? [])) {
-                    const normTarget = normalizeHeader(target);
-                    const idx = normHeaders.findIndex(h => h === normTarget);
-                    if (idx !== -1) { colIdx = idx; colName = rawHeaders[idx]; break; }
-                }
-
-                // 2. If still not found, fall back to generic regex patterns.
-                if (colIdx === -1 && typeKey !== 'surgery') {
-                    for (const pat of FALLBACK_DATE_PATTERNS) {
-                        const idx = rawHeaders.findIndex(h => pat.test(h));
-                        if (idx !== -1) { colIdx = idx; colName = rawHeaders[idx]; break; }
-                    }
-                }
-
-                if (colIdx === -1) return resolve({ min: null, max: null, col: null });
-
-                // 3. Scan ALL data rows — no row cap or byte cap.
-                let minTs = Infinity, maxTs = -Infinity;
-                for (let i = 1; i < lines.length; i++) {
-                    const cells = lines[i];
-                    const ts = surgeryColumns.length
-                        ? surgeryColumns.map(index => parseKareDate(cells[index])).find(value => value !== null) ?? null
-                        : parseKareDate(cells[colIdx]);
-                    if (ts !== null) {
-                        if (ts < minTs) minTs = ts;
-                        if (ts > maxTs) maxTs = ts;
                     }
                 }
 

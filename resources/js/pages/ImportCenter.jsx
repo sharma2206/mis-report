@@ -626,7 +626,7 @@ export default function ImportCenter() {
                                                 Individual Import Mode
                                             </p>
                                             <p className="text-[11px] text-blue-600 mt-0.5">
-                                                Use the Bill Items card to preview new and existing rows before importing.
+                                                Each upload adds new rows and skips rows already imported.
                                             </p>
                                         </div>
                                         {/* Report date surfaced for individual mode */}

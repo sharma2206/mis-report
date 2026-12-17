@@ -9,12 +9,14 @@ use App\Models\ErAdmission;
 use App\Models\IpAdmission;
 use App\Models\Surgery;
 use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class AnalyticsService
 {
-    private const OP_VISIT_COUNT = "COUNT(DISTINCT branch, COALESCE(NULLIF(TRIM(visit_id), ''), NULLIF(TRIM(uhid), '')))";
+    private const OP_VISIT_COUNT = 'COUNT(DISTINCT branch, '.BillItem::ENCOUNTER_VISIT_KEY.')';
+    private const ENCOUNTER_GROUP_LIMIT = 20;
 
     public function encounterAnalytics(string|array $branch, string $from, string $to, array $filters = []): array
     {
@@ -28,13 +30,16 @@ class AnalyticsService
             ->whereBetween('admission_date', [$from, $to])
             ->selectRaw('admission_date as day, COUNT(*) as volume')
             ->groupBy('day')->pluck('volume', 'day');
+        $ipDischarges = IpAdmission::forBranch($branch)->applyFilters($filters)
+            ->dischargedBetween($from, $to)
+            ->selectRaw('DATE(discharge_date) as day, COUNT(*) as volume')
+            ->groupBy('day')->pluck('volume', 'day');
         $erVisits = ErAdmission::forBranch($branch)->applyFilters($filters)
             ->whereBetween('admission_date', [$from, $to])
             ->selectRaw('admission_date as day, COUNT(*) as volume')
             ->groupBy('day')->pluck('volume', 'day');
-        $revenue = $bills->netRevenue()
+        $revenue = $bills->encounterRevenue()
             ->whereIn('patient_type', ['OP', 'IP', 'ER'])
-            ->where('service_type', '<>', 'Pharmacy')
             ->selectRaw('bill_date as day, patient_type, SUM(net_amount) as revenue')
             ->groupBy('day', 'patient_type')->get()->groupBy('day')
             ->map(fn (Collection $rows) => $rows->pluck('revenue', 'patient_type'));
@@ -42,7 +47,7 @@ class AnalyticsService
         $totals = [];
         $daily = [];
         $volumes = ['OP' => $opVisits, 'IP' => $ipAdmissions, 'ER' => $erVisits];
-        $days = $opVisits->keys()->merge($ipAdmissions->keys())->merge($erVisits->keys())
+        $days = $opVisits->keys()->merge($ipAdmissions->keys())->merge($ipDischarges->keys())->merge($erVisits->keys())
             ->merge($revenue->keys())->unique()->sort();
 
         foreach ($volumes as $type => $counts) {
@@ -53,7 +58,7 @@ class AnalyticsService
         }
 
         foreach ($days as $day) {
-            $row = ['day' => $day];
+            $row = ['day' => $day, 'ip_discharges' => (int) $ipDischarges->get($day, 0)];
             foreach ($volumes as $type => $counts) {
                 $row[$type] = [
                     'volume' => (int) $counts->get($day, 0),
@@ -63,7 +68,58 @@ class AnalyticsService
             $daily[] = $row;
         }
 
-        return ['totals' => $totals, 'daily' => $daily];
+        return ['totals' => $totals, 'ip_discharges' => (int) $ipDischarges->sum(), 'daily' => $daily];
+    }
+
+    public function encounterBreakdowns(string $setting, string|array $branch, string $from, string $to, array $filters = []): array
+    {
+        $bills = BillItem::forBranch($branch)->applyFilters($filters)->whereBetween('bill_date', [$from, $to]);
+        $volume = match ($setting) {
+            'op' => BillItem::opVisitRepresentatives($bills),
+            'ip' => IpAdmission::forBranch($branch)->applyFilters($filters)->whereBetween('admission_date', [$from, $to]),
+            'er' => ErAdmission::forBranch($branch)->applyFilters($filters)->whereBetween('admission_date', [$from, $to]),
+        };
+        $revenue = (clone $bills)->encounterRevenue()->where('patient_type', strtoupper($setting));
+        $groups = [
+            'departments' => $this->groupEncounterRows($volume, 'treating_department'),
+            'doctors' => $this->groupEncounterRows($volume, $setting === 'er' ? 'doctor_name' : 'treating_doctor'),
+            'payer_types' => $this->groupEncounterRows($volume, 'payer_type'),
+            'services' => $this->groupEncounterRows($revenue, 'service_type', revenue: true),
+        ];
+        $indicators = [];
+
+        if ($setting === 'ip') {
+            $discharges = IpAdmission::forBranch($branch)->applyFilters($filters)->dischargedBetween($from, $to);
+            $groups['wards'] = $this->groupEncounterRows($volume, 'ward');
+            $groups['admission_types'] = $this->groupEncounterRows($volume, 'admission_type');
+            $groups['discharge_types'] = $this->groupEncounterRows($discharges, 'discharge_type');
+            $stay = (clone $discharges)->where('actual_los', '>=', 0)
+                ->selectRaw('AVG(actual_los) as average_days, COUNT(*) as recorded')->first();
+            $indicators['average_los'] = $stay->average_days === null ? null : round((float) $stay->average_days, 2);
+            $indicators['los_records'] = (int) $stay->recorded;
+        }
+
+        if ($setting === 'er') {
+            $groups['admission_types'] = $this->groupEncounterRows($volume, 'admission_type');
+            $groups['statuses'] = $this->groupEncounterRows($volume, 'status');
+            $indicators['short_stays'] = (clone $volume)->where('short_stay', true)->count();
+        }
+
+        return ['groups' => $groups, 'indicators' => $indicators, 'group_limit' => self::ENCOUNTER_GROUP_LIMIT];
+    }
+
+    private function groupEncounterRows(Builder $query, string $column, bool $revenue = false): Collection
+    {
+        $category = "NULLIF(TRIM({$column}), '')";
+        $amount = $revenue ? ', SUM(net_amount) as revenue' : '';
+
+        return (clone $query)->selectRaw("{$category} as category, COUNT(*) as records{$amount}")
+            ->groupBy('category')->orderByDesc($revenue ? 'revenue' : 'records')->orderBy('category')
+            ->limit(self::ENCOUNTER_GROUP_LIMIT)->get()->map(fn ($row) => [
+                'category' => $row->category,
+                'records' => (int) $row->records,
+                ...($revenue ? ['revenue' => (float) $row->revenue] : []),
+            ]);
     }
 
     // ─── Daily trend ─────────────────────────────────────────────────────────

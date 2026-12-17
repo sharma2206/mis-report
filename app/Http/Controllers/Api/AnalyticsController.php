@@ -86,7 +86,7 @@ class AnalyticsController extends Controller
 
             $opCount += (int) $this->kpi->calculateOpCount($bKey, $from, $to, $filters);
             $ipCount += (int) $this->kpi->calculateIpCount($bKey, $from, $to, null, $filters);
-            $dischargeCount += (int) $this->kpi->calculateDischarges($bKey, $from, $to);
+            $dischargeCount += (int) $this->kpi->calculateDischarges($bKey, $from, $to, null, $filters);
             $erCount += (int) $this->kpi->calculateErCount($bKey, $from, $to, null, $filters);
 
             $discountAmount += (float) BillItem::forBranch($bKey)->whereBetween('bill_date', [$from, $to])
@@ -143,6 +143,17 @@ class AnalyticsController extends Controller
         return response()->json([
             'success' => true,
             'data' => $this->analytics->encounterAnalytics($request->branches(), $from, $to, $request->filters()),
+        ]);
+    }
+
+    public function encounterBreakdowns(AnalyticsRequest $request, string $setting): JsonResponse
+    {
+        $to = $request->validated('to') ?? now()->toDateString();
+        $from = $request->validated('from') ?? Carbon::parse($to)->startOfMonth()->toDateString();
+
+        return response()->json([
+            'success' => true,
+            'data' => $this->analytics->encounterBreakdowns($setting, $request->branches(), $from, $to, $request->filters()),
         ]);
     }
 

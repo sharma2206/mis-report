@@ -37,6 +37,7 @@ class AnalyticsApiTest extends TestCase
                 'status' => $status,
                 'service_type' => $service,
                 'net_amount' => $amount,
+                'treating_department' => $status === 'Active' ? 'Imaging' : 'Cardiology',
             ]);
         }
 
@@ -44,11 +45,32 @@ class AnalyticsApiTest extends TestCase
             'tenant_id' => $admin->tenant_id,
             'branch' => 'chromepet',
             'admission_date' => '2026-11-01',
+            'treating_department' => 'Cardiology',
+            'payer_name' => 'Test Payer',
+            'actual_los' => 2.5,
+            'ward' => 'General Ward',
+            'discharge_type' => 'Routine',
+            'discharge_date' => '2026-11-02 18:30:00',
+        ]);
+        IpAdmission::create([
+            'tenant_id' => $admin->tenant_id,
+            'branch' => 'chromepet',
+            'admission_date' => '2026-10-31',
+            'treating_department' => 'Neurology',
+            'discharge_date' => '2026-11-02 23:59:59',
+        ]);
+        IpAdmission::create([
+            'tenant_id' => $admin->tenant_id,
+            'branch' => 'chromepet',
+            'admission_date' => '2026-10-31',
+            'discharge_date' => '2026-11-03 00:00:00',
         ]);
         ErAdmission::create([
             'tenant_id' => $admin->tenant_id,
             'branch' => 'oragadam',
             'admission_date' => '2026-11-02',
+            'doctor_name' => 'ER Clinician',
+            'short_stay' => true,
         ]);
 
         $this->actingAs($admin)
@@ -57,11 +79,54 @@ class AnalyticsApiTest extends TestCase
             ->assertJsonPath('data.totals.OP', ['volume' => 3, 'revenue' => 575])
             ->assertJsonPath('data.totals.IP', ['volume' => 1, 'revenue' => 300])
             ->assertJsonPath('data.totals.ER', ['volume' => 1, 'revenue' => 200])
+            ->assertJsonPath('data.ip_discharges', 2)
             ->assertJsonCount(2, 'data.daily')
             ->assertJsonPath('data.daily.0.day', '2026-11-01')
             ->assertJsonPath('data.daily.0.OP.volume', 2)
             ->assertJsonPath('data.daily.0.IP.volume', 1)
+            ->assertJsonPath('data.daily.1.ip_discharges', 2)
             ->assertJsonPath('data.daily.1.ER.volume', 1);
+
+        $range = 'from=2026-11-01&to=2026-11-02';
+        $this->getJson("/api/v1/analytics/encounters/op/breakdowns?branch=all&{$range}")
+            ->assertOk()->assertJsonPath('data.groups.departments', [['category' => 'Cardiology', 'records' => 3]])
+            ->assertJsonPath('data.groups.services.0.revenue', 575);
+        $this->getJson("/api/v1/analytics/encounters/ip/breakdowns?branch=chromepet&{$range}")
+            ->assertOk()->assertJsonPath('data.groups.wards.0.category', 'General Ward')
+            ->assertJsonPath('data.indicators.average_los', 2.5)
+            ->assertJsonPath('data.indicators.los_records', 1)
+            ->assertJsonCount(2, 'data.groups.discharge_types');
+        $this->getJson("/api/v1/analytics/encounters/er/breakdowns?branch=all&{$range}")
+            ->assertOk()->assertJsonPath('data.groups.doctors.0.category', 'ER Clinician')
+            ->assertJsonPath('data.indicators.short_stays', 1)
+            ->assertJsonPath('data.groups.services', [['category' => 'Lab', 'records' => 1, 'revenue' => 200]]);
+        $this->getJson("/api/v1/analytics/encounters/er/breakdowns?branch=chromepet&{$range}")
+            ->assertOk()->assertJsonPath('data.groups.doctors', [])->assertJsonPath('data.indicators.short_stays', 0);
+
+        $this->getJson("/api/v1/analytics/drilldown/op-visits?branch=all&{$range}")
+            ->assertOk()->assertJsonPath('data.total', 3);
+        $this->getJson('/api/v1/analytics/drilldown/op-visits?branch=chromepet&from=2026-11-01&to=2026-11-01')
+            ->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.visit_id', 'Visit-1');
+        $this->getJson("/api/v1/analytics/drilldown/admissions?branch=all&{$range}")
+            ->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.branch', 'chromepet');
+        $this->getJson('/api/v1/analytics/drilldown/discharges?branch=chromepet&from=2026-11-02&to=2026-11-02')
+            ->assertOk()->assertJsonPath('data.total', 2)
+            ->assertJsonPath('data.data.0.event_date', '2026-11-02 23:59:59');
+        $filteredDay = 'from=2026-11-02&to=2026-11-02&payers[]=Test%20Payer';
+        $this->getJson("/api/v1/analytics/drilldown/discharges?branch=chromepet&{$filteredDay}")
+            ->assertOk()->assertJsonPath('data.total', 1);
+        $this->getJson("/api/v1/analytics/kpi/chromepet/2026-11-02?{$filteredDay}")
+            ->assertOk()->assertJsonPath('data.discharge_count', 1);
+        $this->getJson("/api/v1/analytics/drilldown/er-visits?branch=all&{$range}")
+            ->assertOk()->assertJsonPath('data.total', 1)->assertJsonPath('data.data.0.branch', 'oragadam');
+        $this->getJson("/api/v1/analytics/drilldown/er-visits?branch=chromepet&{$range}")
+            ->assertOk()->assertJsonPath('data.total', 0);
+
+        foreach (['op-revenue' => [5, 575], 'ip-revenue' => [1, 300], 'er-revenue' => [1, 200]] as $type => [$count, $revenue]) {
+            $rows = $this->getJson("/api/v1/analytics/drilldown/{$type}?branch=all&{$range}")
+                ->assertOk()->assertJsonPath('data.total', $count)->json('data.data');
+            $this->assertEquals($revenue, array_sum(array_column($rows, 'net_amount')));
+        }
 
         $this->getJson('/api/v1/analytics/encounters?branch=chromepet&from=2026-11-01&to=2026-11-02')
             ->assertOk()

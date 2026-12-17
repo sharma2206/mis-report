@@ -160,6 +160,7 @@ export const analyticsApi = {
     patientMix: (params) =>
         client.get("/analytics/charts/patient-mix", { params }),
     encounters: (params) => client.get("/analytics/encounters", { params }),
+    encounterBreakdowns: (setting, params) => client.get(`/analytics/encounters/${setting}/breakdowns`, { params }),
     branchComparison: (params) =>
         client.get("/analytics/charts/branch-comparison", { params }),
     doctorRevenue: (params) =>

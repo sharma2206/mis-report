@@ -10,6 +10,7 @@ const LABELS = {
     bill_no: "Bill No.",
     receipt_no: "Receipt No.",
     admission_no: "Admission No.",
+    admission_date: "Admission Date",
     uhid: "UHID",
     patient_name: "Patient",
     visit_id: "Visit ID",
@@ -93,6 +94,23 @@ const TYPE_COLUMNS = {
         "ot_name",
         "status",
     ],
+    "op-visits": [
+        "event_date", "branch", "visit_id", "uhid", "patient_name",
+        "treating_department", "treating_doctor", "payer_name",
+    ],
+    "er-visits": [
+        "event_date", "branch", "admission_no", "uhid", "patient_name",
+        "admission_type", "treating_department", "treating_doctor", "status", "actual_los",
+    ],
+};
+
+const encounterRevenueColumns = ["event_date", "branch", "bill_no", "visit_id", "service_item_name", "treating_department", "payer_name", "status", "net_amount"];
+const encounterColumns = {
+    admissions: ["event_date", "branch", ...TYPE_COLUMNS.admissions.slice(1)],
+    discharges: ["event_date", "branch", "admission_date", ...TYPE_COLUMNS.discharges.slice(1)],
+    "op-revenue": encounterRevenueColumns,
+    "ip-revenue": encounterRevenueColumns,
+    "er-revenue": encounterRevenueColumns,
 };
 
 const currency = new Intl.NumberFormat("en-IN", {
@@ -107,7 +125,7 @@ export const DashboardDrilldown = ({ selection, onClose, params }) => (
     <DrilldownDrawer
         open={!!selection}
         title={selection?.label || "Metric details"}
-        description="Records use the same branches, dates, and dimensions as the dashboard metric."
+        description={selection?.description ?? "Records use the same branches, dates, and dimensions as the dashboard metric."}
         onClose={onClose}
     >
         {selection && (
@@ -115,12 +133,13 @@ export const DashboardDrilldown = ({ selection, onClose, params }) => (
                 key={JSON.stringify([selection.type, params])}
                 type={selection.type}
                 params={params}
+                encounter={selection.encounter}
             />
         )}
     </DrilldownDrawer>
 );
 
-function DrilldownRecords({ type, params }) {
+function DrilldownRecords({ type, params, encounter }) {
     const [page, setPage] = useState(1);
     const [pageSize, setPageSize] = useState(PAGE_SIZE);
 
@@ -137,7 +156,7 @@ function DrilldownRecords({ type, params }) {
     const rows = pagination?.data || [];
     const columns = useMemo(
         () =>
-            (TYPE_COLUMNS[type] || []).map((key) => ({
+            ((encounter && encounterColumns[type]) || TYPE_COLUMNS[type] || []).map((key) => ({
                 accessorKey: key,
                 header: LABELS[key] || key,
                 cell: ({ getValue }) => {
@@ -152,7 +171,7 @@ function DrilldownRecords({ type, params }) {
                         ? { align: "right" }
                         : undefined,
             })),
-        [type],
+        [type, encounter],
     );
 
     return (

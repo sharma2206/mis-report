@@ -109,14 +109,14 @@ class DashboardKpiService
         return $this->calculateIpCount($branch, $from, $to, $sources);
     }
 
-    public function calculateDischarges(Branch|string $branch, string $from, ?string $to = null, ?array $sources = null): ?int
+    public function calculateDischarges(Branch|string $branch, string $from, ?string $to = null, ?array $sources = null, array $filters = []): ?int
     {
         if (!$this->sourceAvailable($branch, $from, $to, 'ip', $sources)) return null;
         $to ??= $from;
 
         return IpAdmission::where('branch', $this->branchValue($branch))
-            ->whereDate('discharge_date', '>=', $from)
-            ->whereDate('discharge_date', '<=', $to)
+            ->applyFilters($filters)
+            ->dischargedBetween($from, $to)
             ->count();
     }
 

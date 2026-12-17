@@ -24,8 +24,17 @@ class CachedAnalyticsService extends AnalyticsService
         $bKey = $this->resolveBranchKey($branch);
         $fKey = $this->resolveFilterKey($filters);
 
-        return $this->rememberArray("encounter-analytics:{$bKey}:{$from}:{$to}{$fKey}", $branch,
+        return $this->rememberArray("encounter-analytics-v2:{$bKey}:{$from}:{$to}{$fKey}", $branch,
             fn () => $this->inner->encounterAnalytics($branch, $from, $to, $filters));
+    }
+
+    public function encounterBreakdowns(string $setting, $branch, string $from, string $to, array $filters = []): array
+    {
+        $bKey = $this->resolveBranchKey($branch);
+        $fKey = $this->resolveFilterKey($filters);
+
+        return $this->rememberArray("encounter-breakdowns:{$setting}:{$bKey}:{$from}:{$to}{$fKey}", $branch,
+            fn () => $this->inner->encounterBreakdowns($setting, $branch, $from, $to, $filters));
     }
 
     public function dailyTrend($branch, string $from, string $to, array $filters = []): Collection

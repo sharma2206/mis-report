@@ -104,7 +104,7 @@ Route::prefix('v1')->group(function () use ($date) {
             Route::get('/analytics/filter-options', [AnalyticsController::class, 'filterOptions'])
                 ->middleware('permission:dashboard.view|financial.view|operational.view|mis_report.view');
             Route::get('/analytics/drilldown/{type}', [AnalyticsDrilldownController::class, 'index'])
-                ->where('type', 'bills|admissions|discharges|collections|surgeries')
+                ->where('type', 'bills|admissions|discharges|collections|surgeries|op-visits|er-visits|op-revenue|ip-revenue|er-revenue')
                 ->middleware('permission:dashboard.drill_down');
             Route::get('/data-quality/summary', [IntelligenceFoundationController::class, 'qualitySummary'])
                 ->middleware('permission:dashboard.view|import_center.view|audit_logs.view');
@@ -138,6 +138,9 @@ Route::prefix('v1')->group(function () use ($date) {
             Route::get('/analytics/charts/patient-mix', [AnalyticsController::class, 'patientMix'])
                 ->middleware('permission:dashboard.view');
             Route::get('/analytics/encounters', [AnalyticsController::class, 'encounterAnalytics'])
+                ->middleware('permission:dashboard.view');
+            Route::get('/analytics/encounters/{setting}/breakdowns', [AnalyticsController::class, 'encounterBreakdowns'])
+                ->whereIn('setting', ['op', 'ip', 'er'])
                 ->middleware('permission:dashboard.view');
             Route::get('/analytics/charts/branch-comparison', [AnalyticsController::class, 'branchComparison'])
                 ->middleware('permission:dashboard.drill_down|financial.view');

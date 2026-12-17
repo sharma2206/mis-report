@@ -14,6 +14,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class BillItem extends Model
 {
+    public const ENCOUNTER_VISIT_KEY = "COALESCE(NULLIF(TRIM(visit_id), ''), NULLIF(TRIM(uhid), ''))";
+
     use HasFactory, SoftDeletes, BelongsToTenant, HasIbrPayerScope;
 
     /**
@@ -174,6 +176,21 @@ class BillItem extends Model
     public function scopeNetRevenue(Builder $query): Builder
     {
         return $query->whereIn('status', ['Sale', 'Active', 'Refund']);
+    }
+
+    public function scopeEncounterRevenue(Builder $query): Builder
+    {
+        return $query->netRevenue()->where('service_type', '<>', 'Pharmacy');
+    }
+
+    public function scopeOpVisitRepresentatives(Builder $query, Builder $bills): Builder
+    {
+        $visitRows = (clone $bills)->saleStatus()->where('patient_type', 'OP')
+            ->whereRaw(self::ENCOUNTER_VISIT_KEY.' IS NOT NULL')
+            ->groupBy('branch', 'bill_date')->groupByRaw(self::ENCOUNTER_VISIT_KEY)
+            ->selectRaw('MIN(id)');
+
+        return $query->whereIn('id', $visitRows->toBase());
     }
 
     public function scopeWithRevenueBreakdown(Builder $query): Builder

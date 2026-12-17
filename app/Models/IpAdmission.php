@@ -93,6 +93,12 @@ class IpAdmission extends Model
         return $query->whereDate('admission_date', $date);
     }
 
+    public function scopeDischargedBetween(Builder $query, string $from, string $to): Builder
+    {
+        return $query->where('discharge_date', '>=', $from)
+            ->where('discharge_date', '<', Carbon::parse($to)->addDay()->toDateString());
+    }
+
     public function scopeForMonth(Builder $query, string $date): Builder
     {
         $d = Carbon::parse($date);

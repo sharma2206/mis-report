@@ -26,7 +26,7 @@ class KpiEngine
             'op_count'         => $this->kpis->calculateOpCount($branch, $from, $to, $filters),
             'ip_count'         => $this->kpis->calculateIpCount($branch, $from, $to, null, $filters),
             'admissions'       => $this->kpis->calculateAdmissions($branch, $from, $to),
-            'discharges'       => $this->kpis->calculateDischarges($branch, $from, $to),
+            'discharges'       => $this->kpis->calculateDischarges($branch, $from, $to, null, $filters),
             'er_count'         => $this->kpis->calculateErCount($branch, $from, $to, null, $filters),
             'beds_occupied'    => $this->kpis->calculateBedsOccupied($branch, $to),
             'occupancy'        => $this->kpis->calculateOccupancy($branch, $to),

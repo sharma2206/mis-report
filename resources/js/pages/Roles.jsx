@@ -2,7 +2,6 @@ import { PageHeader } from '../components/ui/PageHeader';
 import { PaginatedRows } from '../components/ui/TablePagination';
 import { useState, useMemo, useCallback, useEffect } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useSelector } from "react-redux";
 import { motion, AnimatePresence } from "framer-motion";
 import {
     ShieldCheck,
@@ -20,7 +19,6 @@ import {
     Settings,
     Check,
     X,
-    Edit3,
     Save,
     AlertTriangle,
     Shield,
@@ -30,10 +28,9 @@ import {
     Database,
     Cog,
     UserCog,
-    MoreVertical,
     RefreshCw,
 } from "lucide-react";
-import { selectUser } from "../store/authSlice";
+import { usePermissions } from "../hooks/usePermissions";
 import { rbacApi } from "../services/api";
 import { AppLayout } from "../components/layout/AppLayout";
 import { TableSkeleton } from "../components/ui/Skeleton";
@@ -41,20 +38,6 @@ import { EmptyState } from "../components/ui/EmptyState";
 import { cn } from "../utils/cn";
 
 // ─── Constants ────────────────────────────────────────────────────────────────
-
-const ALL_ACTIONS = [
-    "view",
-    "create",
-    "edit",
-    "delete",
-    "approve",
-    "export",
-    "print",
-    "email",
-    "import",
-    "schedule",
-    "drill_down",
-];
 
 const ACTION_LABELS = {
     view: "View",
@@ -112,19 +95,6 @@ const COLOR_PRESETS = [
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
-function buildPermLookup(groups) {
-    const lookup = {};
-    for (const group of groups) {
-        for (const mod of group.modules) {
-            lookup[mod.module] = {};
-            for (const perm of mod.permissions) {
-                lookup[mod.module][perm.action] = perm;
-            }
-        }
-    }
-    return lookup;
-}
-
 function groupPermCount(group, permIds) {
     let total = 0,
         checked = 0;
@@ -171,178 +141,58 @@ function ColorPicker({ value, onChange }) {
 
 // ─── Permission Group Section (preserved exactly) ─────────────────────────────
 
-function PermissionGroupSection({
-    group,
-    permLookup,
-    permIds,
-    onChange,
-    collapsed,
-    onToggleCollapse,
-}) {
+function PermissionGroupSection({ group, permIds, onChange, collapsed, onToggleCollapse }) {
     const { total, checked } = groupPermCount(group, permIds);
     const GroupIcon = GROUP_ICONS[group.slug] ?? Shield;
-    const allChecked = total > 0 && checked === total;
-
-    const toggleAll = (check) => {
+    const toggleAll = (selected) => {
         const next = new Set(permIds);
-        for (const mod of group.modules) {
-            for (const p of mod.permissions) {
-                check ? next.add(p.id) : next.delete(p.id);
+        for (const module of group.modules) {
+            for (const permission of module.permissions) {
+                if (selected) next.add(permission.id);
+                else next.delete(permission.id);
             }
         }
         onChange(next);
     };
-
     return (
-        <div className="border border-slate-200 rounded-lg overflow-hidden mb-3">
-            <button
-                className="w-full flex items-center gap-3 px-4 py-3 bg-slate-50 hover:bg-slate-100 transition-colors text-left"
-                onClick={onToggleCollapse}
-            >
-                <GroupIcon className="w-4 h-4 text-slate-500 flex-shrink-0" />
-                <span className="flex-1 text-[13px] font-600 text-slate-700">
-                    {group.name}
-                </span>
-                <span className="text-[11px] text-slate-500 mr-2">
-                    {checked}/{total}
-                </span>
-                {!collapsed && (
-                    <div className="flex items-center gap-1 mr-2">
-                        <button
-                            type="button"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                toggleAll(true);
-                            }}
-                            className="text-[10px] px-2 py-0.5 rounded bg-blue-100 text-blue-700 hover:bg-blue-200 transition-colors font-600"
-                        >
-                            All
-                        </button>
-                        <button
-                            type="button"
-                            onClick={(e) => {
-                                e.stopPropagation();
-                                toggleAll(false);
-                            }}
-                            className="text-[10px] px-2 py-0.5 rounded bg-slate-200 text-slate-600 hover:bg-slate-300 transition-colors font-600"
-                        >
-                            None
-                        </button>
+        <section className="workspace-panel overflow-hidden mb-3">
+            <div className="admin-list-header flex flex-wrap items-center gap-3">
+                <button type="button" aria-expanded={!collapsed} onClick={onToggleCollapse}
+                    className="flex items-center gap-3 flex-1 text-left font-600 text-sm">
+                    <GroupIcon className="size-5" />
+                    <span className="flex-1">{group.name}</span>
+                    <span className="text-xs text-[var(--color-muted)]">{checked} / {total}</span>
+                    {collapsed ? <ChevronRight className="size-4" /> : <ChevronDown className="size-4" />}
+                </button>
+                {!collapsed && onChange && <div className="flex gap-2">
+                    <button type="button" className="workspace-control" onClick={() => toggleAll(true)}>Select all</button>
+                    <button type="button" className="workspace-control" onClick={() => toggleAll(false)}>Clear</button>
+                </div>}
+            </div>
+            {!collapsed && <div className="divide-y divide-[var(--color-border)]">
+                {group.modules.map(module => <div key={module.module} className="admin-permission-row">
+                    <div className="font-600 text-sm">{module.label}</div>
+                    <div className="flex flex-wrap gap-2">
+                        {module.permissions.map(permission => {
+                            const selected = permIds.has(permission.id);
+                            return <label key={permission.id} className="admin-permission-option" data-selected={selected}>
+                                <input type="checkbox" checked={selected} disabled={!onChange}
+                                    aria-label={module.label + " " + (ACTION_LABELS[permission.action] ?? permission.action)}
+                                    onChange={() => {
+                                        const next = new Set(permIds);
+                                        if (selected) next.delete(permission.id);
+                                        else next.add(permission.id);
+                                        onChange(next);
+                                    }} />
+                                {ACTION_LABELS[permission.action] ?? permission.action.replace(/_/g, " ")}
+                            </label>;
+                        })}
                     </div>
-                )}
-                {collapsed ? (
-                    <ChevronRight className="w-4 h-4 text-slate-400" />
-                ) : (
-                    <ChevronDown className="w-4 h-4 text-slate-400" />
-                )}
-            </button>
-
-            <AnimatePresence>
-                {!collapsed && (
-                    <motion.div
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.15 }}
-                        className="overflow-hidden"
-                    >
-                        <PaginatedRows rows={group.modules}>
-                            {visibleRows => (
-                                <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table rows">
-                                    <table className="w-full text-[11px]">
-                                        <thead className="bg-slate-100">
-                                            <tr className="border-b border-slate-100">
-                                                <th className="text-left px-4 py-2 text-[10px] text-slate-500 font-600 w-36">
-                                                    Module
-                                                </th>
-                                                {ALL_ACTIONS.map((action) => (
-                                                    <th
-                                                        key={action}
-                                                        className="px-2 py-2 text-center text-[10px] text-slate-500 font-600 whitespace-nowrap"
-                                                    >
-                                                        {ACTION_LABELS[action]}
-                                                    </th>
-                                                ))}
-                                            </tr>
-                                        </thead>
-                                        <tbody>
-                                            {visibleRows.map((mod) => (
-                                                <tr
-                                                    key={mod.module}
-                                                    className="border-b border-slate-50 even:bg-slate-50/70 hover:bg-blue-50/70 transition-colors"
-                                                >
-                                                    <td className="px-4 py-2.5 text-[12px] text-slate-700 font-500 whitespace-nowrap">
-                                                        {mod.label}
-                                                    </td>
-                                                    {ALL_ACTIONS.map((action) => {
-                                                        const perm =
-                                                            permLookup[mod.module]?.[
-                                                                action
-                                                            ];
-                                                        if (!perm)
-                                                            return (
-                                                                <td
-                                                                    key={action}
-                                                                    className="px-2 py-2.5 text-center"
-                                                                >
-                                                                    <span className="text-slate-200">
-                                                                        —
-                                                                    </span>
-                                                                </td>
-                                                            );
-                                                        const isChecked = permIds.has(
-                                                            perm.id,
-                                                        );
-                                                        return (
-                                                            <td
-                                                                key={action}
-                                                                className="px-2 py-2.5 text-center"
-                                                            >
-                                                                <button
-                                                                    type="button"
-                                                                    onClick={() => {
-                                                                        const next =
-                                                                            new Set(
-                                                                                permIds,
-                                                                            );
-                                                                        isChecked
-                                                                            ? next.delete(
-                                                                                  perm.id,
-                                                                              )
-                                                                            : next.add(
-                                                                                  perm.id,
-                                                                              );
-                                                                        onChange(next);
-                                                                    }}
-                                                                    className={cn(
-                                                                        "w-5 h-5 rounded border-2 flex items-center justify-center mx-auto transition-all",
-                                                                        isChecked
-                                                                            ? "bg-blue-600 border-blue-600"
-                                                                            : "border-slate-300 hover:border-blue-400 bg-white",
-                                                                    )}
-                                                                >
-                                                                    {isChecked && (
-                                                                        <Check className="w-3 h-3 text-white" />
-                                                                    )}
-                                                                </button>
-                                                            </td>
-                                                        );
-                                                    })}
-                                                </tr>
-                                            ))}
-                                        </tbody>
-                                    </table>
-                                </div>
-                            )}
-                        </PaginatedRows>
-                    </motion.div>
-                )}
-            </AnimatePresence>
-        </div>
+                </div>)}
+            </div>}
+        </section>
     );
 }
-
-// ─── Role Detail Modal ────────────────────────────────────────────────────────
 
 const DETAIL_TABS = [
     { key: "permissions", label: "Permissions", Icon: Shield },
@@ -362,6 +212,7 @@ function RoleDetailModal({
 }) {
     const qc = useQueryClient();
     const [activeTab, setActiveTab] = useState("permissions");
+    const [permissionSearch, setPermissionSearch] = useState("");
     const [pendingPermIds, setPendingPermIds] = useState(new Set());
     const [isDirty, setIsDirty] = useState(false);
     const [pendingBranches, setPendingBranches] = useState([]);
@@ -390,6 +241,8 @@ function RoleDetailModal({
 
     const role = roleDetailQ.data;
     const isSystem = role?.is_system;
+    const { can } = usePermissions();
+    const canEdit = !!role && !isSystem && isAdmin;
 
     useEffect(() => {
         if (roleDetailQ.data) {
@@ -400,10 +253,16 @@ function RoleDetailModal({
         }
     }, [roleDetailQ.data]);
 
-    const permLookup = useMemo(() => {
-        if (!permsQ.data) return {};
-        return buildPermLookup(permsQ.data);
-    }, [permsQ.data]);
+
+
+    const query = permissionSearch.trim().toLowerCase();
+    const groups = (permsQ.data ?? []).map(group => ({
+        ...group,
+        modules: group.modules.filter(module => {
+            const searchable = [group.name, module.label, module.module, ...module.permissions.map(permission => permission.action)];
+            return searchable.join(" ").toLowerCase().replace(/_/g, " ").includes(query);
+        }),
+    })).filter(group => group.modules.length);
 
     const handlePermChange = useCallback((next) => {
         setPendingPermIds(next);
@@ -439,7 +298,7 @@ function RoleDetailModal({
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5"
             style={{ background: "rgba(0,0,0,0.4)" }}
         >
             <motion.div
@@ -447,11 +306,11 @@ function RoleDetailModal({
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ duration: 0.15 }}
-                className="bg-white rounded-xl shadow-2xl w-full max-w-4xl max-h-[90vh] flex flex-col"
+                role="dialog" aria-modal="true" aria-label="Role details" className="admin-dialog workspace-panel shadow-2xl w-full max-w-5xl max-h-[90vh] flex flex-col"
             >
                 {/* Header */}
                 <div className="px-5 pt-4 pb-0 border-b border-slate-200 flex-shrink-0">
-                    <div className="flex items-start gap-3 pb-3">
+                    <div className="flex flex-wrap items-start gap-3 pb-3">
                         <div
                             className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5"
                             style={{
@@ -488,10 +347,10 @@ function RoleDetailModal({
                                 {role?.description || "No description"}
                             </p>
                         </div>
-                        <div className="flex items-center gap-2 flex-shrink-0">
-                            {!isSystem && isAdmin && (
+                        <div className="flex flex-wrap items-center gap-2">
+                            {!isSystem && (
                                 <>
-                                    <button
+                                    {can("roles.edit") && <button
                                         onClick={() => onToggle(roleId)}
                                         className="flex items-center gap-1.5 px-2.5 py-1.5 border border-slate-200 rounded-lg text-[11px] text-slate-600 even:bg-slate-50/70 hover:bg-blue-50/70 transition-colors"
                                     >
@@ -501,16 +360,16 @@ function RoleDetailModal({
                                             <ToggleLeft className="w-3.5 h-3.5 text-slate-400" />
                                         )}
                                         {role?.is_active ? "Disable" : "Enable"}
-                                    </button>
-                                    <button
+                                    </button>}
+                                    {can("roles.create") && <button
                                         onClick={() =>
                                             onClone(roleId, role?.name)
                                         }
                                         className="flex items-center gap-1.5 px-2.5 py-1.5 border border-slate-200 rounded-lg text-[11px] text-slate-600 even:bg-slate-50/70 hover:bg-blue-50/70 transition-colors"
                                     >
                                         <Copy className="w-3.5 h-3.5" /> Clone
-                                    </button>
-                                    <button
+                                    </button>}
+                                    {can("roles.delete") && <button
                                         onClick={() =>
                                             onDelete(roleId, role?.name)
                                         }
@@ -518,7 +377,7 @@ function RoleDetailModal({
                                     >
                                         <Trash2 className="w-3.5 h-3.5" />{" "}
                                         Delete
-                                    </button>
+                                    </button>}
                                 </>
                             )}
                             <button
@@ -569,10 +428,10 @@ function RoleDetailModal({
                     </AnimatePresence>
 
                     {/* Tabs */}
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 overflow-x-auto">
                         {DETAIL_TABS.map(({ key, label, Icon }) => (
                             <button
-                                key={key}
+                                key={key} aria-pressed={activeTab === key}
                                 onClick={() => setActiveTab(key)}
                                 className={cn(
                                     "flex items-center gap-1.5 px-3 py-2 text-[12px] font-600 border-b-2 transition-colors",
@@ -608,7 +467,7 @@ function RoleDetailModal({
                                         </span>
                                         <button
                                             onClick={handleSavePerms}
-                                            disabled={savingPerms || isSystem}
+                                            disabled={savingPerms || !canEdit}
                                             className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-[12px] font-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
                                         >
                                             {savingPerms ? (
@@ -637,13 +496,14 @@ function RoleDetailModal({
                                 )}
                             </AnimatePresence>
 
+                            <div className="flex flex-wrap items-center gap-3 mb-4"><input type="search" aria-label="Search permissions" placeholder="Find a module or permission" value={permissionSearch} onChange={e => setPermissionSearch(e.target.value)} className="workspace-control flex-1 min-w-40 text-left" />{!canEdit && <span className="text-xs text-[var(--color-muted)]">Read-only access</span>}</div>
                             {/* Select / Deselect all */}
                             <div className="flex items-center justify-between mb-4">
                                 <span className="text-[12px] text-slate-500">
                                     {pendingPermIds.size} permissions selected
                                 </span>
                                 <div className="flex gap-2">
-                                    <button
+                                    <button disabled={!canEdit}
                                         type="button"
                                         onClick={() => {
                                             if (!permsQ.data) return;
@@ -663,7 +523,7 @@ function RoleDetailModal({
                                         Select All
                                     </button>
                                     <button
-                                        type="button"
+                                        type="button" disabled={!canEdit}
                                         onClick={() => {
                                             setPendingPermIds(new Set());
                                             setIsDirty(true);
@@ -677,23 +537,22 @@ function RoleDetailModal({
 
                             {permsQ.isLoading || roleDetailQ.isLoading ? (
                                 <TableSkeleton rows={6} cols={6} />
-                            ) : !permsQ.data?.length ? (
+                            ) : permsQ.isError || roleDetailQ.isError ? (
+                                <div role="alert" className="admin-error">Unable to load permissions. <button className="workspace-control" onClick={() => { permsQ.refetch(); roleDetailQ.refetch(); }}>Retry</button></div>
+                            ) : !groups.length ? (
                                 <EmptyState
                                     icon={Shield}
-                                    title="No permissions"
-                                    description="No permission groups configured."
+                                    title="No matching permissions"
+                                    description="Try another module or permission name."
                                 />
                             ) : (
-                                (permsQ.data ?? []).map((group) => (
+                                groups.map((group) => (
                                     <PermissionGroupSection
                                         key={group.slug}
                                         group={group}
-                                        permLookup={permLookup}
                                         permIds={pendingPermIds}
                                         onChange={
-                                            isSystem
-                                                ? undefined
-                                                : handlePermChange
+                                            canEdit ? handlePermChange : undefined
                                         }
                                         collapsed={
                                             !!collapsedGroups[group.slug]
@@ -708,7 +567,7 @@ function RoleDetailModal({
                                 ))
                             )}
 
-                            {!isDirty && !isSystem && (
+                            {!isDirty && canEdit && (
                                 <div className="flex justify-end mt-3">
                                     <button
                                         onClick={handleSavePerms}
@@ -739,7 +598,7 @@ function RoleDetailModal({
                                     branches. Leave all unchecked to allow all
                                     branches.
                                 </p>
-                                <div className="flex gap-3">
+                                <div className="flex flex-wrap gap-3">
                                     {BRANCHES.map((b) => (
                                         <label
                                             key={b.key}
@@ -750,40 +609,12 @@ function RoleDetailModal({
                                                     : "border-slate-200 hover:bg-slate-50",
                                             )}
                                         >
-                                            <button
-                                                type="button"
-                                                onClick={() => {
-                                                    const next =
-                                                        pendingBranches.includes(
-                                                            b.key,
-                                                        )
-                                                            ? pendingBranches.filter(
-                                                                  (x) =>
-                                                                      x !==
-                                                                      b.key,
-                                                              )
-                                                            : [
-                                                                  ...pendingBranches,
-                                                                  b.key,
-                                                              ];
-                                                    setPendingBranches(next);
+                                            <input type="checkbox" checked={pendingBranches.includes(b.key)} disabled={!canEdit}
+                                                className="size-4 accent-blue-600"
+                                                onChange={e => {
+                                                    setPendingBranches(prev => e.target.checked ? [...prev, b.key] : prev.filter(key => key !== b.key));
                                                     setBranchDirty(true);
-                                                }}
-                                                className={cn(
-                                                    "w-4 h-4 rounded border-2 flex items-center justify-center flex-shrink-0 transition-all",
-                                                    pendingBranches.includes(
-                                                        b.key,
-                                                    )
-                                                        ? "bg-blue-600 border-blue-600"
-                                                        : "border-slate-300 bg-white",
-                                                )}
-                                            >
-                                                {pendingBranches.includes(
-                                                    b.key,
-                                                ) && (
-                                                    <Check className="w-2.5 h-2.5 text-white" />
-                                                )}
-                                            </button>
+                                                }} />
                                             <span className="text-[13px] font-600 text-slate-700">
                                                 {b.label}
                                             </span>
@@ -800,7 +631,7 @@ function RoleDetailModal({
                                     </span>
                                     <button
                                         onClick={handleSaveBranches}
-                                        disabled={savingBranches}
+                                        disabled={savingBranches || !canEdit}
                                         className="flex items-center gap-1.5 px-3 py-1.5 bg-blue-600 text-white text-[12px] font-600 rounded-lg hover:bg-blue-700 disabled:opacity-50 transition-colors"
                                     >
                                         {savingBranches ? (
@@ -812,7 +643,7 @@ function RoleDetailModal({
                                     </button>
                                 </div>
                             )}
-                            {!branchDirty && (
+                            {!branchDirty && canEdit && (
                                 <div className="flex justify-end">
                                     <button
                                         onClick={handleSaveBranches}
@@ -995,7 +826,7 @@ function NewRoleModal({ onClose, onCreated }) {
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5"
             style={{ background: "rgba(0,0,0,0.4)" }}
         >
             <motion.div
@@ -1003,7 +834,7 @@ function NewRoleModal({ onClose, onCreated }) {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ duration: 0.15 }}
-                className="bg-white rounded-xl shadow-2xl w-full max-w-md"
+                className="admin-dialog workspace-panel shadow-2xl w-full max-w-md"
             >
                 <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
                     <h3 className="text-[15px] font-700 text-slate-800">
@@ -1106,7 +937,7 @@ function CloneRoleModal({ roleId, sourceName, onClose, onCloned }) {
 
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5"
             style={{ background: "rgba(0,0,0,0.4)" }}
         >
             <motion.div
@@ -1114,7 +945,7 @@ function CloneRoleModal({ roleId, sourceName, onClose, onCloned }) {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ duration: 0.15 }}
-                className="bg-white rounded-xl shadow-2xl w-full max-w-sm"
+                className="admin-dialog workspace-panel shadow-2xl w-full max-w-sm"
             >
                 <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
                     <h3 className="text-[15px] font-700 text-slate-800">
@@ -1173,7 +1004,7 @@ function CloneRoleModal({ roleId, sourceName, onClose, onCloned }) {
 function DeleteRoleModal({ roleName, onConfirm, onClose, loading }) {
     return (
         <div
-            className="fixed inset-0 z-50 flex items-center justify-center p-4"
+            className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5"
             style={{ background: "rgba(0,0,0,0.4)" }}
         >
             <motion.div
@@ -1181,7 +1012,7 @@ function DeleteRoleModal({ roleName, onConfirm, onClose, loading }) {
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ duration: 0.15 }}
-                className="bg-white rounded-xl shadow-2xl w-full max-w-sm"
+                className="admin-dialog workspace-panel shadow-2xl w-full max-w-sm"
             >
                 <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
                     <h3 className="text-[15px] font-700 text-slate-800">
@@ -1229,20 +1060,13 @@ function DeleteRoleModal({ roleName, onConfirm, onClose, loading }) {
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function RolesPage() {
-    const currentUser = useSelector(selectUser);
-    const isAdmin =
-        !!currentUser &&
-        (currentUser?.roles?.some(
-            (role) => (role?.name || "").toLowerCase() === "admin",
-        ) ||
-            currentUser?.permissions?.includes("roles.view") ||
-            currentUser?.permissions?.includes("*"));
+    const { can } = usePermissions();
+    const isAdmin = can("roles.edit");
     const qc = useQueryClient();
 
     const [search, setSearch] = useState("");
     const [typeFilter, setTypeFilter] = useState("all");
     const [selectedId, setSelectedId] = useState(null);
-    const [openMenuId, setOpenMenuId] = useState(null);
     const [err, setErr] = useState("");
 
     // Modal state
@@ -1310,10 +1134,7 @@ export default function RolesPage() {
 
     const hasFilters = search || typeFilter !== "all";
 
-    const selectedRoleName = useMemo(
-        () => (rolesQ.data ?? []).find((r) => r.id === selectedId)?.name ?? "",
-        [rolesQ.data, selectedId],
-    );
+
 
     // ── Render ────────────────────────────────────────────────────────────────
     return (
@@ -1321,13 +1142,12 @@ export default function RolesPage() {
             <button type="button" className="workspace-control" onClick={() => invalidate()}>
                 <RefreshCw className="size-4" aria-hidden="true" /> Refresh
             </button>
-            {isAdmin && <button type="button" className="workspace-control workspace-control-primary" onClick={() => setShowNew(true)}>
+            {can("roles.create") && <button type="button" className="workspace-control workspace-control-primary" onClick={() => setShowNew(true)}>
                 <Plus className="size-4" aria-hidden="true" /> New Role
             </button>}
         </>} />}>
             <main
-                className="flex-1 overflow-y-auto p-4 space-y-4"
-                onClick={() => openMenuId && setOpenMenuId(null)}
+                className="admin-workspace flex-1 overflow-y-auto p-4 space-y-4"
             >
                 {/* Error banner */}
                 <AnimatePresence>
@@ -1353,7 +1173,7 @@ export default function RolesPage() {
                 </AnimatePresence>
 
                 {/* KPI cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+                <div className="admin-stats grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-3">
                     {[
                         {
                             label: "Total Roles",
@@ -1367,7 +1187,7 @@ export default function RolesPage() {
                         },
                         {
                             label: "System Roles",
-                            value: stats.system_roles,
+                            value: rolesQ.data ? rolesQ.data.filter(role => role.is_system).length : undefined,
                             color: "amber",
                         },
                         {
@@ -1391,14 +1211,14 @@ export default function RolesPage() {
                             initial={{ opacity: 0, y: 8 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: i * 0.04 }}
-                            className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm"
+                            className="workspace-panel admin-stat"
                         >
-                            <div className="text-[10px] font-700 uppercase tracking-wider text-slate-400 mb-1">
+                            <div className="admin-stat-label">
                                 {label}
                             </div>
                             <div
                                 className={cn(
-                                    "text-[1.2rem] font-800 tabular-nums",
+                                    "admin-stat-value tabular-nums",
                                     STAT_TEXT[color] ?? STAT_TEXT.slate,
                                 )}
                             >
@@ -1409,11 +1229,11 @@ export default function RolesPage() {
                 </div>
 
                 {/* Filter toolbar */}
-                <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-2.5">
+                <div className="workspace-panel admin-toolbar flex flex-wrap items-center gap-3">
                     <div className="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-1.5 focus-within:border-violet-400 bg-white min-w-[200px]">
                         <Search className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
                         <input
-                            value={search}
+                            aria-label="Search roles" type="search" value={search}
                             onChange={(e) => setSearch(e.target.value)}
                             placeholder="Search roles…"
                             className="text-[12px] text-slate-700 bg-transparent outline-none flex-1 placeholder:text-slate-400"
@@ -1429,12 +1249,12 @@ export default function RolesPage() {
                     </div>
                     <div className="flex gap-1">
                         {[
-                            ["all", "All Types"],
+                            ["all", "All Roles"],
                             ["system", "System"],
                             ["custom", "Custom"],
                         ].map(([val, lbl]) => (
                             <button
-                                key={val}
+                                key={val} aria-pressed={typeFilter === val}
                                 onClick={() => setTypeFilter(val)}
                                 className={cn(
                                     "text-[11px] px-2.5 py-1 rounded-full border font-600 transition-colors",
@@ -1465,12 +1285,12 @@ export default function RolesPage() {
                 </div>
 
                 {/* Roles table */}
-                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
-                    <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-100 bg-gradient-to-r from-slate-50/60 to-white">
+                <div className="workspace-panel admin-list overflow-hidden">
+                    <div className="admin-list-header flex items-center gap-3">
                         <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center flex-shrink-0">
                             <ShieldCheck className="w-3.5 h-3.5 text-slate-500" />
                         </div>
-                        <span className="text-[12px] font-700 text-slate-700 flex-1">
+                        <span className="text-sm font-700 flex-1">
                             All Roles
                         </span>
                     </div>
@@ -1492,7 +1312,7 @@ export default function RolesPage() {
                                             ].map((h) => (
                                                 <th
                                                     key={h}
-                                                    className="px-4 py-2.5 text-left text-[10px] font-700 text-slate-500 uppercase tracking-wider whitespace-nowrap"
+                                                    className="px-4 py-2.5 text-left text-xs font-600 text-slate-600 whitespace-nowrap"
                                                 >
                                                     {h}
                                                 </th>
@@ -1506,6 +1326,8 @@ export default function RolesPage() {
                                                     <TableSkeleton rows={6} cols={6} />
                                                 </td>
                                             </tr>
+                                        ) : rolesQ.isError ? (
+                                            <tr><td colSpan={7} className="p-6"><div role="alert" className="admin-error">Unable to load roles. <button className="workspace-control" onClick={() => rolesQ.refetch()}>Retry</button></div></td></tr>
                                         ) : filteredRoles.length === 0 ? (
                                             <tr>
                                                 <td colSpan={7}>
@@ -1522,7 +1344,7 @@ export default function RolesPage() {
                                                                 : "Create your first role to get started."
                                                         }
                                                         action={
-                                                            isAdmin && !hasFilters ? (
+                                                            can("roles.create") && !hasFilters ? (
                                                                 <button
                                                                     onClick={() =>
                                                                         setShowNew(true)
@@ -1555,7 +1377,7 @@ export default function RolesPage() {
                                                             />
                                                             <div>
                                                                 <div className="text-[13px] font-600 text-slate-800">
-                                                                    {r.name}
+                                                                    <button type="button" className="hover:underline text-left" onClick={e => { e.stopPropagation(); setSelectedId(r.id); }}>{r.name}</button>
                                                                 </div>
                                                                 {r.description && (
                                                                     <div className="text-[11px] text-slate-400 truncate max-w-[16rem]">
@@ -1621,121 +1443,7 @@ export default function RolesPage() {
                                                             e.stopPropagation()
                                                         }
                                                     >
-                                                        <div className="relative">
-                                                            <button
-                                                                onClick={() =>
-                                                                    setOpenMenuId(
-                                                                        openMenuId ===
-                                                                            r.id
-                                                                            ? null
-                                                                            : r.id,
-                                                                    )
-                                                                }
-                                                                className="w-6 h-6 rounded flex items-center justify-center hover:bg-slate-100 transition-colors"
-                                                            >
-                                                                <MoreVertical className="w-3.5 h-3.5 text-slate-400" />
-                                                            </button>
-                                                            <AnimatePresence>
-                                                                {openMenuId ===
-                                                                    r.id && (
-                                                                    <motion.div
-                                                                        initial={{
-                                                                            opacity: 0,
-                                                                            scale: 0.95,
-                                                                            y: -4,
-                                                                        }}
-                                                                        animate={{
-                                                                            opacity: 1,
-                                                                            scale: 1,
-                                                                            y: 0,
-                                                                        }}
-                                                                        exit={{
-                                                                            opacity: 0,
-                                                                            scale: 0.95,
-                                                                            y: -4,
-                                                                        }}
-                                                                        transition={{
-                                                                            duration: 0.1,
-                                                                        }}
-                                                                        className="absolute right-0 top-7 w-36 bg-white border border-slate-200 rounded-lg shadow-xl z-30 overflow-hidden"
-                                                                    >
-                                                                        <button
-                                                                            onClick={() => {
-                                                                                setSelectedId(
-                                                                                    r.id,
-                                                                                );
-                                                                                setOpenMenuId(
-                                                                                    null,
-                                                                                );
-                                                                            }}
-                                                                            className="w-full flex items-center gap-2.5 px-3 py-2 text-[12px] text-slate-700 even:bg-slate-50/70 hover:bg-blue-50/70 transition-colors text-left"
-                                                                        >
-                                                                            <Edit3 className="w-3.5 h-3.5" />{" "}
-                                                                            Edit / View
-                                                                        </button>
-                                                                        {!r.is_system &&
-                                                                            isAdmin && (
-                                                                                <>
-                                                                                    <button
-                                                                                        onClick={() => {
-                                                                                            toggleMut.mutate(
-                                                                                                r.id,
-                                                                                            );
-                                                                                            setOpenMenuId(
-                                                                                                null,
-                                                                                            );
-                                                                                        }}
-                                                                                        className="w-full flex items-center gap-2.5 px-3 py-2 text-[12px] text-slate-700 even:bg-slate-50/70 hover:bg-blue-50/70 transition-colors text-left"
-                                                                                    >
-                                                                                        {r.is_active ? (
-                                                                                            <ToggleRight className="w-3.5 h-3.5 text-emerald-500" />
-                                                                                        ) : (
-                                                                                            <ToggleLeft className="w-3.5 h-3.5" />
-                                                                                        )}
-                                                                                        {r.is_active
-                                                                                            ? "Disable"
-                                                                                            : "Enable"}
-                                                                                    </button>
-                                                                                    <button
-                                                                                        onClick={() => {
-                                                                                            setShowClone(
-                                                                                                r.id,
-                                                                                            );
-                                                                                            setCloneSrc(
-                                                                                                r.name,
-                                                                                            );
-                                                                                            setOpenMenuId(
-                                                                                                null,
-                                                                                            );
-                                                                                        }}
-                                                                                        className="w-full flex items-center gap-2.5 px-3 py-2 text-[12px] text-slate-700 even:bg-slate-50/70 hover:bg-blue-50/70 transition-colors text-left"
-                                                                                    >
-                                                                                        <Copy className="w-3.5 h-3.5" />{" "}
-                                                                                        Clone
-                                                                                    </button>
-                                                                                    <button
-                                                                                        onClick={() => {
-                                                                                            setDeleteTarget(
-                                                                                                {
-                                                                                                    id: r.id,
-                                                                                                    name: r.name,
-                                                                                                },
-                                                                                            );
-                                                                                            setOpenMenuId(
-                                                                                                null,
-                                                                                            );
-                                                                                        }}
-                                                                                        className="w-full flex items-center gap-2.5 px-3 py-2 text-[12px] text-red-600 hover:bg-red-50 transition-colors text-left"
-                                                                                    >
-                                                                                        <Trash2 className="w-3.5 h-3.5" />{" "}
-                                                                                        Delete
-                                                                                    </button>
-                                                                                </>
-                                                                            )}
-                                                                    </motion.div>
-                                                                )}
-                                                            </AnimatePresence>
-                                                        </div>
+                                                        <button type="button" className="workspace-control" onClick={() => setSelectedId(r.id)}>{r.is_system || !isAdmin ? "View" : "Manage"}</button>
                                                     </td>
                                                 </tr>
                                             ))

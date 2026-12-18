@@ -632,3 +632,35 @@ textarea:focus-visible {
 /* ── End Dark Mode ───────────────────────────────────────────────── */
 
 main:fullscreen { overflow: auto; background: var(--color-surface); color: var(--color-text); }
+
+/* Administration workspace */
+.admin-workspace { max-width: 100%; padding: clamp(12px, 2vw, 24px); }
+.admin-stat { padding: 16px 18px; min-height: 92px; }
+.admin-stat-label { font-size: 12px; font-weight: 600; color: var(--color-muted); margin-bottom: 8px; }
+.admin-stat-value { font-size: clamp(23px, 2vw, 29px); font-weight: 700; line-height: 1.15; }
+.admin-toolbar { padding: 14px 16px; }
+.admin-toolbar input:not([type=checkbox]), .admin-toolbar select { min-height: 36px; font-size: 13px; }
+.admin-toolbar input:not([type=checkbox]) { min-width: 0; }
+.admin-toolbar button { min-height: 34px; }
+.admin-list-header { padding: 14px 16px; border-bottom: 1px solid var(--color-border); color: var(--color-text); background: var(--color-surface-secondary); }
+.admin-list table th { font-size: 12px; }
+.admin-list table td { padding-top: 11px; padding-bottom: 11px; }
+.admin-list table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--color-surface-secondary) 45%, var(--color-surface)); }
+.admin-list table tbody tr:hover { background: var(--color-hover-bg); }
+.admin-dialog { max-height: 92dvh; overflow: auto; border-radius: var(--radius-panel); }
+.admin-dialog button:focus-visible, .admin-workspace input:focus-visible, .admin-workspace select:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.admin-dialog button:disabled { opacity: .55; cursor: not-allowed; }
+.admin-permission-row { display: grid; grid-template-columns: minmax(150px, 1fr) 3fr; padding: 13px 16px; gap: 12px; align-items: start; }
+.admin-permission-option { display: inline-flex; align-items: center; gap: 7px; min-height: 34px; border: 1px solid var(--color-border); padding: 5px 9px; border-radius: var(--radius-control); font-size: 12px; color: var(--color-text-secondary); text-transform: capitalize; }
+.admin-permission-option[data-selected=true] { border-color: color-mix(in srgb, var(--color-primary) 40%, var(--color-border)); background: color-mix(in srgb, var(--color-primary) 8%, var(--color-surface)); color: var(--color-interactive-text); }
+.admin-permission-option input { accent-color: var(--color-primary); width: 15px; height: 15px; }
+.admin-error { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px; border: 1px solid #fca5a5; border-radius: var(--radius-control); color: var(--color-text); }
+@media (max-width: 640px) {
+    .admin-permission-row { grid-template-columns: 1fr; }
+    .admin-stat { padding: 12px; min-height: 78px; }
+    .admin-toolbar > select { flex: 1 1 135px; }
+}
+.admin-dialog input:not([type=checkbox]):not([type=radio]), .admin-dialog select { min-height: 38px; }
+.admin-dialog .text-slate-400, .admin-workspace .text-slate-400 { color: var(--color-muted); }
+[data-theme="dark"] .admin-dialog .text-slate-400, [data-theme="dark"] .admin-workspace .text-slate-400,
+[data-theme="dark"] .admin-dialog .text-slate-500, [data-theme="dark"] .admin-workspace .text-slate-500 { color: var(--color-muted) !important; }

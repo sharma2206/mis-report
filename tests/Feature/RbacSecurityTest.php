@@ -76,6 +76,31 @@ class RbacSecurityTest extends TestCase
         $this->getJson('/api/v1/rbac/roles')->assertUnauthorized();
     }
 
+    public function test_authorized_admin_can_remove_all_custom_role_permissions(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $role = $this->makeRole('Synthetic role', ['dashboard.view']);
+
+        $this->actingAs($admin)->putJson("/api/v1/rbac/roles/{$role->id}/permissions", [
+            'permission_ids' => [],
+        ])->assertOk();
+
+        $this->assertCount(0, $role->permissions()->get());
+    }
+
+    public function test_authorized_admin_can_clear_custom_role_branch_restrictions(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $role = $this->makeRole('Synthetic branch role', ['dashboard.view']);
+        $role->branches()->create(['branch' => 'chromepet']);
+
+        $this->actingAs($admin)->putJson("/api/v1/rbac/roles/{$role->id}/branches", [
+            'branches' => [],
+        ])->assertOk();
+
+        $this->assertCount(0, $role->branches()->get());
+    }
+
     public function test_me_requires_authentication(): void
     {
         $this->getJson('/api/v1/auth/me')->assertUnauthorized();

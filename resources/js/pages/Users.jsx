@@ -8,13 +8,14 @@ import {
     Lock, Unlock, UserCheck, UserX, Copy, Key, X, Check,
     AlertTriangle, Shield, UserCog, Save, Briefcase,
     ChevronUp, ChevronDown, ChevronsUpDown,
-    Eye, EyeOff, MoreVertical,
+    Eye, EyeOff,
 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { usersApi, rbacApi } from '../services/api';
 import { TableSkeleton } from '../components/ui/Skeleton';
 import { EmptyState } from '../components/ui/EmptyState';
 import { cn } from '../utils/cn';
+import { usePermissions } from '../hooks/usePermissions';
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -61,7 +62,10 @@ const extractError = (e) => {
 const initials   = (name = '') => name.split(' ').map(p => p[0]).join('').slice(0, 2).toUpperCase() || '?';
 const fmtDate    = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
 const fmtDT      = (d) => d ? new Date(d).toLocaleString('en-IN',  { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' }) : '—';
-const capitalize = (s = '') => s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, ' ');
+const capitalize = (value) => {
+    const text = String(value ?? '');
+    return text.charAt(0).toUpperCase() + text.slice(1).replace(/_/g, ' ');
+};
 
 // ─── Micro-components ─────────────────────────────────────────────────────────
 
@@ -112,17 +116,17 @@ function SortIcon({ col, sortBy, sortDir }) {
 function Modal({ show, onClose, title, children, width = 'max-w-md' }) {
     if (!show) return null;
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.4)' }}>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5" style={{ background: 'rgba(0,0,0,0.4)' }}>
             <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ duration: 0.15 }}
-                className={cn('bg-white rounded-xl shadow-2xl w-full', width)}
+                role="dialog" aria-modal="true" aria-label={title} className={cn('admin-dialog workspace-panel shadow-2xl w-full', width)}
             >
                 <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
                     <h3 className="text-[15px] font-700 text-slate-800">{title}</h3>
-                    <button onClick={onClose} className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-slate-100 transition-colors">
+                    <button aria-label="Close dialog" onClick={onClose} className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-slate-100 transition-colors">
                         <X className="w-4 h-4 text-slate-500" />
                     </button>
                 </div>
@@ -258,6 +262,7 @@ function ConfirmModal({ title, message, onConfirm, onClose, loading, danger }) {
 // ─── User Detail Modal ────────────────────────────────────────────────────────
 
 function UserDetailModal({ userId, onClose, onEdit, onPasswordReset, onClone, onAction }) {
+    const { can } = usePermissions();
     const detailQ = useQuery({
         queryKey: ['user-detail', userId],
         queryFn:  () => usersApi.get(userId).then(r => r.data.data),
@@ -277,6 +282,8 @@ function UserDetailModal({ userId, onClose, onEdit, onPasswordReset, onClone, on
                     <div className="p-8 flex justify-center">
                         <div className="w-6 h-6 border-2 border-blue-200 border-t-blue-600 rounded-full animate-spin" />
                     </div>
+                ) : detailQ.isError ? (
+                    <div className="p-5"><div className="admin-error" role="alert">Unable to load profile. <button className="workspace-control" onClick={() => detailQ.refetch()}>Retry</button></div></div>
                 ) : u ? (
                     <div className="divide-y divide-slate-100">
                         {/* Avatar + identity */}
@@ -294,7 +301,7 @@ function UserDetailModal({ userId, onClose, onEdit, onPasswordReset, onClone, on
 
                         {/* Details grid */}
                         <div className="px-5 py-4">
-                            <p className="text-[10px] font-700 text-slate-400 uppercase tracking-wider mb-3">Details</p>
+                            <p className="text-sm font-600 text-[var(--color-text)] mb-3">Details</p>
                             <div className="grid grid-cols-2 gap-x-4 gap-y-2.5">
                                 {[
                                     { label: 'Employee ID',  value: u.employee_id        },
@@ -351,6 +358,8 @@ function UserDetailModal({ userId, onClose, onEdit, onPasswordReset, onClone, on
                             <p className="text-[10px] font-700 text-slate-400 uppercase tracking-wider mb-3">Recent Activity</p>
                             {logsQ.isLoading ? (
                                 <p className="text-[11px] text-slate-400">Loading…</p>
+                            ) : logsQ.isError ? (
+                                <p role="alert" className="text-sm text-[var(--color-muted)]">Activity unavailable. <button className="workspace-control" onClick={() => logsQ.refetch()}>Retry</button></p>
                             ) : (logsQ.data ?? []).length === 0 ? (
                                 <p className="text-[11px] text-slate-400">No login history</p>
                             ) : (
@@ -377,29 +386,30 @@ function UserDetailModal({ userId, onClose, onEdit, onPasswordReset, onClone, on
             {/* Footer actions */}
             {u && (
                 <div className="px-5 py-3 border-t border-slate-100 flex flex-wrap gap-2">
-                    <button onClick={() => { onEdit(u.id); onClose(); }}
+                    {can("users.edit") && <button onClick={() => { onEdit(u.id); onClose(); }}
                         className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-[12px] text-slate-700 hover:bg-slate-50 transition-colors">
                         <Edit3 className="w-3.5 h-3.5" /> Edit
-                    </button>
-                    <button onClick={() => { onPasswordReset(u.id); onClose(); }}
+                    </button>}
+                    {can("users.edit") && <button onClick={() => { onPasswordReset(u.id); onClose(); }}
                         className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-[12px] text-slate-700 hover:bg-slate-50 transition-colors">
-                        <Key className="w-3.5 h-3.5" /> Reset PW
-                    </button>
-                    <button onClick={() => { onClone(u.id); onClose(); }}
+                        <Key className="w-3.5 h-3.5" /> Reset password
+                    </button>}
+                    {can("users.create") && <button onClick={() => { onClone(u.id); onClose(); }}
                         className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-[12px] text-slate-700 hover:bg-slate-50 transition-colors">
                         <Copy className="w-3.5 h-3.5" /> Clone
-                    </button>
-                    <button onClick={() => { onAction(u.locked_at ? 'unlock' : 'lock', u.id); onClose(); }}
+                    </button>}
+                    {can("users.edit") && <button onClick={() => { onAction(u.locked_at ? 'unlock' : 'lock', u.id); onClose(); }}
                         className="flex items-center gap-1.5 px-3 py-1.5 border border-slate-200 rounded-lg text-[12px] text-slate-700 hover:bg-slate-50 transition-colors">
                         {u.locked_at ? <Unlock className="w-3.5 h-3.5 text-blue-500" /> : <Lock className="w-3.5 h-3.5" />}
                         {u.locked_at ? 'Unlock' : 'Lock'}
-                    </button>
-                    <button onClick={() => { onAction(u.is_active ? 'deactivate' : 'activate', u.id); onClose(); }}
+                    </button>}
+                    {can("users.edit") && <button onClick={() => { onAction(u.is_active ? 'deactivate' : 'activate', u.id); onClose(); }}
                         className={cn('flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-[12px] transition-colors',
                             u.is_active ? 'border-red-200 text-red-600 hover:bg-red-50' : 'border-emerald-200 text-emerald-600 hover:bg-emerald-50')}>
                         {u.is_active ? <UserX className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
                         {u.is_active ? 'Deactivate' : 'Activate'}
-                    </button>
+                    </button>}
+                    {can("users.delete") && <button type="button" className="workspace-control text-red-600" onClick={() => { onAction("delete", u.id); onClose(); }}><Trash2 className="size-4" /> Delete</button>}
                     <button onClick={onClose} className="ml-auto px-3 py-1.5 text-[13px] text-slate-600 hover:bg-slate-100 rounded-lg transition-colors">
                         Close
                     </button>
@@ -481,17 +491,17 @@ function UserFormModal({ mode, userId, rolesData, managersData, onClose, onSaved
     const LC = 'block text-[11px] font-700 text-slate-500 uppercase tracking-wide mb-1';
 
     return (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ background: 'rgba(0,0,0,0.4)' }}>
+        <div className="fixed inset-0 z-[70] flex items-center justify-center p-3 sm:p-5" style={{ background: 'rgba(0,0,0,0.4)' }}>
             <motion.div
                 initial={{ opacity: 0, scale: 0.95 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.95 }}
                 transition={{ duration: 0.15 }}
-                className="bg-white rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col"
+                role="dialog" aria-modal="true" aria-label={mode === "edit" ? "Edit user" : "New user"} className="admin-dialog workspace-panel shadow-2xl w-full max-w-3xl max-h-[90vh] flex flex-col"
             >
                 {/* Header */}
                 <div className="px-5 pt-4 pb-0 border-b border-slate-200 flex-shrink-0">
-                    <div className="flex items-start gap-3 pb-3">
+                    <div className="flex flex-wrap items-start gap-3 pb-3">
                         {mode === 'edit' && u && <div className="mt-1"><UserAvatar user={u} size="md" /></div>}
                         <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
@@ -513,7 +523,7 @@ function UserFormModal({ mode, userId, rolesData, managersData, onClose, onSaved
                                     : <Save className="w-3.5 h-3.5" />}
                                 {saving ? 'Saving…' : 'Save'}
                             </button>
-                            <button onClick={onClose} className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-slate-100 transition-colors text-slate-500">
+                            <button aria-label="Close dialog" onClick={onClose} className="w-7 h-7 rounded-md flex items-center justify-center hover:bg-slate-100 transition-colors text-slate-500">
                                 <X className="w-4 h-4" />
                             </button>
                         </div>
@@ -542,9 +552,9 @@ function UserFormModal({ mode, userId, rolesData, managersData, onClose, onSaved
                     </AnimatePresence>
 
                     {/* Tabs */}
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 overflow-x-auto">
                         {FORM_TABS.map(({ key, label, Icon }) => (
-                            <button key={key} onClick={() => setTab(key)}
+                            <button key={key} aria-pressed={tab === key} onClick={() => setTab(key)}
                                 className={cn('flex items-center gap-1.5 px-3 py-2 text-[12px] font-600 border-b-2 transition-colors',
                                     tab === key ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700')}>
                                 <Icon className="w-3.5 h-3.5" />{label}
@@ -558,12 +568,12 @@ function UserFormModal({ mode, userId, rolesData, managersData, onClose, onSaved
 
                     {tab === 'profile' && (
                         <div className="max-w-2xl space-y-4">
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="col-span-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                <div className="sm:col-span-2">
                                     <label className={LC}>Full Name *</label>
                                     <input value={form.name} onChange={e => setF('name', e.target.value)} className={IC} placeholder="Dr. Priya Sharma" />
                                 </div>
-                                <div className="col-span-2">
+                                <div className="sm:col-span-2">
                                     <label className={LC}>Email Address *</label>
                                     <input type="email" value={form.email} onChange={e => setF('email', e.target.value)} className={IC} />
                                 </div>
@@ -583,7 +593,7 @@ function UserFormModal({ mode, userId, rolesData, managersData, onClose, onSaved
                                     <label className={LC}>Emergency Contact Phone</label>
                                     <input value={form.emergency_contact_phone} onChange={e => setF('emergency_contact_phone', e.target.value)} className={IC} />
                                 </div>
-                                <div className="col-span-2">
+                                <div className="sm:col-span-2">
                                     <label className={LC}>Bio</label>
                                     <textarea value={form.bio} onChange={e => setF('bio', e.target.value)} rows={2} className={cn(IC, 'resize-none')} />
                                 </div>
@@ -593,7 +603,7 @@ function UserFormModal({ mode, userId, rolesData, managersData, onClose, onSaved
 
                     {tab === 'employment' && (
                         <div className="max-w-2xl">
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
                                     <label className={LC}>Employee ID</label>
                                     <input value={form.employee_id} onChange={e => setF('employee_id', e.target.value)} className={IC} placeholder="E-001" />
@@ -642,7 +652,7 @@ function UserFormModal({ mode, userId, rolesData, managersData, onClose, onSaved
 
                     {tab === 'access' && (
                         <div className="max-w-2xl space-y-5">
-                            <div className="grid grid-cols-2 gap-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                 <div>
                                     <label className={LC}>Base Role *</label>
                                     <select value={form.role} onChange={e => setF('role', e.target.value)} className={IC}>
@@ -775,6 +785,7 @@ function UserFormModal({ mode, userId, rolesData, managersData, onClose, onSaved
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 export default function UsersPage() {
+    const { can } = usePermissions();
     const qc = useQueryClient();
 
     // ── Table state ───────────────────────────────────────────────────────────
@@ -785,7 +796,6 @@ export default function UsersPage() {
     const [filters, setFilters] = useState({ search: '', branch: '', role: '', status: '', department: '', employment_status: '' });
     const [selected,   setSelected]   = useState(new Set());
     const [bulkAction, setBulkAction] = useState('');
-    const [openMenuId, setOpenMenuId] = useState(null);
 
     // ── Modal state ───────────────────────────────────────────────────────────
     const [showForm,           setShowForm]           = useState(false);
@@ -796,7 +806,6 @@ export default function UsersPage() {
     const [confirmAction,      setConfirmAction]      = useState(null);
     const [showPasswordReset,  setShowPasswordReset]  = useState(null);
     const [showClone,          setShowClone]          = useState(null);
-    const [cloneSourceName,    setCloneSourceName]    = useState('');
     const [err,                setErr]                = useState('');
 
     // ── Queries ───────────────────────────────────────────────────────────────
@@ -834,14 +843,14 @@ export default function UsersPage() {
         qc.invalidateQueries({ queryKey: ['users-select'] });
     }, [qc]);
 
-    const setFilter    = (k, v) => { setFilters(f => ({ ...f, [k]: v })); setPage(1); };
-    const clearFilters = ()      => { setFilters({ search: '', branch: '', role: '', status: '', department: '', employment_status: '' }); setPage(1); };
+    const setFilter    = (k, v) => { setFilters(f => ({ ...f, [k]: v })); setPage(1); setSelected(new Set()); };
+    const clearFilters = ()      => { setFilters({ search: '', branch: '', role: '', status: '', department: '', employment_status: '' }); setPage(1); setSelected(new Set()); };
     const hasFilters   = Object.values(filters).some(Boolean);
 
     const handleSort = (col) => {
         if (sortBy === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
         else { setSortBy(col); setSortDir('asc'); }
-        setPage(1);
+        setPage(1); setSelected(new Set());
     };
 
     const allSelected  = users.length > 0 && users.every(u => selected.has(u.id));
@@ -868,11 +877,11 @@ export default function UsersPage() {
     const bulkMut = useMutation({
         mutationFn: (d) => usersApi.bulk(d),
         onSuccess: (res) => {
-            invalidate(); setSelected(new Set()); setBulkAction('');
+            invalidate(); setSelected(new Set()); setBulkAction(''); setConfirmAction(null);
             const r = res.data?.data;
             if (r?.failed > 0) setErr(`${r.failed} user(s) failed: ${r.errors?.join(', ')}`);
         },
-        onError: (e) => setErr(extractError(e)),
+        onError: (e) => { setErr(extractError(e)); setConfirmAction(null); },
     });
 
     const CONFIRM_CFG = {
@@ -883,13 +892,6 @@ export default function UsersPage() {
         delete:     { title: 'Delete User',     message: 'This is permanent. All roles and access are removed.', danger: true  },
     };
 
-    const handleAction = (type, id, name = '') => {
-        setOpenMenuId(null);
-        if (type === 'edit')     { setFormUserId(id); setFormMode('edit'); setShowForm(true); return; }
-        if (type === 'password') { setShowPasswordReset(id); return; }
-        if (type === 'clone')    { setShowClone(id); setCloneSourceName(name); return; }
-        setConfirmAction({ type, id, ...CONFIRM_CFG[type] });
-    };
 
     const handleExport = async () => {
         try {
@@ -911,12 +913,12 @@ export default function UsersPage() {
             <button type="button" className="workspace-control" onClick={() => invalidate()}>
                 <RefreshCw className="size-4" aria-hidden="true" /> Refresh
             </button>
-            <button type="button" className="workspace-control workspace-control-primary"
+            {can("users.create") && <button type="button" className="workspace-control workspace-control-primary"
                 onClick={() => { setFormMode('create'); setFormUserId(null); setShowForm(true); }}>
                 <Plus className="size-4" aria-hidden="true" /> New User
-            </button>
+            </button>}
         </>} />}>
-            <main className="flex-1 overflow-y-auto p-4 space-y-4" onClick={() => openMenuId && setOpenMenuId(null)}>
+            <main className="admin-workspace flex-1 overflow-y-auto p-4 space-y-4">
 
                 {/* Error banner */}
                 <AnimatePresence>
@@ -931,34 +933,34 @@ export default function UsersPage() {
                 </AnimatePresence>
 
                 {/* KPI cards */}
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="admin-stats grid grid-cols-2 md:grid-cols-4 xl:grid-cols-4 gap-3">
                     {[
                         { label: 'Total Users',    value: stats.total,        color: 'blue'    },
                         { label: 'Active Users',   value: stats.active,       color: 'emerald' },
                         { label: 'Inactive',       value: stats.inactive,     color: 'slate'   },
                         { label: 'Locked',         value: stats.locked,       color: 'red'     },
                         { label: 'Administrators', value: stats.admins,       color: 'violet'  },
-                        { label: 'Doctors / Staff',value: stats.doctors,      color: 'teal'    },
+                        { label: 'Doctors',value: stats.doctors,      color: 'teal'    },
                         { label: 'New This Month', value: stats.newThisMonth, color: 'orange'  },
-                        { label: 'Online Today',   value: stats.recentLogins, color: 'sky'     },
+                        { label: 'Logins (24 hours)',   value: stats.recentLogins, color: 'sky'     },
                     ].map(({ label, value, color }, i) => (
                         <motion.div key={label}
                             initial={{ opacity: 0, y: 8 }}
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: i * 0.04 }}
-                            className="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
-                            <div className="text-[10px] font-700 uppercase tracking-wider text-slate-400 mb-1">{label}</div>
-                            <div className={cn('text-[1.2rem] font-800 tabular-nums', STAT_TEXT[color] ?? STAT_TEXT.slate)}>{value ?? '—'}</div>
+                            className="workspace-panel admin-stat">
+                            <div className="admin-stat-label">{label}</div>
+                            <div className={cn('admin-stat-value tabular-nums', STAT_TEXT[color] ?? STAT_TEXT.slate)}>{value ?? '—'}</div>
                         </motion.div>
                     ))}
                 </div>
 
                 {/* Filter toolbar */}
-                <div className="bg-white border border-slate-200 rounded-xl p-3 flex flex-wrap items-center gap-2.5">
+                <div className="workspace-panel admin-toolbar flex flex-wrap items-center gap-3">
                     {/* Search */}
                     <div className="flex items-center gap-2 border border-slate-200 rounded-lg px-3 py-1.5 focus-within:border-blue-400 bg-white min-w-[200px] flex-1">
                         <Search className="w-3.5 h-3.5 text-slate-400 flex-shrink-0" />
-                        <input value={filters.search} onChange={e => setFilter('search', e.target.value)}
+                        <input aria-label="Search users" type="search" value={filters.search} onChange={e => setFilter('search', e.target.value)}
                             placeholder="Search name, email, ID…"
                             className="text-[12px] text-slate-700 bg-transparent outline-none flex-1 placeholder:text-slate-400" />
                         {filters.search && (
@@ -971,7 +973,7 @@ export default function UsersPage() {
                     {/* Status chips */}
                     <div className="flex gap-1">
                         {[['', 'All'], ['active', 'Active'], ['inactive', 'Inactive'], ['locked', 'Locked']].map(([val, lbl]) => (
-                            <button key={val} onClick={() => setFilter('status', val)}
+                            <button key={val} aria-pressed={filters.status === val} onClick={() => setFilter('status', val)}
                                 className={cn('text-[11px] px-2.5 py-1 rounded-full border font-600 transition-colors',
                                     filters.status === val ? 'border-blue-500 bg-blue-50 text-blue-700' : 'border-slate-200 text-slate-600 hover:border-slate-300')}>
                                 {lbl}
@@ -986,7 +988,7 @@ export default function UsersPage() {
                         { key: 'department',        label: 'Department', opts: DEPARTMENTS  },
                         { key: 'employment_status', label: 'Employment', opts: EMP_STATUSES },
                     ].map(({ key, label, opts }) => (
-                        <select key={key} value={filters[key]} onChange={e => setFilter(key, e.target.value)}
+                        <select key={key} aria-label={label} value={filters[key]} onChange={e => setFilter(key, e.target.value)}
                             className={cn('text-[12px] border rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-blue-400 bg-white transition-colors',
                                 filters[key] ? 'border-blue-400 text-blue-700' : 'border-slate-200 text-slate-600')}>
                             <option value="">All {label}s</option>
@@ -1007,21 +1009,21 @@ export default function UsersPage() {
                             <span className="text-[11px] font-600 text-blue-700 bg-blue-50 px-2 py-0.5 rounded-full">
                                 {selected.size} selected
                             </span>
-                            <select value={bulkAction} onChange={e => setBulkAction(e.target.value)}
+                            <select aria-label="Bulk action" value={bulkAction} onChange={e => setBulkAction(e.target.value)}
                                 className="text-[12px] border border-slate-200 rounded-lg px-2 py-1 bg-white focus:outline-none focus:border-blue-400">
                                 <option value="">Bulk action…</option>
-                                {['activate','deactivate','lock','unlock','delete'].map(a => (
+                                {['activate','deactivate','lock','unlock', ...(can('users.delete') ? ['delete'] : [])].map(a => (
                                     <option key={a} value={a}>{capitalize(a)}</option>
                                 ))}
                             </select>
                             <button
-                                onClick={() => bulkAction && bulkMut.mutate({ action: bulkAction, user_ids: [...selected] })}
+                                onClick={() => bulkAction && setConfirmAction({ type: "bulk", title: "Confirm bulk action", message: capitalize(bulkAction) + " " + selected.size + " selected accounts?", danger: ["delete", "deactivate", "lock"].includes(bulkAction) })}
                                 disabled={!bulkAction || bulkMut.isPending}
                                 className="flex items-center gap-1.5 text-[12px] px-3 py-1 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-60 font-600">
                                 {bulkMut.isPending ? <div className="w-3 h-3 border-2 border-white/40 border-t-white rounded-full animate-spin" /> : <Check className="w-3 h-3" />}
                                 Apply
                             </button>
-                            <button onClick={() => setSelected(new Set())} className="text-slate-400 hover:text-slate-600">
+                            <button onClick={() => setSelected(new Set())} aria-label="Clear selection" className="text-slate-400 hover:text-slate-600">
                                 <X className="w-4 h-4" />
                             </button>
                         </div>
@@ -1029,13 +1031,13 @@ export default function UsersPage() {
                 </div>
 
                 {/* Users table */}
-                <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+                <div className="workspace-panel admin-list overflow-hidden">
                     {/* Section header */}
-                    <div className="flex items-center gap-2.5 px-4 py-2.5 border-b border-slate-100 bg-gradient-to-r from-slate-50/60 to-white">
+                    <div className="admin-list-header flex items-center gap-3">
                         <div className="w-6 h-6 rounded-md bg-slate-100 flex items-center justify-center flex-shrink-0">
                             <Users className="w-3.5 h-3.5 text-slate-500" />
                         </div>
-                        <span className="text-[12px] font-700 text-slate-700 flex-1">All Users</span>
+                        <span className="text-sm font-700 flex-1">All Users</span>
                         <span className="text-[12px] text-slate-400 tabular-nums">
                             {meta.total > 0
                                 ? `${(meta.current_page - 1) * meta.per_page + 1}–${Math.min(meta.current_page * meta.per_page, meta.total)} of ${meta.total}`
@@ -1045,12 +1047,12 @@ export default function UsersPage() {
                     </div>
 
                     {/* Table */}
-                    <div className="overflow-x-auto">
+                    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="User directory">
                         <table className="w-full text-sm border-collapse">
                             <thead className="bg-slate-50 border-b border-slate-200">
                                 <tr>
                                     <th className="px-4 py-2.5 w-10">
-                                        <input type="checkbox" checked={allSelected}
+                                        <input type="checkbox" aria-label="Select all users on this page" disabled={!can("users.edit")} checked={allSelected}
                                             ref={el => el && (el.indeterminate = someSelected)}
                                             onChange={toggleAll} className="w-3.5 h-3.5 accent-blue-600" />
                                     </th>
@@ -1063,30 +1065,31 @@ export default function UsersPage() {
                                         { label: 'Branch',       col: 'branch',        cls: 'w-24'     },
                                         { label: 'Status',       col: 'status',        cls: 'w-22'     },
                                         { label: 'Last Login',   col: 'last_login_at', cls: 'w-32'     },
-                                        { label: '',             col: null,            cls: 'w-10'     },
+                                        { label: 'Actions',      col: null,            cls: 'w-10'     },
                                     ].map(({ label, col, cls }) => (
-                                        <th key={label + (col ?? '')}
-                                            onClick={() => col && handleSort(col)}
-                                            className={cn('px-3 py-2.5 text-left text-[10px] font-700 text-slate-500 uppercase tracking-wider whitespace-nowrap', col && 'cursor-pointer hover:text-slate-700 select-none', cls)}>
-                                            {label}{col && <SortIcon col={col} sortBy={sortBy} sortDir={sortDir} />}
+                                        <th key={label + (col ?? '')} scope="col" aria-sort={col === sortBy ? (sortDir === "asc" ? "ascending" : "descending") : undefined}
+                                            className={cn('px-3 py-2.5 text-left text-xs font-600 text-slate-600 whitespace-nowrap', col && 'cursor-pointer hover:text-slate-700 select-none', cls)}>
+                                            {col ? <button type="button" className="inline-flex items-center gap-1" onClick={() => handleSort(col)}>{label}<SortIcon col={col} sortBy={sortBy} sortDir={sortDir} /></button> : label}
                                         </th>
                                     ))}
                                 </tr>
                             </thead>
                             <tbody className="bg-white divide-y divide-slate-100">
                                 {usersQ.isLoading ? (
-                                    <tr><td colSpan={9} className="py-4">
+                                    <tr><td colSpan={10} className="py-4">
                                         <TableSkeleton rows={8} cols={8} />
                                     </td></tr>
+                                ) : usersQ.isError ? (
+                                    <tr><td colSpan={10} className="p-6"><div role="alert" className="admin-error">Unable to load users. <button className="workspace-control" onClick={() => usersQ.refetch()}>Retry</button></div></td></tr>
                                 ) : users.length === 0 ? (
-                                    <tr><td colSpan={9}>
+                                    <tr><td colSpan={10}>
                                         <EmptyState
                                             icon={Users}
                                             title={hasFilters ? 'No users match your filters' : 'No users yet'}
                                             description={hasFilters ? 'Try adjusting your filters.' : 'Create your first user to get started.'}
                                             action={hasFilters
                                                 ? <button onClick={clearFilters} className="px-3 py-1.5 text-[12px] font-600 text-blue-600 border border-blue-200 rounded-lg hover:bg-blue-50 transition-colors">Clear Filters</button>
-                                                : <button onClick={() => { setFormMode('create'); setFormUserId(null); setShowForm(true); }} className="px-3 py-1.5 text-[12px] font-600 text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors">New User</button>
+                                                : can('users.create') ? <button onClick={() => { setFormMode('create'); setFormUserId(null); setShowForm(true); }} className="px-3 py-1.5 text-[12px] font-600 text-white bg-blue-600 rounded-lg hover:bg-blue-700 transition-colors">New User</button> : null
                                             }
                                         />
                                     </td></tr>
@@ -1095,13 +1098,13 @@ export default function UsersPage() {
                                         onClick={() => { setDetailUserId(u.id); setShowDetail(true); }}
                                         className="cursor-pointer transition-colors even:bg-slate-50/70 hover:bg-blue-50/70">
                                         <td className="px-4 py-3" onClick={e => e.stopPropagation()}>
-                                            <input type="checkbox" checked={selected.has(u.id)} onChange={() => toggleRow(u.id)} className="w-3.5 h-3.5 accent-blue-600" />
+                                            <input type="checkbox" aria-label={`Select ${u.name}`} disabled={!can("users.edit")} checked={selected.has(u.id)} onChange={() => toggleRow(u.id)} className="w-3.5 h-3.5 accent-blue-600" />
                                         </td>
                                         <td className="px-3 py-2.5">
                                             <div className="flex items-center gap-2.5">
                                                 <UserAvatar user={u} size="sm" />
                                                 <div className="min-w-0">
-                                                    <div className="text-[13px] font-600 text-slate-800 truncate">{u.name}</div>
+                                                    <div className="text-[13px] font-600 text-slate-800 truncate"><button type="button" className="hover:underline text-left" onClick={e => { e.stopPropagation(); setDetailUserId(u.id); setShowDetail(true); }}>{u.name}</button></div>
                                                     <div className="text-[11px] text-slate-400 truncate">{u.email}</div>
                                                 </div>
                                             </div>
@@ -1114,37 +1117,7 @@ export default function UsersPage() {
                                         <td className="px-3 py-2.5"><StatusBadge status={u.status} /></td>
                                         <td className="px-3 py-2.5 text-[11px] text-slate-500 whitespace-nowrap">{u.last_login_human ?? 'Never'}</td>
                                         <td className="px-3 py-2.5" onClick={e => e.stopPropagation()}>
-                                            <div className="relative">
-                                                <button onClick={() => setOpenMenuId(openMenuId === u.id ? null : u.id)}
-                                                    className="w-6 h-6 rounded flex items-center justify-center hover:bg-slate-100 transition-colors">
-                                                    <MoreVertical className="w-3.5 h-3.5 text-slate-400" />
-                                                </button>
-                                                <AnimatePresence>
-                                                    {openMenuId === u.id && (
-                                                        <motion.div
-                                                            initial={{ opacity: 0, scale: 0.95, y: -4 }}
-                                                            animate={{ opacity: 1, scale: 1, y: 0 }}
-                                                            exit={{ opacity: 0, scale: 0.95, y: -4 }}
-                                                            transition={{ duration: 0.1 }}
-                                                            className="absolute right-0 top-7 w-44 bg-white border border-slate-200 rounded-lg shadow-xl z-30 overflow-hidden"
-                                                        >
-                                                            {[
-                                                                { label: 'Edit',           icon: Edit3,    action: 'edit',     danger: false },
-                                                                { label: 'Reset Password', icon: Key,      action: 'password', danger: false },
-                                                                { label: 'Clone',          icon: Copy,     action: 'clone',    danger: false },
-                                                                { label: u.locked_at ? 'Unlock' : 'Lock', icon: u.locked_at ? Unlock : Lock, action: u.locked_at ? 'unlock' : 'lock', danger: false },
-                                                                { label: u.is_active ? 'Deactivate' : 'Activate', icon: u.is_active ? UserX : UserCheck, action: u.is_active ? 'deactivate' : 'activate', danger: u.is_active },
-                                                                { label: 'Delete', icon: Trash2, action: 'delete', danger: true },
-                                                            ].map(({ label, icon: Icon, action, danger }) => (
-                                                                <button key={action} onClick={() => handleAction(action, u.id, u.name)}
-                                                                    className={cn('w-full flex items-center gap-2.5 px-3 py-2 text-[12px] hover:bg-slate-50 transition-colors text-left', danger ? 'text-red-600 hover:bg-red-50' : 'text-slate-700')}>
-                                                                    <Icon className="w-3.5 h-3.5 flex-shrink-0" />{label}
-                                                                </button>
-                                                            ))}
-                                                        </motion.div>
-                                                    )}
-                                                </AnimatePresence>
-                                            </div>
+                                            <button type="button" className="workspace-control" onClick={() => { setDetailUserId(u.id); setShowDetail(true); }}>{can("users.edit") || can("users.delete") || can("users.create") ? "Manage" : "View"}</button>
                                         </td>
                                     </tr>
                                 ))}
@@ -1199,8 +1172,8 @@ export default function UsersPage() {
                         title={confirmAction.title}
                         message={confirmAction.message}
                         danger={confirmAction.danger}
-                        loading={actionMut.isPending}
-                        onConfirm={() => actionMut.mutate({ type: confirmAction.type, id: confirmAction.id })}
+                        loading={actionMut.isPending || bulkMut.isPending}
+                        onConfirm={() => confirmAction.type === "bulk" ? bulkMut.mutate({ action: bulkAction, user_ids: [...selected] }) : actionMut.mutate({ type: confirmAction.type, id: confirmAction.id })}
                         onClose={() => setConfirmAction(null)}
                     />
                 )}
@@ -1214,7 +1187,7 @@ export default function UsersPage() {
                 {showClone && (
                     <CloneModal
                         userId={showClone}
-                        sourceName={cloneSourceName || users.find(u => u.id === showClone)?.name || 'user'}
+                        sourceName={users.find(u => u.id === showClone)?.name || 'user'}
                         onClose={() => setShowClone(null)}
                     />
                 )}

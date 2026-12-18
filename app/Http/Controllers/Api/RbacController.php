@@ -112,7 +112,7 @@ class RbacController extends Controller
     public function updateRolePermissions(Request $request, int $id): JsonResponse
     {
         $data = $request->validate([
-            'permission_ids'   => 'required|array',
+            'permission_ids'   => 'present|array',
             'permission_ids.*' => 'integer|exists:permissions,id',
         ]);
 
@@ -131,7 +131,7 @@ class RbacController extends Controller
             ->toArray();
 
         $data = $request->validate([
-            'branches'   => 'required|array',
+            'branches'   => 'present|array',
             'branches.*' => ['string', \Illuminate\Validation\Rule::in($tenantBranchKeys)],
         ]);
 

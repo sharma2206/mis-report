@@ -194,14 +194,10 @@ class MISImportController extends Controller
         // Registration range imports cover many dates. Report the current branch's
         // unique registrations and actual coverage alongside latest import metadata.
         if ($result['registration']['status'] === 'success') {
-            $latest = PatientRegistration::query()->where('branch', $branch)
-                ->groupBy('uhid')->selectRaw('MAX(id)');
-            $coverage = PatientRegistration::query()->whereIn('id', $latest)
-                ->selectRaw('COUNT(*) AS total, MIN(registration_date) AS period_from, MAX(registration_date) AS period_to')
-                ->first();
-            $result['registration']['rows'] = (int) $coverage->total;
-            $result['registration']['period_from'] = $coverage->period_from;
-            $result['registration']['period_to'] = $coverage->period_to;
+            $coverage = PatientRegistration::query()->where('branch', $branch)->latestReportVersion();
+            $result['registration']['rows'] = (clone $coverage)->count();
+            $result['registration']['period_from'] = (clone $coverage)->min('registration_date');
+            $result['registration']['period_to'] = (clone $coverage)->max('registration_date');
         }
 
         $froms = array_column($result, 'period_from');

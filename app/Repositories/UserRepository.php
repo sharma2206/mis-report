@@ -15,8 +15,15 @@ use Illuminate\Support\Facades\DB;
 
 class UserRepository
 {
+    public const SORT_COLUMNS = ['id', 'name', 'email', 'employee_id', 'mobile', 'role', 'department', 'branch',
+        'designation', 'employment_status', 'status', 'is_active', 'last_login_at', 'created_at', 'updated_at'];
+
     public function paginate(array $filters = [], int $perPage = 20): LengthAwarePaginator
     {
+        $sort = $filters['sort_by'] ?? 'created_at';
+        $sort = in_array($sort, self::SORT_COLUMNS, true) ? $sort : 'created_at';
+        $direction = strtolower((string) ($filters['sort_dir'] ?? 'desc')) === 'asc' ? 'asc' : 'desc';
+
         return User::query()
             ->forCurrentTenant()
             ->with(['profile', 'userBranches', 'userDepartments', 'roles:id,name,slug,color', 'reportingManager:id,name'])
@@ -45,8 +52,10 @@ class UserRepository
                     default => null,
                 };
             })
-            ->orderBy($filters['sort_by'] ?? 'created_at', $filters['sort_dir'] ?? 'desc')
-            ->paginate($perPage);
+            ->orderBy($sort === 'status' ? 'is_active' : $sort, $direction)
+            ->when($sort === 'status', fn ($query) => $query->orderBy('locked_at', $direction))
+            ->orderBy('id')
+            ->paginate(max(1, min($perPage, 100)));
     }
 
     public function all(array $filters = []): Collection

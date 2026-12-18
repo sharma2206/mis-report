@@ -2,19 +2,24 @@
 
 namespace App\Services;
 
+use App\Models\LabOrder;
+use App\Models\RadiologyOrder;
 use App\Support\TenantContext;
-use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\DB;
 
 class DiagnosticAnalyticsService
 {
     public function overview(string $type, array $branches, string $from, string $to, array $filters): array
     {
-        $table = $type === 'lab' ? 'lab_orders' : 'radiology_orders';
-        $latest = DB::table($table)->where('tenant_id', TenantContext::id())
-            ->whereIn('branch', $branches)->whereBetween('order_date', [$from, $to])
-            ->whereNull('deleted_at')->groupBy('branch', 'identity')->selectRaw('MAX(id) as id');
-        $query = DB::table($table)->whereIn('id', $latest);
+        abort_unless(TenantContext::id(), 403);
+        abort_if($from > $to, 422, 'The end date must be on or after the start date.');
+        $model = match ($type) {
+            'lab' => LabOrder::class,
+            'radiology' => RadiologyOrder::class,
+            default => abort(404),
+        };
+        $query = $model::query()->whereIn('branch', $branches)
+            ->whereBetween('order_date', [$from, $to])->latestReportVersion();
+
         foreach (['departments' => 'department', 'patient_types' => 'patient_type', 'genders' => 'gender',
             'doctors' => 'doctor', 'payers' => 'payer_name', 'service_categories' => 'sub_department'] as $filter => $column) {
             if (!empty($filters[$filter])) {
@@ -22,44 +27,9 @@ class DiagnosticAnalyticsService
             }
         }
 
-        $summary = (clone $query)->selectRaw("
-            COUNT(*) AS total,
-            COUNT(DISTINCT branch, uhid) AS patients,
-            SUM(CASE WHEN LOWER(status) = 'completed' THEN 1 ELSE 0 END) AS completed,
-            SUM(CASE WHEN LOWER(status) = 'in progress' THEN 1 ELSE 0 END) AS in_progress,
-            SUM(CASE WHEN LOWER(status) = 'pending' THEN 1 ELSE 0 END) AS pending,
-            SUM(CASE WHEN LOWER(status) = 'cancelled' THEN 1 ELSE 0 END) AS cancelled,
-            SUM(CASE WHEN LOWER(outsource) = 'yes' THEN 1 ELSE 0 END) AS outsourced,
-            COUNT(tat_minutes) AS tat_count,
-            AVG(tat_minutes) AS avg_tat,
-            COUNT(processing_minutes) AS processing_count,
-            AVG(processing_minutes) AS avg_processing
-        ")->first();
-        $kpis = [];
-        foreach ((array) $summary as $key => $value) {
-            $kpis[$key] = str_starts_with($key, 'avg_') ? ($value === null ? null : round((float) $value, 1)) : (int) $value;
-        }
-
-        $groups = [];
-        foreach (['status', 'stage', 'sub_department', 'patient_type', 'gender', 'payer_group',
+        $groupColumns = ['status', 'stage', 'sub_department', 'patient_type', 'gender', 'payer_group',
             'ordering_department', 'doctor', 'booking_source', $type === 'lab' ? 'sample_type' : 'machine_name',
-            $type === 'lab' ? 'collection_mode' : 'room_name'] as $column) {
-            $groups[$column] = $this->distribution($query, $column);
-        }
-
-        $services = (clone $query)->selectRaw("service_name AS label, COUNT(*) AS count,
-            SUM(CASE WHEN LOWER(status) = 'completed' THEN 1 ELSE 0 END) AS completed,
-            COUNT(tat_minutes) AS tat_count, AVG(tat_minutes) AS avg_tat")
-            ->groupBy('service_name')->orderByDesc('count')->orderBy('service_name')->get()
-            ->map(fn ($row) => [
-                'label' => $row->label, 'count' => (int) $row->count, 'completed' => (int) $row->completed,
-                'tat_count' => (int) $row->tat_count, 'avg_tat' => $row->avg_tat === null ? null : round((float) $row->avg_tat, 1),
-            ]);
-
-        $trend = (clone $query)->selectRaw("order_date AS date, COUNT(*) AS count,
-            SUM(CASE WHEN LOWER(status) = 'completed' THEN 1 ELSE 0 END) AS completed")
-            ->groupBy('order_date')->orderBy('order_date')->get();
-
+            $type === 'lab' ? 'collection_mode' : 'room_name'];
         $phases = $type === 'lab' ? [
             ['Booking to collection', 'booked_at', 'collected_at'],
             ['Collection to acknowledgement', 'collected_at', 'acknowledged_at'],
@@ -75,22 +45,90 @@ class DiagnosticAnalyticsService
             ['Scan end to result entry', 'scan_out_at', 'result_at'],
             ['Result entry to verification', 'result_at', 'verified_at'],
         ];
-        $timings = [];
-        foreach ($phases as [$label, $start, $end]) {
-            $measurement = (clone $query)->whereColumn($end, '>=', $start)
-                ->selectRaw("COUNT(*) AS count, AVG(TIMESTAMPDIFF(MINUTE, $start, $end)) AS average")
-                ->first();
-            $timings[] = ['label' => $label, 'count' => (int) $measurement->count,
-                'average' => $measurement->average === null ? null : round((float) $measurement->average, 1)];
+
+        $columns = array_unique(['id', 'branch', 'uhid', 'order_date', 'service_name', 'outsource', 'tat_minutes',
+            'processing_minutes', ...$groupColumns, ...array_column($phases, 1), ...array_column($phases, 2)]);
+        $kpis = array_fill_keys(['total', 'patients', 'completed', 'in_progress', 'pending', 'cancelled',
+            'outsourced', 'tat_count', 'processing_count'], 0);
+        $groups = array_fill_keys($groupColumns, []);
+        $timings = array_map(fn ($phase) => ['label' => $phase[0], 'count' => 0, 'minutes' => 0], $phases);
+        $patients = $services = $trend = [];
+        $tatTotal = $processingTotal = 0;
+
+        foreach ($query->select($columns)->toBase()->lazyById(5000) as $row) {
+            $kpis['total']++;
+            if ($row->uhid !== null) {
+                $patients[mb_strtolower($row->branch).'|'.mb_strtolower($row->uhid)] = true;
+            }
+            $status = strtolower((string) $row->status);
+            $completed = (int) ($status === 'completed');
+            $kpis['completed'] += $completed;
+            $kpis['in_progress'] += (int) ($status === 'in progress');
+            $kpis['pending'] += (int) ($status === 'pending');
+            $kpis['cancelled'] += (int) ($status === 'cancelled');
+            $kpis['outsourced'] += (int) (strtolower((string) $row->outsource) === 'yes');
+
+            $serviceKey = mb_strtolower((string) $row->service_name);
+            $services[$serviceKey] ??= ['label' => $row->service_name, 'count' => 0, 'completed' => 0, 'tat_count' => 0, 'tat_total' => 0];
+            $services[$serviceKey]['count']++;
+            $services[$serviceKey]['completed'] += $completed;
+            if ($row->tat_minutes !== null) {
+                $kpis['tat_count']++;
+                $tatTotal += (int) $row->tat_minutes;
+                $services[$serviceKey]['tat_count']++;
+                $services[$serviceKey]['tat_total'] += (int) $row->tat_minutes;
+            }
+            if ($row->processing_minutes !== null) {
+                $kpis['processing_count']++;
+                $processingTotal += (int) $row->processing_minutes;
+            }
+
+            $date = $row->order_date;
+            $trend[$date] ??= ['date' => $date, 'count' => 0, 'completed' => 0];
+            $trend[$date]['count']++;
+            $trend[$date]['completed'] += $completed;
+
+            foreach ($groupColumns as $column) {
+                $label = $row->$column === null || $row->$column === '' ? 'Unknown' : $row->$column;
+                $key = mb_strtolower($label);
+                $groups[$column][$key] ??= ['label' => $label, 'count' => 0];
+                $groups[$column][$key]['count']++;
+            }
+            foreach ($phases as $index => [, $start, $end]) {
+                if ($row->$start === null || $row->$end === null || $row->$end < $row->$start) {
+                    continue;
+                }
+                $timings[$index]['count']++;
+                $timings[$index]['minutes'] += intdiv(strtotime($row->$end.' UTC') - strtotime($row->$start.' UTC'), 60);
+            }
         }
 
-        return ['kpis' => $kpis, 'groups' => $groups, 'services' => $services, 'trend' => $trend, 'timings' => $timings];
+        $kpis['patients'] = count($patients);
+        $kpis['avg_tat'] = $this->average($tatTotal, $kpis['tat_count']);
+        $kpis['avg_processing'] = $this->average($processingTotal, $kpis['processing_count']);
+        foreach ($groups as &$group) {
+            $group = collect($group)->sortBy([['count', 'desc'], ['label', 'asc']])->values()->all();
+        }
+        unset($group);
+        foreach ($services as &$service) {
+            $service['avg_tat'] = $this->average($service['tat_total'], $service['tat_count']);
+            unset($service['tat_total']);
+        }
+        unset($service);
+        foreach ($timings as &$timing) {
+            $timing['average'] = $this->average($timing['minutes'], $timing['count']);
+            unset($timing['minutes']);
+        }
+        unset($timing);
+        ksort($trend);
+
+        return ['kpis' => $kpis, 'groups' => $groups,
+            'services' => collect($services)->sortBy([['count', 'desc'], ['label', 'asc']])->values()->all(),
+            'trend' => array_values($trend), 'timings' => $timings];
     }
 
-    private function distribution(Builder $query, string $column): array
+    private function average(int $total, int $count): ?float
     {
-        return (clone $query)->selectRaw("COALESCE(NULLIF($column, ''), 'Unknown') AS label, COUNT(*) AS count")
-            ->groupBy('label')->orderByDesc('count')->orderBy('label')->get()
-            ->map(fn ($row) => ['label' => $row->label, 'count' => (int) $row->count])->all();
+        return $count > 0 ? round($total / $count, 1) : null;
     }
 }

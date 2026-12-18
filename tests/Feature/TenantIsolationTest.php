@@ -91,5 +91,7 @@ class TenantIsolationTest extends TestCase
         )->pluck('email');
 
         $this->assertFalse($emails->contains('other@hospital.test'));
+        $this->getJson('/api/v1/users?sort_by='.urlencode("name' OR 1=1 --"))->assertUnprocessable();
+        $this->getJson('/api/v1/users?sort_by=status&sort_dir=asc')->assertOk();
     }
 }

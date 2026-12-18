@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Resources\UserResource;
 use App\Models\HospitalBranch;
+use App\Repositories\UserRepository;
 use App\Services\UserService;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
@@ -33,6 +34,11 @@ class UserController extends Controller
     // GET /api/v1/users
     public function index(Request $request): JsonResponse
     {
+        $request->validate([
+            'sort_by' => ['sometimes', 'string', Rule::in(UserRepository::SORT_COLUMNS)],
+            'sort_dir' => ['sometimes', 'string', Rule::in(['asc', 'desc'])],
+            'per_page' => ['sometimes', 'integer', 'min:1'],
+        ]);
         $filters = array_filter([
             'search'            => $request->query('search'),
             'branch'            => $request->query('branch'),

@@ -140,7 +140,6 @@ Route::prefix('v1')->group(function () use ($date) {
             Route::get('/analytics/encounters', [AnalyticsController::class, 'encounterAnalytics'])
                 ->middleware('permission:dashboard.view');
             Route::get('/analytics/diagnostics/{type}', [\App\Http\Controllers\Api\DiagnosticAnalyticsController::class, 'index'])
-                ->whereIn('type', ['lab', 'radiology'])
                 ->middleware('permission:operational.view|departments.view');
             Route::get('/analytics/registrations', [\App\Http\Controllers\Api\PatientRegistrationAnalyticsController::class, 'index'])
                 ->middleware('permission:dashboard.view|operational.view');

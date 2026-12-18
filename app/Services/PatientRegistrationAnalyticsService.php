@@ -3,153 +3,250 @@
 namespace App\Services;
 
 use App\Models\BillItem;
+use App\Models\ErAdmission;
+use App\Models\IpAdmission;
+use App\Models\LabOrder;
+use App\Models\PatientRegistration;
+use App\Models\RadiologyOrder;
+use App\Models\Surgery;
 use App\Support\TenantContext;
 use Carbon\CarbonImmutable;
-use Illuminate\Database\Query\Builder;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Query\JoinClause;
 
 class PatientRegistrationAnalyticsService
 {
-    public function overview(array $branches, string $from, string $to, array $filters): array
+    private const GROUP_COLUMNS = [
+        'gender', 'status', 'registration_type', 'marital_status', 'nationality', 'city', 'state', 'country',
+        'postal_code', 'payer_type', 'payer_name', 'payer_group', 'lead_source', 'lead_source_name',
+        'referral_type', 'registered_by', 'department', 'sub_department', 'branch',
+    ];
+
+    public function overview(array $branches, string $from, string $to, array $filters, bool $includeRevenue = true): array
     {
-        $tenant = TenantContext::id();
-        abort_unless($tenant, 403);
-        $latest = DB::table('patient_registrations')->where('tenant_id', $tenant)
-            ->whereIn('branch', $branches)->whereNull('deleted_at')
-            ->groupBy('branch', 'uhid')->selectRaw('MAX(id)');
-        $query = DB::table('patient_registrations')->whereIn('id', $latest)
-            ->whereBetween('registration_date', [$from, $to]);
+        abort_unless(TenantContext::id(), 403);
+        abort_if($from > $to, 422, 'The end date must be on or after the start date.');
+        $query = PatientRegistration::query()->whereIn('branch', $branches)
+            ->whereBetween('registration_date', [$from, $to])->latestReportVersion();
         foreach (['departments' => 'department', 'genders' => 'gender', 'payers' => 'payer_name', 'referral_source' => 'lead_source'] as $key => $column) {
             if (!empty($filters[$key])) {
                 $query->whereIn($column, $filters[$key]);
             }
         }
 
-        $summary = (clone $query)->selectRaw("
-            COUNT(*) AS total,
-            SUM(CASE WHEN LOWER(status) = 'active' THEN 1 ELSE 0 END) AS active,
-            SUM(CASE WHEN LOWER(status) = 'deactivated' THEN 1 ELSE 0 END) AS deactivated,
-            SUM(CASE WHEN LOWER(registration_fee) = 'yes' THEN 1 ELSE 0 END) AS fee_yes,
-            SUM(CASE WHEN LOWER(registration_fee) = 'no' THEN 1 ELSE 0 END) AS fee_no,
-            SUM(CASE WHEN LOWER(lead_source) = 'self' THEN 1 ELSE 0 END) AS self,
-            COUNT(DISTINCT registered_by) AS staff,
-            COUNT(DISTINCT postal_code) AS postal_codes,
-            SUM(has_mobile) AS mobile,
-            SUM(has_email) AS email,
-            SUM(has_whatsapp) AS whatsapp,
-            SUM(abha_linked) AS abha_linked,
-            SUM(CASE WHEN LOWER(dnd) = 'yes' THEN 1 ELSE 0 END) AS dnd
-        ")->first();
-        $kpis = array_map(fn ($value) => (int) $value, (array) $summary);
-        $days = CarbonImmutable::parse($from)->diffInDays(CarbonImmutable::parse($to)) + 1;
+        $kpis = array_fill_keys(['total', 'active', 'deactivated', 'fee_yes', 'fee_no', 'self', 'staff',
+            'postal_codes', 'mobile', 'email', 'whatsapp', 'abha_linked', 'dnd'], 0);
+        $groups = array_fill_keys([...self::GROUP_COLUMNS, 'age'], []);
+        $daily = $heatmap = $staff = $postalCodes = [];
+        $hours = array_fill(0, 24, 0);
+        $columns = ['id', 'registration_date', 'registered_at', 'age_years', 'registration_fee',
+            'has_mobile', 'has_email', 'has_whatsapp', 'abha_linked', 'dnd', ...self::GROUP_COLUMNS];
+
+        // Read the selected cohort once, in bounded batches, without model hydration.
+        foreach ((clone $query)->select($columns)->toBase()->lazyById(5000) as $row) {
+            $kpis['total']++;
+            $status = strtolower((string) $row->status);
+            $fee = strtolower((string) $row->registration_fee);
+            $kpis['active'] += (int) ($status === 'active');
+            $kpis['deactivated'] += (int) ($status === 'deactivated');
+            $kpis['fee_yes'] += (int) ($fee === 'yes');
+            $kpis['fee_no'] += (int) ($fee === 'no');
+            $kpis['self'] += (int) (strtolower((string) $row->lead_source) === 'self');
+            $kpis['mobile'] += (int) $row->has_mobile;
+            $kpis['email'] += (int) $row->has_email;
+            $kpis['whatsapp'] += (int) $row->has_whatsapp;
+            $kpis['abha_linked'] += (int) $row->abha_linked;
+            $kpis['dnd'] += (int) (strtolower((string) $row->dnd) === 'yes');
+
+            if ($row->registered_by !== null) {
+                $staff[mb_strtolower($row->registered_by)] = true;
+            }
+            if ($row->postal_code !== null) {
+                $postalCodes[mb_strtolower($row->postal_code)] = true;
+            }
+
+            $date = $row->registration_date;
+            $daily[$date] = ($daily[$date] ?? 0) + 1;
+            $registered = CarbonImmutable::parse($row->registered_at);
+            $hour = $registered->hour;
+            $weekday = $registered->dayOfWeek;
+            $hours[$hour]++;
+            $heatmap[$weekday][$hour] = ($heatmap[$weekday][$hour] ?? 0) + 1;
+
+            foreach (self::GROUP_COLUMNS as $column) {
+                $this->incrementGroup($groups[$column], $row->$column);
+            }
+            $age = match (true) {
+                $row->age_years === null => 'Unknown',
+                $row->age_years <= 18 => '0-18',
+                $row->age_years <= 40 => '19-40',
+                $row->age_years <= 60 => '41-60',
+                default => '61+',
+            };
+            $this->incrementGroup($groups['age'], $age);
+        }
+
+        $kpis['staff'] = count($staff);
+        $kpis['postal_codes'] = count($postalCodes);
+        $start = CarbonImmutable::parse($from);
+        $end = CarbonImmutable::parse($to);
+        $days = $start->diffInDays($end) + 1;
         $kpis['daily_average'] = round($kpis['total'] / $days, 1);
         $kpis['fee_rate'] = $kpis['fee_yes'] + $kpis['fee_no'] > 0
             ? round(100 * $kpis['fee_yes'] / ($kpis['fee_yes'] + $kpis['fee_no']), 1) : null;
 
-        $daily = (clone $query)->selectRaw('registration_date AS date, COUNT(*) AS count')
-            ->groupBy('registration_date')->orderBy('registration_date')->get()->keyBy('date');
         $trend = [];
-        for ($day = CarbonImmutable::parse($from); $day->lte(CarbonImmutable::parse($to)); $day = $day->addDay()) {
-            $date = $day->toDateString();
-            $trend[] = ['date' => $date, 'count' => (int) ($daily->get($date)->count ?? 0)];
+        if ($days <= 366) {
+            for ($day = $start; $day->lte($end); $day = $day->addDay()) {
+                $date = $day->toDateString();
+                $trend[] = ['date' => $date, 'count' => $daily[$date] ?? 0];
+            }
+        } else {
+            // Avoid creating an unbounded list of empty dates for historical ranges.
+            ksort($daily);
+            foreach ($daily as $date => $count) {
+                $trend[] = compact('date', 'count');
+            }
         }
         $kpis['peak_day'] = collect($trend)->sortByDesc('count')->first();
-
-        $hours = (clone $query)->selectRaw('HOUR(registered_at) AS hour, COUNT(*) AS count')
-            ->groupBy('hour')->get()->keyBy('hour');
         $hourly = [];
-        foreach (range(0, 23) as $hour) {
-            $hourly[] = ['hour' => $hour, 'count' => (int) ($hours->get($hour)->count ?? 0)];
+        foreach ($hours as $hour => $count) {
+            $hourly[] = ['hour' => $hour, 'count' => $count];
         }
         $kpis['peak_hour'] = collect($hourly)->sortByDesc('count')->first();
 
-        $groups = [];
-        foreach (['gender', 'status', 'registration_type', 'marital_status', 'nationality', 'city', 'state', 'country',
-            'postal_code', 'payer_type', 'payer_name', 'payer_group', 'lead_source', 'lead_source_name',
-            'referral_type', 'registered_by', 'department', 'sub_department', 'branch'] as $column) {
-            $groups[$column] = $this->distribution($query, $column);
+        $heatmapRows = [];
+        ksort($heatmap);
+        foreach ($heatmap as $weekday => $counts) {
+            ksort($counts);
+            foreach ($counts as $hour => $count) {
+                $heatmapRows[] = compact('weekday', 'hour', 'count');
+            }
         }
-        $age = "CASE WHEN age_years IS NULL THEN 'Unknown' WHEN age_years <= 18 THEN '0-18'
-            WHEN age_years <= 40 THEN '19-40' WHEN age_years <= 60 THEN '41-60' ELSE '61+' END";
-        $groups['age'] = $this->distribution($query, $age);
-        $heatmap = (clone $query)->selectRaw('DAYOFWEEK(registered_at) - 1 AS weekday, HOUR(registered_at) AS hour, COUNT(*) AS count')
-            ->groupBy('weekday', 'hour')->get();
+        foreach ($groups as &$group) {
+            $group = collect($group)->sortBy([['count', 'desc'], ['label', 'asc']])->values()->all();
+        }
+        unset($group);
 
         return [
-            'kpis' => $kpis, 'trend' => $trend, 'hourly' => $hourly, 'heatmap' => $heatmap,
+            'kpis' => $kpis, 'trend' => $trend, 'hourly' => $hourly, 'heatmap' => $heatmapRows,
             'groups' => $groups,
-            'conversion' => $this->conversion($query, $branches, $from, $to, $filters['departments'] ?? [], $kpis['total']),
+            'conversion' => $this->conversion($query, $branches, $from, $to, $filters['departments'] ?? [], $kpis['total'], $includeRevenue),
         ];
     }
 
-    private function distribution(Builder $query, string $expression): array
+    private function incrementGroup(array &$group, ?string $value): void
     {
-        return (clone $query)->selectRaw("COALESCE(NULLIF(($expression), ''), 'Unknown') AS label, COUNT(*) AS count")
-            ->groupBy('label')->orderByDesc('count')->orderBy('label')->get()
-            ->map(fn ($row) => ['label' => $row->label, 'count' => (int) $row->count])->all();
+        $label = $value === null || $value === '' ? 'Unknown' : $value;
+        $key = mb_strtolower($label);
+        $group[$key] ??= ['label' => $label, 'count' => 0];
+        $group[$key]['count']++;
     }
 
-    private function conversion(Builder $registrations, array $branches, string $from, string $to, array $departments, int $total): array
+    private function conversion(Builder $registrations, array $branches, string $from, string $to, array $departments, int $total, bool $includeRevenue): array
     {
-        $cohort = (clone $registrations)->selectRaw('branch AS cohort_branch, uhid AS cohort_uhid, registration_date AS registration_day,
-            COALESCE(NULLIF(lead_source, \'\'), \'Unknown\') AS lead_channel');
-
+        $cohort = (clone $registrations)->select([
+            'branch as cohort_branch', 'uhid as cohort_uhid', 'registration_date as registration_day', 'lead_source as lead_channel',
+        ]);
         $sources = [
-            'op' => ['bill_items', 'bill_date', 'treating_department'],
-            'ip' => ['ip_admissions', 'admission_date', 'treating_department'],
-            'er' => ['er_admissions', 'admission_date', 'treating_department'],
-            'surgery' => ['surgeries', 'surgery_date', 'surgery_department'],
-            'lab' => ['lab_orders', 'order_date', 'department'],
-            'radiology' => ['radiology_orders', 'order_date', 'department'],
+            'op' => [BillItem::class, 'bill_date', 'treating_department'],
+            'ip' => [IpAdmission::class, 'admission_date', 'treating_department'],
+            'er' => [ErAdmission::class, 'admission_date', 'treating_department'],
+            'surgery' => [Surgery::class, 'surgery_date', 'surgery_department'],
+            'lab' => [LabOrder::class, 'order_date', 'department'],
+            'radiology' => [RadiologyOrder::class, 'order_date', 'department'],
         ];
         $metrics = [];
-        $bills = null;
-        foreach ($sources as $key => [$table, $date, $department]) {
-            $source = DB::table($table)->where('tenant_id', TenantContext::id())
-                ->whereIn('branch', $branches)->whereBetween($date, [$from, $to])->whereNull('deleted_at');
+        $billing = ['revenue' => null, 'repeat_op_patients' => null, 'lead_revenue' => [], 'op_patients' => null];
+        foreach ($sources as $key => [$model, $date, $department]) {
+            $source = $model::query()->whereIn('branch', $branches)->whereBetween($date, [$from, $to]);
             if ($departments) {
                 $source->whereIn($department, $departments);
             }
             $available = (clone $source)->exists();
-            if (in_array($key, ['lab', 'radiology'], true)) {
-                $latest = (clone $source)->groupBy('branch', 'identity')->selectRaw('MAX(id)');
-                $source->whereIn('id', $latest);
+            $count = null;
+            if ($available && $total === 0) {
+                $count = 0;
+                if ($key === 'op') {
+                    $billing = ['revenue' => $includeRevenue ? 0 : null, 'repeat_op_patients' => 0,
+                        'lead_revenue' => [], 'op_patients' => 0];
+                }
+            } elseif ($available) {
+                if (in_array($key, ['lab', 'radiology'], true)) {
+                    $source->latestReportVersion();
+                }
+                $table = $source->getModel()->getTable();
+                $matched = $source->joinSub(clone $cohort, 'cohort', function (JoinClause $join) use ($table, $date) {
+                    $join->on($table.'.branch', '=', 'cohort_branch')
+                        ->on($table.'.uhid', '=', 'cohort_uhid')
+                        ->on($table.'.'.$date, '>=', 'registration_day');
+                });
+                if ($key === 'op') {
+                    $billing = $this->billingMetrics($matched, $includeRevenue);
+                    $count = $billing['op_patients'];
+                } else {
+                    if ($key === 'surgery') {
+                        $matched->where('status', 'like', '%Completed%');
+                    } else {
+                        $matched->where(fn ($q) => $q->whereNull('status')->orWhere('status', 'not like', '%Cancel%'));
+                    }
+                    $count = $matched->distinct()->count(['cohort_branch', 'cohort_uhid']);
+                }
             }
-            $matched = $source->joinSub(clone $cohort, 'cohort', function ($join) use ($table, $date) {
-                $join->on("$table.branch", '=', 'cohort_branch')
-                    ->on("$table.uhid", '=', 'cohort_uhid')
-                    ->on("$table.$date", '>=', 'registration_day');
-            });
-            if ($key === 'op') {
-                $bills = clone $matched;
-                $matched->where('patient_type', 'OP')->whereIn('status', ['Sale', 'Active'])
-                    ->where('service_type', '<>', 'Pharmacy');
-            } elseif ($key === 'surgery') {
-                $matched->where('status', 'like', '%Completed%');
-            } else {
-                $matched->where(fn ($q) => $q->whereNull('status')->orWhere('status', 'not like', '%Cancel%'));
-            }
-            $count = $available ? (int) (clone $matched)->selectRaw('COUNT(DISTINCT cohort_branch, cohort_uhid) AS patients')->first()->patients : null;
             $metrics[$key] = ['available' => $available, 'patients' => $count,
                 'rate' => $count !== null && $total ? round(100 * $count / $total, 1) : null];
         }
 
-        $revenue = null;
-        $repeat = null;
-        $channels = [];
-        if ($bills && $metrics['op']['available']) {
-            $sales = (clone $bills)->whereIn('status', ['Sale', 'Active', 'Refund']);
-            $revenue = round((float) $sales->sum('net_amount'), 2);
-            $channels = (clone $sales)->selectRaw('lead_channel AS label, COUNT(DISTINCT cohort_branch, cohort_uhid) AS patients, SUM(net_amount) AS revenue')
-                ->groupBy('lead_channel')->orderByDesc('revenue')->get();
-            $visits = (clone $bills)->whereIn('status', ['Sale', 'Active'])->where('patient_type', 'OP')
-                ->where('service_type', '<>', 'Pharmacy')->whereNotNull('visit_id')->where('visit_id', '<>', '')
-                ->groupBy('cohort_branch', 'cohort_uhid')->havingRaw('COUNT(DISTINCT visit_id) >= 2')
-                ->select('cohort_branch', 'cohort_uhid');
-            $repeat = DB::query()->fromSub($visits, 'repeat_visits')->count();
+        return ['metrics' => $metrics, 'revenue' => $billing['revenue'],
+            'revenue_per_registration' => $billing['revenue'] !== null && $total ? round($billing['revenue'] / $total, 2) : null,
+            'repeat_op_patients' => $billing['repeat_op_patients'], 'lead_revenue' => $billing['lead_revenue']];
+    }
+
+    private function billingMetrics(Builder $matched, bool $includeRevenue): array
+    {
+        $cents = 0;
+        $channels = $billedPatients = $opPatients = $firstVisits = $repeatPatients = [];
+        $columns = ['bill_items.id', 'cohort_branch', 'cohort_uhid', 'patient_type', 'service_type', 'status', 'visit_id'];
+        if ($includeRevenue) {
+            $columns = [...$columns, 'lead_channel', 'net_amount'];
         }
-        return ['metrics' => $metrics, 'revenue' => $revenue,
-            'revenue_per_registration' => $revenue !== null && $total ? round($revenue / $total, 2) : null,
-            'repeat_op_patients' => $repeat, 'lead_revenue' => $channels];
+        $rows = $matched->netRevenue()->select($columns)->toBase()->lazyById(10000, 'bill_items.id', 'id');
+
+        // Aggregate matched billing lines once, using integer cents and bounded batches.
+        foreach ($rows as $row) {
+            $patient = mb_strtolower($row->cohort_branch).'|'.mb_strtolower($row->cohort_uhid);
+            if ($includeRevenue) {
+                $label = $row->lead_channel === null || $row->lead_channel === '' ? 'Unknown' : $row->lead_channel;
+                $channel = mb_strtolower($label);
+                $amount = (int) round((float) $row->net_amount * 100);
+                $cents += $amount;
+                $channels[$channel] ??= ['label' => $label, 'patients' => 0, 'revenue' => 0];
+                $channels[$channel]['revenue'] += $amount;
+                if (!isset($billedPatients[$patient])) {
+                    $billedPatients[$patient] = true;
+                    $channels[$channel]['patients']++;
+                }
+            }
+
+            if (strtolower((string) $row->patient_type) !== 'op' || $row->service_type === null
+                || strtolower($row->service_type) === 'pharmacy' || !in_array(strtolower($row->status), ['sale', 'active'], true)) {
+                continue;
+            }
+            $opPatients[$patient] = true;
+            if ($row->visit_id !== null && $row->visit_id !== '') {
+                $visit = mb_strtolower($row->visit_id);
+                $firstVisits[$patient] ??= $visit;
+                if ($firstVisits[$patient] !== $visit) {
+                    $repeatPatients[$patient] = true;
+                }
+            }
+        }
+        foreach ($channels as &$channel) {
+            $channel['revenue'] /= 100;
+        }
+        unset($channel);
+
+        return ['revenue' => $includeRevenue ? $cents / 100 : null, 'repeat_op_patients' => count($repeatPatients),
+            'op_patients' => count($opPatients), 'lead_revenue' => collect($channels)->sortByDesc('revenue')->values()->all()];
     }
 }

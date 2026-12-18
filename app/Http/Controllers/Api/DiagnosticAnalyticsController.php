@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Http\Requests\AnalyticsRequest;
 use App\Services\DiagnosticAnalyticsService;
 use Illuminate\Http\JsonResponse;
+use Carbon\CarbonImmutable;
 
 class DiagnosticAnalyticsController extends Controller
 {
@@ -14,11 +15,13 @@ class DiagnosticAnalyticsController extends Controller
         $allowed = $request->attributes->get('allowed_branches', []);
         $selected = $request->branches();
         $branches = $selected === 'all' ? $allowed : array_values(array_intersect($allowed, $selected));
+        $to = $request->validated('to') ?? now()->toDateString();
+        $from = $request->validated('from') ?? CarbonImmutable::parse($to)->startOfMonth()->toDateString();
 
         return response()->json(['success' => true, 'data' => $service->overview(
             $type, $branches,
-            $request->validated('from') ?? now()->startOfMonth()->toDateString(),
-            $request->validated('to') ?? now()->toDateString(),
+            $from,
+            $to,
             $request->filters(),
         )]);
     }

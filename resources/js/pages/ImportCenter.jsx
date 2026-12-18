@@ -559,7 +559,7 @@ export default function ImportCenter() {
     // ── Topbar ────────────────────────────────────────────────────────────────
     const topbar = (
         <div className="border-b border-[var(--color-border)] bg-[var(--color-surface)]">
-            <PageHeader title="Import Center" icon={Upload} description="Upload and validate KareXpert CSV reports."
+            <PageHeader title="Data Imports" icon={Upload} description="Upload and validate KareXpert CSV reports."
                 actions={<button type="button" className="workspace-control" onClick={() => { setHistoryType(null); setHistoryOpen(true); }}>
                     <History className="size-4" aria-hidden="true" /> Import history
                 </button>} />

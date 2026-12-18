@@ -161,7 +161,7 @@ export default function BRMReport() {
 
 
     return (
-        <AppLayout topbar={<PageHeader title="Doctor-wise BRM" icon={BarChart3}
+        <AppLayout topbar={<PageHeader title="Doctor Revenue" icon={BarChart3}
             description="Review revenue and activity by doctor or department."
             actions={can("brm_report.export") && (
                 <>

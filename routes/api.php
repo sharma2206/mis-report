@@ -95,9 +95,9 @@ Route::prefix('v1')->group(function () use ($date) {
             ->middleware('permission:dashboard.view');
         Route::get('/kpis/{code}', [KpiController::class, 'show'])
             ->where('code', '[A-Za-z0-9_]+')
-            ->middleware(['branch.access', 'permission:dashboard.view']);
+            ->middleware(['branch.access', 'department.access', 'permission:dashboard.view']);
         Route::get('/source-capabilities', [IntelligenceFoundationController::class, 'sourceCapabilities'])
-            ->middleware('permission:dashboard.view|settings.view');
+            ->middleware(['branch.access', 'permission:dashboard.view|settings.view']);
 
         // ── Branch-scoped analytics & data-quality ─────────────────────────
         Route::middleware(['branch.access', 'department.access'])->group(function () use ($date) {

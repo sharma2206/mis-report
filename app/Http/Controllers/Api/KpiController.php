@@ -6,7 +6,7 @@ use App\Models\KpiDefinition;
 use App\Services\KpiEngine;
 use App\Support\TenantContext;
 use Illuminate\Http\JsonResponse;
-use Illuminate\Http\Request;
+use App\Http\Requests\AnalyticsRequest;
 use Illuminate\Routing\Controller;
 use Illuminate\Validation\Rule;
 
@@ -19,7 +19,8 @@ class KpiController extends Controller
         $definitions = KpiDefinition::query()
             ->where('is_active', true)
             ->orderBy('sort_order')
-            ->get(['code', 'name', 'description', 'source', 'format', 'calculator']);
+            ->get(['code', 'name', 'description', 'source', 'format', 'calculator', 'updated_at'])
+            ->map(fn (KpiDefinition $definition) => $definition->toArray() + $this->engine->methodology($definition));
 
         return response()->json([
             'success' => true,
@@ -27,7 +28,7 @@ class KpiController extends Controller
         ]);
     }
 
-    public function show(Request $request, string $code): JsonResponse
+    public function show(AnalyticsRequest $request, string $code): JsonResponse
     {
         $data = $request->validate([
             'branch' => [
@@ -40,7 +41,7 @@ class KpiController extends Controller
                 ),
             ],
             'from'   => 'required|date_format:Y-m-d',
-            'to'     => 'nullable|date_format:Y-m-d',
+            'to'     => 'nullable|date_format:Y-m-d|after_or_equal:from',
         ]);
 
         $definition = KpiDefinition::query()
@@ -53,6 +54,7 @@ class KpiController extends Controller
             $data['branch'],
             $data['from'],
             $data['to'] ?? null,
+            $request->filters(),
         );
 
         return response()->json([
@@ -63,7 +65,10 @@ class KpiController extends Controller
                 'format' => $definition->format,
                 'source' => $definition->source,
                 'value'  => $value,
-            ],
+                'from' => $data['from'],
+                'to' => $data['to'] ?? $data['from'],
+                'calculated_at' => now()->toISOString(),
+            ] + $this->engine->methodology($definition),
         ]);
     }
 }

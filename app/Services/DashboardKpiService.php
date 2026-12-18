@@ -58,8 +58,7 @@ class DashboardKpiService
 
         return round((float) CashierCollection::where('branch', $this->branchValue($branch))
             ->applyFilters($filters)
-            ->whereDate('collection_date', '>=', $from)
-            ->whereDate('collection_date', '<=', $to)
+            ->whereBetween('collection_date', [$from, $to])
             ->sum('paid_amount'), 2);
     }
 
@@ -69,9 +68,8 @@ class DashboardKpiService
         $to ??= $from;
 
         return round((float) PackageConsumption::where('branch', $this->branchValue($branch))
-            // Note: If you implement applyFilters in PackageConsumption, add it here.
-            ->whereDate('consumption_date', '>=', $from)
-            ->whereDate('consumption_date', '<=', $to)
+            ->when($filters['departments'] ?? [], fn ($q, $departments) => $q->whereIn('department', $departments))
+            ->whereBetween('consumption_date', [$from, $to])
             ->sum('amount'), 2);
     }
 
@@ -79,12 +77,15 @@ class DashboardKpiService
     {
         if (!$this->sourceAvailable($branch, $from, $to, 'bill')) return null;
 
-        return $this->billBase($branch, $from, $to, $filters)
-            ->where('patient_type', 'OP')
-            ->saleStatus()
-            ->whereNotNull('uhid')
-            ->selectRaw('COUNT(DISTINCT COALESCE(NULLIF(visit_id, ""), uhid)) as visit_count')
-            ->value('visit_count');
+        $sales = $this->billBase($branch, $from, $to, $filters)
+            ->where('patient_type', 'OP')->saleStatus()->whereNotNull('uhid');
+
+        // UNION deduplicates visit keys across both sources, including fallback UHIDs.
+        $visits = (clone $sales)->where('visit_id', '<>', '')->select('visit_id');
+        $fallback = $sales->where(fn (Builder $q) => $q->whereNull('visit_id')->orWhere('visit_id', ''))
+            ->select('uhid');
+
+        return $sales->getConnection()->query()->fromSub($visits->union($fallback), 'visits')->count();
     }
 
     /**
@@ -99,8 +100,7 @@ class DashboardKpiService
 
         return IpAdmission::where('branch', $this->branchValue($branch))
             ->applyFilters($filters)
-            ->whereDate('admission_date', '>=', $from)
-            ->whereDate('admission_date', '<=', $to)
+            ->whereBetween('admission_date', [$from, $to])
             ->count();
     }
 
@@ -127,8 +127,7 @@ class DashboardKpiService
 
         return ErAdmission::where('branch', $this->branchValue($branch))
             ->applyFilters($filters)
-            ->whereDate('admission_date', '>=', $from)
-            ->whereDate('admission_date', '<=', $to)
+            ->whereBetween('admission_date', [$from, $to])
             ->count();
     }
 
@@ -136,14 +135,15 @@ class DashboardKpiService
      * Currently admitted patients as of $date: admitted on/before $date and
      * not yet discharged (or discharged after $date).
      */
-    public function calculateBedsOccupied(Branch|string $branch, string $date, ?array $sources = null): ?int
+    public function calculateBedsOccupied(Branch|string $branch, string $date, ?array $sources = null, array $filters = []): ?int
     {
         if (!$this->everUploaded($branch, 'ip')) return null;
 
         return IpAdmission::where('branch', $this->branchValue($branch))
-            ->whereDate('admission_date', '<=', $date)
+            ->applyFilters($filters)
+            ->where('admission_date', '<=', $date)
             ->where(function (Builder $q) use ($date) {
-                $q->whereNull('discharge_date')->orWhereDate('discharge_date', '>', $date);
+                $q->whereNull('discharge_date')->orWhere('discharge_date', '>=', \Carbon\CarbonImmutable::parse($date)->addDay()->toDateString());
             })
             ->count();
     }
@@ -156,7 +156,7 @@ class DashboardKpiService
         $beds = (int) HospitalBranch::query()
             ->where('key', $this->branchValue($branch))
             ->value('bed_count');
-        return $beds > 0 ? round(($occupied / $beds) * 100, 2) : 0.0;
+        return $beds > 0 ? round(($occupied / $beds) * 100, 2) : null;
     }
 
     /**
@@ -181,8 +181,7 @@ class DashboardKpiService
 
         return BillItem::where('branch', $this->branchValue($branch))
             ->applyFilters($filters)
-            ->whereDate('bill_date', '>=', $from)
-            ->whereDate('bill_date', '<=', $to);
+            ->whereBetween('bill_date', [$from, $to]);
     }
 
     /**

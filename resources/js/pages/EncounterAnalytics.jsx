@@ -165,7 +165,7 @@ export default function EncounterAnalytics() {
     });
 
     return (
-        <AppLayout topbar={<PageHeader title="OP / IP / ER Analytics" icon={Activity}
+        <AppLayout topbar={<PageHeader title="Patient Encounters" icon={Activity}
             description="Review patient activity and net billed revenue by care setting." />}>
             <main className="flex-1 space-y-4 overflow-y-auto p-4 sm:p-6">
                 <PageDateBar from={from} to={to} onRange={setPageRange}

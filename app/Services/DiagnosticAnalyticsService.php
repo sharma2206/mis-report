@@ -20,16 +20,34 @@ class DiagnosticAnalyticsService
         $query = $model::query()->whereIn('branch', $branches)
             ->whereBetween('order_date', [$from, $to])->latestReportVersion();
 
-        foreach (['departments' => 'department', 'patient_types' => 'patient_type', 'genders' => 'gender',
-            'doctors' => 'doctor', 'payers' => 'payer_name', 'service_categories' => 'sub_department'] as $filter => $column) {
+        foreach (
+            [
+                'departments' => 'department',
+                'patient_types' => 'patient_type',
+                'genders' => 'gender',
+                'doctors' => 'doctor',
+                'payers' => 'payer_name',
+                'service_categories' => 'sub_department'
+            ] as $filter => $column
+        ) {
             if (!empty($filters[$filter])) {
                 $query->whereIn($column, $filters[$filter]);
             }
         }
 
-        $groupColumns = ['status', 'stage', 'sub_department', 'patient_type', 'gender', 'payer_group',
-            'ordering_department', 'doctor', 'booking_source', $type === 'lab' ? 'sample_type' : 'machine_name',
-            $type === 'lab' ? 'collection_mode' : 'room_name'];
+        $groupColumns = [
+            'status',
+            'stage',
+            'sub_department',
+            'patient_type',
+            'gender',
+            'payer_group',
+            'ordering_department',
+            'doctor',
+            'booking_source',
+            $type === 'lab' ? 'sample_type' : 'machine_name',
+            $type === 'lab' ? 'collection_mode' : 'room_name'
+        ];
         $phases = $type === 'lab' ? [
             ['Booking to collection', 'booked_at', 'collected_at'],
             ['Collection to acknowledgement', 'collected_at', 'acknowledged_at'],
@@ -46,19 +64,39 @@ class DiagnosticAnalyticsService
             ['Result entry to verification', 'result_at', 'verified_at'],
         ];
 
-        $columns = array_unique(['id', 'branch', 'uhid', 'order_date', 'service_name', 'outsource', 'tat_minutes',
-            'processing_minutes', ...$groupColumns, ...array_column($phases, 1), ...array_column($phases, 2)]);
-        $kpis = array_fill_keys(['total', 'patients', 'completed', 'in_progress', 'pending', 'cancelled',
-            'outsourced', 'tat_count', 'processing_count'], 0);
+        $columns = array_unique([
+            'id',
+            'branch',
+            'uhid',
+            'order_date',
+            'service_name',
+            'outsource',
+            'tat_minutes',
+            'processing_minutes',
+            ...$groupColumns,
+            ...array_column($phases, 1),
+            ...array_column($phases, 2)
+        ]);
+        $kpis = array_fill_keys([
+            'total',
+            'patients',
+            'completed',
+            'in_progress',
+            'pending',
+            'cancelled',
+            'outsourced',
+            'tat_count',
+            'processing_count'
+        ], 0);
         $groups = array_fill_keys($groupColumns, []);
-        $timings = array_map(fn ($phase) => ['label' => $phase[0], 'count' => 0, 'minutes' => 0], $phases);
+        $timings = array_map(fn($phase) => ['label' => $phase[0], 'count' => 0, 'minutes' => 0], $phases);
         $patients = $services = $trend = [];
         $tatTotal = $processingTotal = 0;
 
         foreach ($query->select($columns)->toBase()->lazyById(5000) as $row) {
             $kpis['total']++;
             if ($row->uhid !== null) {
-                $patients[mb_strtolower($row->branch).'|'.mb_strtolower($row->uhid)] = true;
+                $patients[mb_strtolower($row->branch) . '|' . mb_strtolower($row->uhid)] = true;
             }
             $status = strtolower((string) $row->status);
             $completed = (int) ($status === 'completed');
@@ -99,7 +137,7 @@ class DiagnosticAnalyticsService
                     continue;
                 }
                 $timings[$index]['count']++;
-                $timings[$index]['minutes'] += intdiv(strtotime($row->$end.' UTC') - strtotime($row->$start.' UTC'), 60);
+                $timings[$index]['minutes'] += intdiv(strtotime($row->$end . ' UTC') - strtotime($row->$start . ' UTC'), 60);
             }
         }
 
@@ -122,9 +160,13 @@ class DiagnosticAnalyticsService
         unset($timing);
         ksort($trend);
 
-        return ['kpis' => $kpis, 'groups' => $groups,
+        return [
+            'kpis' => $kpis,
+            'groups' => $groups,
             'services' => collect($services)->sortBy([['count', 'desc'], ['label', 'asc']])->values()->all(),
-            'trend' => array_values($trend), 'timings' => $timings];
+            'trend' => array_values($trend),
+            'timings' => $timings
+        ];
     }
 
     private function average(int $total, int $count): ?float

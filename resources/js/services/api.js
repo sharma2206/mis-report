@@ -186,7 +186,7 @@ export const analyticsApi = {
 };
 
 export const intelligenceApi = {
-    sourceCapabilities: () => client.get("/source-capabilities"),
+    sourceCapabilities: (branch) => client.get("/source-capabilities", { params: { branch } }),
     qualitySummary: (params) => client.get("/data-quality/summary", { params }),
     qualityIssues: (code, params) =>
         client.get(`/data-quality/issues/${code}`, { params }),

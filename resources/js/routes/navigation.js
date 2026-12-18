@@ -11,11 +11,11 @@ import { access } from "../pages/masters/catalog";
 export const MASTER_DATA_NAV = {
     label: "Master Data",
     items: [
-        { key: "branches", label: "Branch Setup", Icon: MapPin },
-        { key: "departments", label: "Department Setup", Icon: Building2 },
-        { key: "sub-departments", label: "Subdepartment Setup", Icon: ListTree },
-        { key: "roles", label: "Role Catalog", Icon: Shield },
-        { key: "permissions", label: "Permission Catalog", Icon: KeyRound },
+        { key: "branches", label: "Branches", Icon: MapPin },
+        { key: "departments", label: "Departments", Icon: Building2 },
+        { key: "sub-departments", label: "Subdepartments", Icon: ListTree },
+        { key: "roles", label: "Role Definitions", Icon: Shield },
+        { key: "permissions", label: "Permission Definitions", Icon: KeyRound },
     ].map(({ key, label, Icon }) => ({
         path: `/admin/${key}`, label, Icon, permission: access(key, "view"),
     })),
@@ -34,10 +34,9 @@ export const NAV_GROUPS = [
         label: "Reports",
         items: [
             { path: "/financial", label: "Financial Reports", Icon: DollarSign, permission: "financial.view" },
-            { path: "/operational", label: "Operations Center", Icon: Activity, permission: "operational.view" },
-            { path: "/mis", label: "Daily MIS", Icon: FileText, permission: "mis_report.view" },
-            { path: "/brm", label: "BRM by Doctor", Icon: Banknote, permission: "brm_report.view" },
-            { path: "/reports", label: "Report Center", Icon: ClipboardList, permission: "report_center.view" },
+            { path: "/operational", label: "Hospital Operations", Icon: Activity, permission: "operational.view" },
+            { path: "/mis", label: "Daily MIS Report", Icon: FileText, permission: "mis_report.view" },
+            { path: "/brm", label: "Doctor Revenue", Icon: Banknote, permission: "brm_report.view" },
         ],
     },
     {
@@ -51,21 +50,21 @@ export const NAV_GROUPS = [
             { path: "/pharmacy", label: "Pharmacy", Icon: Pill, permission: "pharmacy.view" },
             { path: "/patient-analytics", label: "Patient Analytics", Icon: UserSearch, permission: "dashboard.view" },
             { path: "/patient-registration", label: "Patient Registration", Icon: UserPlus, permission: "dashboard.view|operational.view" },
-            { path: "/encounter-analytics", label: "OP / IP / ER Analytics", Icon: Activity, permission: "dashboard.view" },
+            { path: "/encounter-analytics", label: "Patient Encounters", Icon: Activity, permission: "dashboard.view" },
             { path: "/payment-analytics", label: "Payment Analytics", Icon: CreditCard, permission: "dashboard.view|financial.view" },
         ],
     },
     {
-        label: "Imports & Scheduling",
+        label: "Data & Scheduling",
         items: [
-            { path: "/import", label: "Import Center", Icon: Download, permission: "import_center.view" },
+            { path: "/import", label: "Data Imports", Icon: Download, permission: "import_center.view" },
             { path: "/scheduler", label: "Report Schedules", Icon: Clock, permission: "scheduler.view" },
             { path: "/notifications", label: "Notifications", Icon: Bell, permission: "notifications.view" },
         ],
     },
     MASTER_DATA_NAV,
     {
-        label: "System",
+        label: "Administration",
         items: [
             { path: "/users", label: "Users", Icon: Users, permission: "users.view" },
             { path: "/roles", label: "Roles & Permissions", Icon: ShieldCheck, permission: "roles.view" },
@@ -75,7 +74,11 @@ export const NAV_GROUPS = [
     },
 ];
 
-export const applicationPages = NAV_GROUPS.flatMap(({ items }) => items);
+export const applicationPages = [
+    ...NAV_GROUPS.flatMap(({ items }) => items),
+    // Keep existing report links and permission-based access available.
+    { path: "/reports", permission: "report_center.view" },
+];
 
 export function landingPath(user) {
     if (!user) return "/login";

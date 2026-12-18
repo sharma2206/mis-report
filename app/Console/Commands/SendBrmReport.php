@@ -18,7 +18,7 @@ class SendBrmReport extends Command
                             {period : weekly|monthly}
                             {--from= : Override from date (Y-m-d)}
                             {--to=   : Override to date (Y-m-d)}
-                            {--email=* : Override recipient emails}';
+                            {--email=* : Limit delivery to these eligible recipients}';
 
     protected $description = 'Generate and email BRM (Business Revenue Management) reports — weekly or monthly';
 
@@ -27,7 +27,13 @@ class SendBrmReport extends Command
         $ids = Tenant::query()->where('is_active', true)->pluck('id');
 
         if ($ids->isEmpty()) {
-            return $this->dispatchReports();
+            $this->error('No active tenant available.');
+            return Command::FAILURE;
+        }
+
+        if ($ids->count() > 1 && $this->option('email')) {
+            $this->error('Recipient overrides require a single active tenant.');
+            return Command::FAILURE;
         }
 
         foreach ($ids as $id) {
@@ -58,9 +64,15 @@ class SendBrmReport extends Command
         $this->info("BRM {$period} report: {$from} → {$to}");
 
         foreach ($branches as $branchEnum) {
+            if (!\App\Models\HospitalBranch::where("key", $branchEnum->value)->where("is_active", true)->exists()) {
+                continue;
+            }
             $this->info("  Branch: {$branchEnum->value}");
 
-            $recipients = $overEmails ?: $this->recipientsFor($branchEnum);
+            $recipients = $this->recipientsFor($branchEnum);
+            if ($overEmails) {
+                $recipients = array_intersect($recipients, $overEmails);
+            }
 
             if (empty($recipients)) {
                 $this->warn("    No recipients for {$branchEnum->value}. Skipping.");
@@ -71,11 +83,11 @@ class SendBrmReport extends Command
                 EmailBrmReportJob::dispatch(
                     $branchEnum->value, $from, $to, $period, $email, TenantContext::id()
                 );
-                $this->line("    → Queued to {$email}");
+                $this->line('    Report queued.');
             }
 
             AuditLog::record("scheduled_brm_{$period}", [
-                'recipients' => $recipients,
+                'recipient_count' => count($recipients),
                 'from'       => $from,
                 'to'         => $to,
             ], $branchEnum->value, $from);
@@ -124,8 +136,10 @@ class SendBrmReport extends Command
         return User::query()
             ->forCurrentTenant()
             ->where('is_active', true)
-            ->where(fn($q) => $q->whereNull('branch')->orWhere('branch', $branch->value))
+            ->whereNull('locked_at')
             ->whereIn('role', ['admin', 'manager'])
+            ->with('userBranches')->get()
+            ->filter(fn (User $user) => $user->hasPermission('brm_report.view') && $user->hasGlobalBranchAccess() && $user->canAccessBranch($branch->value))
             ->pluck('email')
             ->toArray();
     }

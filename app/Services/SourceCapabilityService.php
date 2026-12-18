@@ -30,23 +30,29 @@ class SourceCapabilityService
         'bed_movement' => ['label' => 'Bed Movement', 'capabilities' => []],
     ];
 
-    public function catalog(): array
+    public function catalog(array $branches, bool $global): array
     {
         $stored = SourceCapability::query()->get()->keyBy('source_key');
         $detected = [
-            'registration' => PatientRegistration::query()->exists(),
-            'billing' => BillItem::query()->exists(),
-            'collections' => CashierCollection::query()->exists(),
-            'ip' => IpAdmission::query()->exists(),
-            'er' => ErAdmission::query()->exists(),
-            'surgery' => Surgery::query()->exists(),
-            'packages' => PackageConsumption::query()->exists(),
-            'laboratory' => LabOrder::query()->exists(),
-            'radiology' => RadiologyOrder::query()->exists(),
+            'registration' => PatientRegistration::query()->whereIn('branch', $branches)->exists(),
+            'billing' => BillItem::query()->whereIn('branch', $branches)->exists(),
+            'collections' => CashierCollection::query()->whereIn('branch', $branches)->exists(),
+            'ip' => IpAdmission::query()->whereIn('branch', $branches)->exists(),
+            'er' => ErAdmission::query()->whereIn('branch', $branches)->exists(),
+            'surgery' => Surgery::query()->whereIn('branch', $branches)->exists(),
+            'packages' => PackageConsumption::query()->whereIn('branch', $branches)->exists(),
+            'laboratory' => LabOrder::query()->whereIn('branch', $branches)->exists(),
+            'radiology' => RadiologyOrder::query()->whereIn('branch', $branches)->exists(),
         ];
 
-        return collect(self::CATALOG)->map(function (array $definition, string $key) use ($stored, $detected) {
-            $record = $stored->get($key);
+        $logs = \App\Models\ImportLog::query()->whereIn('branch', $branches)
+            ->where('status', 'success')->whereNull('rolled_back_at');
+        $types = ['billing' => 'bill', 'collections' => 'cashier', 'packages' => 'package', 'laboratory' => 'lab'];
+
+        return collect(self::CATALOG)->map(function (array $definition, string $key) use ($stored, $detected, $logs, $types, $global) {
+            $record = $global ? $stored->get($key) : null;
+            $aliases = CsvProcessingService::SOURCE_TYPES[$types[$key] ?? $key] ?? [];
+            $sync = $aliases ? (clone $logs)->whereIn('report_type', $aliases)->max('created_at') : null;
             $status = $record?->status
                 ?? (($detected[$key] ?? false) ? 'connected' : 'not_connected');
 
@@ -55,9 +61,9 @@ class SourceCapabilityService
                 'label' => $definition['label'],
                 'status' => $status,
                 'adapter' => $record?->adapter,
-                'last_synced_at' => $record?->last_synced_at?->toISOString(),
+                'last_synced_at' => $sync ? \Carbon\CarbonImmutable::parse($sync)->toISOString() : $record?->last_synced_at?->toISOString(),
                 'capabilities' => $record?->capabilities ?? $definition['capabilities'],
-                'metadata' => $record?->metadata ?? [],
+                'metadata' => [],
             ];
         })->values()->all();
     }

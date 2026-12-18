@@ -12,6 +12,19 @@ class AdmissionRangeImportTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_invalid_widths_are_summarized_without_record_values(): void
+    {
+        $csv = "Refund No/Receipt No,Receipt/Refund Date Time,Settlement Date,Paid Amount,Cash\n"
+            .str_repeat("PRIVATE-TEST,2026-01-01,2026-01-01,12\n", 36);
+        $response = $this->actingAs(User::factory()->admin()->create())
+            ->post('/api/v1/mis/chromepet/cashier-range', [
+                'file' => UploadedFile::fake()->createWithContent('cashier.csv', $csv),
+            ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonCount(1, 'errors.file');
+        $this->assertStringContainsString('36 CSV record(s) differ from the expected 5 columns', $response->json('errors.file.0'));
+        $this->assertStringNotContainsString('PRIVATE-TEST', $response->getContent());
+        $this->assertDatabaseCount('cashier_collections', 0);
+    }
+
     public function test_cashier_range_imports_each_receipt_date_and_preserves_other_dates(): void
     {
         $admin = User::factory()->admin()->create();

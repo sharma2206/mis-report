@@ -18,7 +18,7 @@ class SendMisReport extends Command
                             {branch : chromepet|oragadam|all}
                             {period : daily|weekly|monthly}
                             {--date= : Override date (Y-m-d), defaults to yesterday}
-                            {--email=* : Override recipient emails}';
+                            {--email=* : Limit delivery to these eligible recipients}';
 
     protected $description = 'Generate and email MIS reports on a schedule';
 
@@ -29,7 +29,13 @@ class SendMisReport extends Command
         $ids = Tenant::query()->where('is_active', true)->pluck('id');
 
         if ($ids->isEmpty()) {
-            return $this->dispatchReports();
+            $this->error('No active tenant available.');
+            return Command::FAILURE;
+        }
+
+        if ($ids->count() > 1 && $this->option('email')) {
+            $this->error('Recipient overrides require a single active tenant.');
+            return Command::FAILURE;
         }
 
         foreach ($ids as $id) {
@@ -57,12 +63,18 @@ class SendMisReport extends Command
         $branches = $branchArg === 'all' ? Branch::cases() : [Branch::from($branchArg)];
 
         foreach ($branches as $branchEnum) {
+            if (!\App\Models\HospitalBranch::where("key", $branchEnum->value)->where("is_active", true)->exists()) {
+                continue;
+            }
             $this->info("Generating {$period} report for {$branchEnum->value} on {$date}…");
 
             try {
                 $data = $this->misService->generateMIS($branchEnum, $date);
 
-                $recipients = $overrideEmails ?: $this->recipientsFor($branchEnum);
+                $recipients = $this->recipientsFor($branchEnum);
+                if ($overrideEmails) {
+                    $recipients = array_intersect($recipients, $overrideEmails);
+                }
 
                 if (empty($recipients)) {
                     $this->warn("  No recipients configured for {$branchEnum->value}. Skipping.");
@@ -71,16 +83,16 @@ class SendMisReport extends Command
 
                 foreach ($recipients as $email) {
                     EmailReportJob::dispatch($data, $email, $branchEnum->value, $date, TenantContext::id());
-                    $this->line("  → Queued to {$email}");
+                    $this->line('    Report queued.');
                 }
 
                 AuditLog::record("scheduled_{$period}_report", [
-                    'recipients' => $recipients,
+                    'recipient_count' => count($recipients),
                     'date'       => $date,
                 ], $branchEnum->value, $date);
 
             } catch (\Throwable $e) {
-                $this->error("  Failed: " . $e->getMessage());
+                $this->error('Report generation failed. See the audit log.');
                 AuditLog::record("scheduled_report_failed", ['error_type' => $e::class], $branchEnum->value, $date);
                 return Command::FAILURE;
             }
@@ -95,8 +107,10 @@ class SendMisReport extends Command
         return User::query()
             ->forCurrentTenant()
             ->where('is_active', true)
-            ->where(fn($q) => $q->whereNull('branch')->orWhere('branch', $branch->value))
+            ->whereNull('locked_at')
             ->whereIn('role', ['admin', 'manager'])
+            ->with('userBranches')->get()
+            ->filter(fn (User $user) => $user->hasPermission('mis_report.view') && $user->hasGlobalBranchAccess() && $user->canAccessBranch($branch->value))
             ->pluck('email')
             ->toArray();
     }

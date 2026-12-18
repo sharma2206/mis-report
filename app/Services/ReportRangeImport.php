@@ -151,6 +151,8 @@ class ReportRangeImport
             $admissionRange = $report === 'admission';
             $prefix = $admissionRange ? $this->admissionPrefix($branch, $type) : null;
             $width = count($keys);
+            $widthErrors = 0;
+            $examples = [];
             $groups = $errors = $admissions = [];
             $mismatches = $ignored = 0;
             $firstMismatch = null;
@@ -170,8 +172,9 @@ class ReportRangeImport
                     continue;
                 }
                 if (count($row) < $width || array_filter(array_slice($row, $width), fn ($value) => trim((string) $value) !== '')) {
-                    if (count($errors) < 50) {
-                        $errors[] = "CSV record {$number}: Column count differs from the header.";
+                    $widthErrors++;
+                    if ($widthErrors <= 5) {
+                        $examples[] = $number.' ('.count($row).')';
                     }
                     continue;
                 }
@@ -226,6 +229,10 @@ class ReportRangeImport
                         $errors[] = "CSV record {$number}: ".$e->getMessage();
                     }
                 }
+            }
+            if ($widthErrors > 0) {
+                $errors[] = "{$widthErrors} CSV record(s) differ from the expected {$width} columns. Record (actual columns): "
+                    .implode(', ', $examples).'. Check missing fields and quote fields containing commas or line breaks.';
             }
             if ($mismatches > 0) {
                 $label = $branch->label();

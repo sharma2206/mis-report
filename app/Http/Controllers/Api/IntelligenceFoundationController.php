@@ -15,9 +15,14 @@ class IntelligenceFoundationController extends Controller
         private SourceCapabilityService $sources,
     ) {}
 
-    public function sourceCapabilities(): JsonResponse
+    public function sourceCapabilities(AnalyticsRequest $request): JsonResponse
     {
-        return response()->json(['success' => true, 'data' => $this->sources->catalog()]);
+        $allowed = $request->attributes->get('allowed_branches', []);
+        $selected = $request->branches();
+        $branches = $selected === 'all' ? $allowed : array_intersect($allowed, $selected);
+        $global = $request->user()->hasGlobalBranchAccess() && !array_diff($allowed, $branches);
+
+        return response()->json(['success' => true, 'data' => $this->sources->catalog($branches, $global)]);
     }
 
     public function qualitySummary(AnalyticsRequest $request): JsonResponse

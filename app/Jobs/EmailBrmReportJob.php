@@ -15,7 +15,7 @@ use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Mail;
 use Maatwebsite\Excel\Facades\Excel;
 
-class EmailBrmReportJob implements ShouldQueue
+class EmailBrmReportJob implements ShouldQueue, \Illuminate\Contracts\Queue\ShouldBeEncrypted
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -33,14 +33,16 @@ class EmailBrmReportJob implements ShouldQueue
 
     public function handle(): void
     {
-        if ($this->tenantId) {
-            TenantContext::set($this->tenantId);
+        if (!isset($this->tenantId) || !\App\Models\Tenant::whereKey($this->tenantId)->where('is_active', true)->exists()) {
+            throw new \RuntimeException('Report requires an active tenant.');
         }
+        $previous = TenantContext::id();
+        TenantContext::set($this->tenantId);
 
         try {
             $this->send();
         } finally {
-            TenantContext::forget();
+            $previous === null ? TenantContext::forget() : TenantContext::set($previous);
         }
     }
 
@@ -91,9 +93,11 @@ class EmailBrmReportJob implements ShouldQueue
 
     public function failed(\Throwable $e): void
     {
-        if ($this->tenantId) {
-            TenantContext::set($this->tenantId);
+        $previous = TenantContext::id();
+        if (!isset($this->tenantId)) {
+            return;
         }
+        TenantContext::set($this->tenantId);
 
         try {
             AuditLog::record('brm_email_failed', [
@@ -101,7 +105,7 @@ class EmailBrmReportJob implements ShouldQueue
                 'error_type' => $e::class,
             ], $this->branch, $this->from);
         } finally {
-            TenantContext::forget();
+            $previous === null ? TenantContext::forget() : TenantContext::set($previous);
         }
     }
 }

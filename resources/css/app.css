@@ -630,3 +630,5 @@ textarea:focus-visible {
 }
 
 /* ── End Dark Mode ───────────────────────────────────────────────── */
+
+main:fullscreen { overflow: auto; background: var(--color-surface); color: var(--color-text); }

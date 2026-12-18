@@ -13,7 +13,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\Mail;
 
-class EmailReportJob implements ShouldQueue
+class EmailReportJob implements ShouldQueue, \Illuminate\Contracts\Queue\ShouldBeEncrypted
 {
     use Dispatchable, InteractsWithQueue, Queueable, SerializesModels;
 
@@ -30,6 +30,9 @@ class EmailReportJob implements ShouldQueue
 
     public function handle(): void
     {
+        if (!isset($this->tenantId) || !\App\Models\Tenant::whereKey($this->tenantId)->where('is_active', true)->exists()) {
+            throw new \RuntimeException('Report requires an active tenant.');
+        }
         $pdf = Pdf::loadView('exports.mis_pdf', ['data' => $this->reportData])->setPaper('a4', 'landscape');
         $tmpPath = tempnam(sys_get_temp_dir(), 'mis_');
         if ($tmpPath === false) {

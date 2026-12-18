@@ -1051,7 +1051,7 @@ export default function Operational() {
     if (!token) return <Navigate to="/login" replace />;
 
     return (
-        <AppLayout topbar={<PageHeader title="Operations Center" icon={LayoutDashboard} description="Monitor bed capacity, patient flow and operational exceptions." actions={<>
+        <AppLayout topbar={<PageHeader title="Hospital Operations" icon={LayoutDashboard} description="Monitor bed capacity, patient flow and operational exceptions." actions={<>
                 {alerts?.filter(a => a.type === 'critical').length > 0 && (
                     <div className="flex items-center gap-1.5 px-2.5 py-1 bg-red-50 border border-red-200 rounded-full">
                         <XCircle className="w-3 h-3 text-red-600" />

@@ -17,9 +17,25 @@ use Illuminate\Database\Query\JoinClause;
 class PatientRegistrationAnalyticsService
 {
     private const GROUP_COLUMNS = [
-        'gender', 'status', 'registration_type', 'marital_status', 'nationality', 'city', 'state', 'country',
-        'postal_code', 'payer_type', 'payer_name', 'payer_group', 'lead_source', 'lead_source_name',
-        'referral_type', 'registered_by', 'department', 'sub_department', 'branch',
+        'gender',
+        'status',
+        'registration_type',
+        'marital_status',
+        'nationality',
+        'city',
+        'state',
+        'country',
+        'postal_code',
+        'payer_type',
+        'payer_name',
+        'payer_group',
+        'lead_source',
+        'lead_source_name',
+        'referral_type',
+        'registered_by',
+        'department',
+        'sub_department',
+        'branch',
     ];
 
     public function overview(array $branches, string $from, string $to, array $filters, bool $includeRevenue = true): array
@@ -34,13 +50,37 @@ class PatientRegistrationAnalyticsService
             }
         }
 
-        $kpis = array_fill_keys(['total', 'active', 'deactivated', 'fee_yes', 'fee_no', 'self', 'staff',
-            'postal_codes', 'mobile', 'email', 'whatsapp', 'abha_linked', 'dnd'], 0);
+        $kpis = array_fill_keys([
+            'total',
+            'active',
+            'deactivated',
+            'fee_yes',
+            'fee_no',
+            'self',
+            'staff',
+            'postal_codes',
+            'mobile',
+            'email',
+            'whatsapp',
+            'abha_linked',
+            'dnd'
+        ], 0);
         $groups = array_fill_keys([...self::GROUP_COLUMNS, 'age'], []);
         $daily = $heatmap = $staff = $postalCodes = [];
         $hours = array_fill(0, 24, 0);
-        $columns = ['id', 'registration_date', 'registered_at', 'age_years', 'registration_fee',
-            'has_mobile', 'has_email', 'has_whatsapp', 'abha_linked', 'dnd', ...self::GROUP_COLUMNS];
+        $columns = [
+            'id',
+            'registration_date',
+            'registered_at',
+            'age_years',
+            'registration_fee',
+            'has_mobile',
+            'has_email',
+            'has_whatsapp',
+            'abha_linked',
+            'dnd',
+            ...self::GROUP_COLUMNS
+        ];
 
         // Read the selected cohort once, in bounded batches, without model hydration.
         foreach ((clone $query)->select($columns)->toBase()->lazyById(5000) as $row) {
@@ -129,7 +169,10 @@ class PatientRegistrationAnalyticsService
         unset($group);
 
         return [
-            'kpis' => $kpis, 'trend' => $trend, 'hourly' => $hourly, 'heatmap' => $heatmapRows,
+            'kpis' => $kpis,
+            'trend' => $trend,
+            'hourly' => $hourly,
+            'heatmap' => $heatmapRows,
             'groups' => $groups,
             'conversion' => $this->conversion($query, $branches, $from, $to, $filters['departments'] ?? [], $kpis['total'], $includeRevenue),
         ];
@@ -146,7 +189,10 @@ class PatientRegistrationAnalyticsService
     private function conversion(Builder $registrations, array $branches, string $from, string $to, array $departments, int $total, bool $includeRevenue): array
     {
         $cohort = (clone $registrations)->select([
-            'branch as cohort_branch', 'uhid as cohort_uhid', 'registration_date as registration_day', 'lead_source as lead_channel',
+            'branch as cohort_branch',
+            'uhid as cohort_uhid',
+            'registration_date as registration_day',
+            'lead_source as lead_channel',
         ]);
         $sources = [
             'op' => [BillItem::class, 'bill_date', 'treating_department'],
@@ -168,8 +214,12 @@ class PatientRegistrationAnalyticsService
             if ($available && $total === 0) {
                 $count = 0;
                 if ($key === 'op') {
-                    $billing = ['revenue' => $includeRevenue ? 0 : null, 'repeat_op_patients' => 0,
-                        'lead_revenue' => [], 'op_patients' => 0];
+                    $billing = [
+                        'revenue' => $includeRevenue ? 0 : null,
+                        'repeat_op_patients' => 0,
+                        'lead_revenue' => [],
+                        'op_patients' => 0
+                    ];
                 }
             } elseif ($available) {
                 if (in_array($key, ['lab', 'radiology'], true)) {
@@ -177,9 +227,9 @@ class PatientRegistrationAnalyticsService
                 }
                 $table = $source->getModel()->getTable();
                 $matched = $source->joinSub(clone $cohort, 'cohort', function (JoinClause $join) use ($table, $date) {
-                    $join->on($table.'.branch', '=', 'cohort_branch')
-                        ->on($table.'.uhid', '=', 'cohort_uhid')
-                        ->on($table.'.'.$date, '>=', 'registration_day');
+                    $join->on($table . '.branch', '=', 'cohort_branch')
+                        ->on($table . '.uhid', '=', 'cohort_uhid')
+                        ->on($table . '.' . $date, '>=', 'registration_day');
                 });
                 if ($key === 'op') {
                     $billing = $this->billingMetrics($matched, $includeRevenue);
@@ -188,18 +238,25 @@ class PatientRegistrationAnalyticsService
                     if ($key === 'surgery') {
                         $matched->where('status', 'like', '%Completed%');
                     } else {
-                        $matched->where(fn ($q) => $q->whereNull('status')->orWhere('status', 'not like', '%Cancel%'));
+                        $matched->where(fn($q) => $q->whereNull('status')->orWhere('status', 'not like', '%Cancel%'));
                     }
                     $count = $matched->distinct()->count(['cohort_branch', 'cohort_uhid']);
                 }
             }
-            $metrics[$key] = ['available' => $available, 'patients' => $count,
-                'rate' => $count !== null && $total ? round(100 * $count / $total, 1) : null];
+            $metrics[$key] = [
+                'available' => $available,
+                'patients' => $count,
+                'rate' => $count !== null && $total ? round(100 * $count / $total, 1) : null
+            ];
         }
 
-        return ['metrics' => $metrics, 'revenue' => $billing['revenue'],
+        return [
+            'metrics' => $metrics,
+            'revenue' => $billing['revenue'],
             'revenue_per_registration' => $billing['revenue'] !== null && $total ? round($billing['revenue'] / $total, 2) : null,
-            'repeat_op_patients' => $billing['repeat_op_patients'], 'lead_revenue' => $billing['lead_revenue']];
+            'repeat_op_patients' => $billing['repeat_op_patients'],
+            'lead_revenue' => $billing['lead_revenue']
+        ];
     }
 
     private function billingMetrics(Builder $matched, bool $includeRevenue): array
@@ -214,7 +271,7 @@ class PatientRegistrationAnalyticsService
 
         // Aggregate matched billing lines once, using integer cents and bounded batches.
         foreach ($rows as $row) {
-            $patient = mb_strtolower($row->cohort_branch).'|'.mb_strtolower($row->cohort_uhid);
+            $patient = mb_strtolower($row->cohort_branch) . '|' . mb_strtolower($row->cohort_uhid);
             if ($includeRevenue) {
                 $label = $row->lead_channel === null || $row->lead_channel === '' ? 'Unknown' : $row->lead_channel;
                 $channel = mb_strtolower($label);
@@ -228,8 +285,10 @@ class PatientRegistrationAnalyticsService
                 }
             }
 
-            if (strtolower((string) $row->patient_type) !== 'op' || $row->service_type === null
-                || strtolower($row->service_type) === 'pharmacy' || !in_array(strtolower($row->status), ['sale', 'active'], true)) {
+            if (
+                strtolower((string) $row->patient_type) !== 'op' || $row->service_type === null
+                || strtolower($row->service_type) === 'pharmacy' || !in_array(strtolower($row->status), ['sale', 'active'], true)
+            ) {
                 continue;
             }
             $opPatients[$patient] = true;
@@ -246,7 +305,11 @@ class PatientRegistrationAnalyticsService
         }
         unset($channel);
 
-        return ['revenue' => $includeRevenue ? $cents / 100 : null, 'repeat_op_patients' => count($repeatPatients),
-            'op_patients' => count($opPatients), 'lead_revenue' => collect($channels)->sortByDesc('revenue')->values()->all()];
+        return [
+            'revenue' => $includeRevenue ? $cents / 100 : null,
+            'repeat_op_patients' => count($repeatPatients),
+            'op_patients' => count($opPatients),
+            'lead_revenue' => collect($channels)->sortByDesc('revenue')->values()->all()
+        ];
     }
 }

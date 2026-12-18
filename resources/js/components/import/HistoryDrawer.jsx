@@ -11,6 +11,8 @@ const TYPE_LABELS = {
     ip:         'IP Admission',
     surgery:    'Surgery Detail',
     package:    'Package Consumption',
+    lab:        'Laboratory Order Detail',
+    radiology:  'Radiology Order Detail',
 };
 
 const STATUS_ICON = {

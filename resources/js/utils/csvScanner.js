@@ -8,6 +8,8 @@ const DATE_COLS_BY_TYPE = {
     ip:         ['Admission Date Time', 'IP Conversion Date Time', 'Admission Date'],
     surgery:    ['Surgery Start Date and Time', 'Surgery Start Date Time', 'Surgery StartDate and Time', 'Surgery Scheduled Date Time', 'Surgery Scheduled Date and Time'],
     package:    ['Bill Date Time',                  'Consumption Date Time',  'Order Date Time'],
+    lab:        ['Service Date'],
+    radiology:  ['Booking Date Time'],
 };
 
 // Fallback regex patterns for unrecognised file types, checked in order.

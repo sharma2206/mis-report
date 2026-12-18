@@ -105,6 +105,10 @@ export const misApi = {
         client.post(`/mis/${branch}/cashier-range`, fd, options),
     packageRange: (branch, fd, options) =>
         client.post(`/mis/${branch}/package-range`, fd, options),
+    labRange: (branch, fd, options) =>
+        client.post(`/mis/${branch}/lab-range`, fd, options),
+    radiologyRange: (branch, fd, options) =>
+        client.post(`/mis/${branch}/radiology-range`, fd, options),
     upload: (branch, fd) =>
         client.post(`/mis/${branch}/upload`, fd, {
             headers: { "Content-Type": "multipart/form-data" },
@@ -186,6 +190,10 @@ export const intelligenceApi = {
         client.get(`/data-quality/issues/${code}`, { params }),
     createQualitySnapshot: (params) =>
         client.post("/data-quality/snapshots", params),
+};
+
+export const diagnosticAnalyticsApi = {
+    overview: (type, params) => client.get(`/analytics/diagnostics/${type}`, { params }),
 };
 
 export const surgeryAnalyticsApi = {

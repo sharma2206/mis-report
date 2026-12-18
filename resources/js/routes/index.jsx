@@ -27,6 +27,8 @@ const Roles = lazy(() => import("../pages/Roles"));
 const Users = lazy(() => import("../pages/Users"));
 const Departments = lazy(() => import("../pages/Departments"));
 const Surgery = lazy(() => import("../pages/Surgery"));
+const Laboratory = lazy(() => import("../pages/Laboratory"));
+const Radiology = lazy(() => import("../pages/Radiology"));
 const Pharmacy = lazy(() => import("../pages/Pharmacy"));
 const AuditLogs = lazy(() => import("../pages/AuditLogs"));
 const Notifications = lazy(() => import("../pages/Notifications"));
@@ -56,6 +58,8 @@ const pageComponents = {
     "/users": Users,
     "/departments": Departments,
     "/surgery": Surgery,
+    "/laboratory": Laboratory,
+    "/radiology": Radiology,
     "/pharmacy": Pharmacy,
     "/audit-logs": AuditLogs,
     "/notifications": Notifications,

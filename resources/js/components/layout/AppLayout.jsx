@@ -18,6 +18,8 @@ const DATE_FILTER_ROUTES = new Set([
     "/financial",
     "/operational",
     "/surgery",
+    "/laboratory",
+    "/radiology",
     "/pharmacy",
     "/doctors",
     "/departments",

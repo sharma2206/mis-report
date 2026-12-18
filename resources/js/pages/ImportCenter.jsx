@@ -10,6 +10,8 @@ import {
     Building2,
     Stethoscope,
     Package,
+    FlaskConical,
+    ScanLine,
     CheckCircle2,
     AlertTriangle,
     History,
@@ -48,6 +50,16 @@ import { PageHeader } from "../components/ui/PageHeader";
 
 // ── Report type definitions ───────────────────────────────────────────────────
 const REPORT_TYPES = [
+    {
+        typeKey: "lab", label: "Laboratory Order Detail", fieldName: "lab_file",
+        required: false, icon: FlaskConical, color: "green",
+        description: "Test volumes, workflow and turnaround times",
+    },
+    {
+        typeKey: "radiology", label: "Radiology Order Detail", fieldName: "radiology_file",
+        required: false, icon: ScanLine, color: "violet",
+        description: "Imaging volumes, workflow and turnaround times",
+    },
     {
         typeKey: "bill_items",
         label: "Bill Items",
@@ -404,6 +416,8 @@ export default function ImportCenter() {
             "deptRevenue",
             "branch-compare",
             "admissions",
+            "diagnosticAnalytics",
+            "source-capabilities",
         ].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
     };
 
@@ -411,6 +425,10 @@ export default function ImportCenter() {
     const handleBatchImport = async () => {
         const { items, period, periodMode, manualTo, perFilePeriods } = batch;
         if (!items.length || activeBatch.current) return;
+        if (items.some((item) => ["lab", "radiology"].includes(item.typeKey))) {
+            setBatchResult({ success: false, message: "Use the Laboratory or Radiology Individual Import card to preview and import these reports." });
+            return;
+        }
         if (
             perFilePeriods.some(
                 (file) =>

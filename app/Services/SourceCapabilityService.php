@@ -6,6 +6,8 @@ use App\Models\BillItem;
 use App\Models\CashierCollection;
 use App\Models\ErAdmission;
 use App\Models\IpAdmission;
+use App\Models\LabOrder;
+use App\Models\RadiologyOrder;
 use App\Models\PackageConsumption;
 use App\Models\SourceCapability;
 use App\Models\Surgery;
@@ -20,8 +22,8 @@ class SourceCapabilityService
         'surgery' => ['label' => 'OT / Surgery', 'capabilities' => ['surgeries', 'ot_activity']],
         'packages' => ['label' => 'Packages', 'capabilities' => ['package_consumption']],
         'inventory' => ['label' => 'Inventory', 'capabilities' => []],
-        'laboratory' => ['label' => 'Laboratory', 'capabilities' => []],
-        'radiology' => ['label' => 'Radiology', 'capabilities' => []],
+        'laboratory' => ['label' => 'Laboratory', 'capabilities' => ['lab_orders', 'lab_workflow', 'lab_turnaround']],
+        'radiology' => ['label' => 'Radiology', 'capabilities' => ['radiology_orders', 'radiology_workflow', 'radiology_turnaround']],
         'insurance_claims' => ['label' => 'Insurance Claims', 'capabilities' => []],
         'bed_movement' => ['label' => 'Bed Movement', 'capabilities' => []],
     ];
@@ -36,6 +38,8 @@ class SourceCapabilityService
             'er' => ErAdmission::query()->exists(),
             'surgery' => Surgery::query()->exists(),
             'packages' => PackageConsumption::query()->exists(),
+            'laboratory' => LabOrder::query()->exists(),
+            'radiology' => RadiologyOrder::query()->exists(),
         ];
 
         return collect(self::CATALOG)->map(function (array $definition, string $key) use ($stored, $detected) {

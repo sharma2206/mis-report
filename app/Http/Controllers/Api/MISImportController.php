@@ -50,6 +50,16 @@ class MISImportController extends Controller
         return $this->reportRange($request, $branch, $import, 'package');
     }
 
+    public function labRange(Request $request, string $branch, ReportRangeImport $import): JsonResponse
+    {
+        return $this->reportRange($request, $branch, $import, 'lab');
+    }
+
+    public function radiologyRange(Request $request, string $branch, ReportRangeImport $import): JsonResponse
+    {
+        return $this->reportRange($request, $branch, $import, 'radiology');
+    }
+
     private function reportRange(Request $request, string $branch, ReportRangeImport $import, string $report): JsonResponse
     {
         $fileLimit = config($report === 'bill_items' ? 'imports.max_bill_file_kilobytes' : 'imports.max_individual_file_kilobytes');
@@ -164,7 +174,7 @@ class MISImportController extends Controller
      */
     public function importStatus(string $branch): JsonResponse
     {
-        $types = ['bill_items', 'cashier', 'er', 'ip', 'surgery', 'package'];
+        $types = ['bill_items', 'cashier', 'er', 'ip', 'surgery', 'package', 'lab', 'radiology'];
         $logs = ImportLog::where('branch', $branch);
 
         $result = [];

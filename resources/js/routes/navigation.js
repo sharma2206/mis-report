@@ -2,7 +2,7 @@ import {
     Activity, Banknote, Bell, Building2, ClipboardList, Clock, CreditCard,
     DollarSign, Download, FileText, GitCompare, KeyRound, LayoutDashboard, ListTree,
     MapPin, Pill, Scissors, Settings, Shield, ShieldCheck, Stethoscope, TrendingUp,
-    Users, UserSearch,
+    Users, UserSearch, FlaskConical, ScanLine,
 } from "lucide-react";
 import { hasAnyPermission } from "../utils/authorization";
 
@@ -46,6 +46,8 @@ export const NAV_GROUPS = [
             { path: "/doctors", label: "Doctor Analytics", Icon: Stethoscope, permission: "doctors.view" },
             { path: "/departments", label: "Department Analytics", Icon: Building2, permission: "departments.view" },
             { path: "/surgery", label: "Surgery", Icon: Scissors, permission: "surgery.view" },
+            { path: "/laboratory", label: "Laboratory", Icon: FlaskConical, permission: "operational.view|departments.view" },
+            { path: "/radiology", label: "Radiology", Icon: ScanLine, permission: "operational.view|departments.view" },
             { path: "/pharmacy", label: "Pharmacy", Icon: Pill, permission: "pharmacy.view" },
             { path: "/patient-analytics", label: "Patient Analytics", Icon: UserSearch, permission: "dashboard.view" },
             { path: "/encounter-analytics", label: "OP / IP / ER Analytics", Icon: Activity, permission: "dashboard.view" },

@@ -154,6 +154,8 @@ class CsvProcessingService
             'package', 'package_consumptions' => [PackageConsumption::class, 'consumption_date'],
             'er', 'er_admissions' => [ErAdmission::class, 'admission_date'],
             'ip', 'ip_admissions' => [IpAdmission::class, 'admission_date'],
+            'lab' => [\App\Models\LabOrder::class, 'order_date'],
+            'radiology' => [\App\Models\RadiologyOrder::class, 'order_date'],
             'surgery', 'surgeries' => [Surgery::class, 'surgery_date'],
             default => throw new \InvalidArgumentException("Unsupported import source [{$reportType}]."),
         };
@@ -167,6 +169,8 @@ class CsvProcessingService
     }
 
     public const SOURCE_TYPES = [
+        'lab' => ['lab'],
+        'radiology' => ['radiology'],
         'bill' => ['bill_items', 'bill'],
         'cashier' => ['cashier', 'cashier_collections'],
         'package' => ['package', 'package_consumptions'],

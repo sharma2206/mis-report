@@ -6,6 +6,8 @@ use App\Enums\Branch;
 use App\Imports\CashierCollectionImport;
 use App\Imports\ErAdmissionImport;
 use App\Imports\IpAdmissionImport;
+use App\Imports\LabOrderImport;
+use App\Imports\RadiologyOrderImport;
 use App\Imports\PackageConsumptionImport;
 use App\Imports\SurgeryImport;
 use App\Models\ImportLog;
@@ -24,6 +26,8 @@ use PhpOffice\PhpSpreadsheet\Reader\Csv\Delimiter;
 class ReportRangeImport
 {
     private const SOURCES = [
+        'lab' => ['lab_orders', 'order_date', LabOrderImport::class],
+        'radiology' => ['radiology_orders', 'order_date', RadiologyOrderImport::class],
         'cashier' => ['cashier_collections', 'collection_date', CashierCollectionImport::class],
         'package' => ['package_consumptions', 'consumption_date', PackageConsumptionImport::class],
         'surgery' => ['surgeries', 'surgery_date', SurgeryImport::class],
@@ -32,6 +36,8 @@ class ReportRangeImport
     ];
 
     private const MATCH_COLUMNS = [
+        'lab' => ['fingerprint'],
+        'radiology' => ['fingerprint'],
         'cashier' => ['receipt_no', 'uhid', 'visit_id', 'paid_amount', 'payment_mode', 'transaction_type', 'transaction_category'],
         'package' => ['bill_no', 'uhid', 'package_codes', 'package_name', 'package_service_item', 'service_item_amount'],
         'surgery' => ['admission_no', 'uhid', 'surgery_code', 'surgery_name', 'surgery_start'],
@@ -180,6 +186,8 @@ class ReportRangeImport
                     }
                     $day = $singleDate ?? match ($type) {
                         'ip', 'er' => $this->admissionDate($fields['admission_date_time'] ?? ''),
+                        'lab' => LabOrderImport::reportDate($fields),
+                        'radiology' => RadiologyOrderImport::reportDate($fields),
                         'cashier' => CashierCollectionImport::reportDate($fields),
                         'surgery' => SurgeryImport::reportDate($fields),
                         'package' => PackageConsumptionImport::reportDate($fields),
@@ -284,6 +292,10 @@ class ReportRangeImport
     private function validateRangeHeaders(string $type, array $keys): void
     {
         $error = match ($type) {
+            'lab' => in_array('service_name', $keys, true) && in_array('service_date', $keys, true) && in_array('accession_no', $keys, true)
+                ? null : 'Use a Laboratory Order Detail CSV with service name, accession number and service date.',
+            'radiology' => in_array('service_item_name', $keys, true) && in_array('booking_date_time', $keys, true) && in_array('accession_no', $keys, true)
+                ? null : 'Use a Radiology Order Detail CSV with service item name, accession number and booking date.',
             'cashier' => array_intersect(CashierCollectionImport::DATE_COLUMNS, $keys)
                 ? null : 'Use a Cashier Collection CSV with a Receipt/Refund Date Time column.',
             'surgery' => in_array('surgery_name', $keys, true) && array_intersect(SurgeryImport::DATE_COLUMNS, $keys)

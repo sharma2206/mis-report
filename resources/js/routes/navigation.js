@@ -11,6 +11,7 @@ import { access } from "../pages/masters/catalog";
 export const MASTER_DATA_NAV = {
     label: "Master Data",
     items: [
+        { key: "hospitals", label: "Hospitals", Icon: Building2 },
         { key: "branches", label: "Branches", Icon: MapPin },
         { key: "departments", label: "Departments", Icon: Building2 },
         { key: "sub-departments", label: "Subdepartments", Icon: ListTree },

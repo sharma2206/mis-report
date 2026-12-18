@@ -28,7 +28,10 @@ class MasterRequest extends FormRequest
             $code => ['required', 'string', 'max:'.($code === 'slug' ? 255 : 50), 'regex:/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/', $unique],
             'is_active' => ['required', 'boolean'],
         ];
-        if ($master === 'branches') {
+        if ($master === 'hospitals') {
+            $rules['timezone'] = ['nullable', 'timezone', 'max:255'];
+            $rules['currency'] = ['nullable', 'string', 'regex:/^[A-Z]{3}$/'];
+        } elseif ($master === 'branches') {
             $rules['key'][] = 'regex:/^[a-z0-9]+(?:[-_][a-z0-9]+)*$/';
             $rules['key'][] = 'not_in:all';
             $rules['hospital_id'] = ['required', 'integer', Rule::exists('hospitals', 'id')->where('tenant_id', $tenant)];

@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import DepartmentMaster from "../pages/masters/DepartmentMaster";
 import RoleMaster from "../pages/masters/RoleMaster";
 import BranchMaster from "../pages/masters/BranchMaster";
+import HospitalMaster from "../pages/masters/HospitalMaster";
 import api from "../services/api";
 
 const permissions = vi.hoisted(() => new Set());
@@ -60,6 +61,15 @@ it("validates required fields and posts a department to its master endpoint", as
     await waitFor(() => expect(api.request).toHaveBeenCalledWith(expect.objectContaining({
         url:"/api/admin/departments", method:"post", data:expect.objectContaining({code:"LAB",name:"Laboratory",is_active:"1"}),
     })));
+});
+
+it("shows hospital branch counts and prevents deleting a hospital with branches", async () => {
+    permissions.add("master_hospitals.delete");
+    open(HospitalMaster, {}, [{ id: 7, slug: "central", name: "Central Hospital", timezone: "Asia/Kolkata", currency: "INR", branches_count: 2, is_active: true }]);
+    expect(await screen.findByRole("cell", { name: "2" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Delete Central Hospital" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("2 assigned branches");
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeDisabled();
 });
 
 it("selects and clears permission groups on the role form", async () => {

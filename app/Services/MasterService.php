@@ -21,20 +21,23 @@ use Illuminate\Validation\ValidationException;
 class MasterService
 {
     public const MODELS = [
-        'branches' => Branch::class, 'departments' => Department::class, 'sub-departments' => SubDepartment::class,
+        'hospitals' => Hospital::class, 'branches' => Branch::class, 'departments' => Department::class, 'sub-departments' => SubDepartment::class,
         'roles' => Role::class, 'permissions' => Permission::class,
     ];
 
     public static function codeField(string $master): string
     {
         return match ($master) {
-            'branches' => 'key', 'permissions', 'roles' => 'slug', default => 'code',
+            'branches' => 'key', 'hospitals', 'permissions', 'roles' => 'slug', default => 'code',
         };
     }
 
     public function query(string $master): Builder
     {
         $query = self::MODELS[$master]::query();
+        if ($master === 'hospitals') {
+            $query->where('tenant_id', TenantContext::id())->withCount('branches');
+        }
         if ($master === 'roles') {
             $query->with('permissions:id,name,slug,module,is_active');
         }
@@ -68,13 +71,19 @@ class MasterService
         }
         $sort = $filters['sort'] ?? 'name';
 
-        return $query->orderBy(in_array($sort, $this->fields($master), true) && $sort !== 'permission_ids' ? $sort : 'name',
+        $sortable = $this->fields($master);
+        if ($master === 'hospitals') {
+            $sortable[] = 'branches_count';
+        }
+
+        return $query->orderBy(in_array($sort, $sortable, true) && $sort !== 'permission_ids' ? $sort : 'name',
             ($filters['direction'] ?? '') === 'desc' ? 'desc' : 'asc')->orderBy('id');
     }
 
     public function fields(string $master): array
     {
         return array_merge([self::codeField($master), 'name'], match ($master) {
+            'hospitals' => ['timezone', 'currency'],
             'branches' => ['hospital_id', 'bed_count', 'address', 'city', 'state', 'contact_number', 'email'],
             'sub-departments' => ['department_id', 'description'],
             'roles' => ['description', 'permission_ids'],
@@ -187,7 +196,7 @@ class MasterService
                 abort(409, 'Application permissions are used by routes and cannot be deleted.');
             }
             if ($this->inUse($master, $record)) {
-                abort(409, 'This record is in use and cannot be deleted.');
+                abort(409, $master === 'hospitals' ? 'This hospital has branches. Reassign or remove its branches before deleting it.' : 'This record is in use and cannot be deleted.');
             }
             $record->delete();
         });
@@ -203,6 +212,9 @@ class MasterService
             return DB::table('role_permissions')->join('roles', 'roles.id', '=', 'role_permissions.role_id')
                 ->where('permission_id', $record->id)->whereNull('roles.deleted_at')->exists()
                 || DB::table('model_has_permissions')->where('permission_id', $record->id)->exists();
+        }
+        if ($master === 'hospitals') {
+            return $record->branches()->withoutGlobalScopes()->lockForUpdate()->first(['id']) !== null;
         }
         // Reporting imports store source codes and names alongside relational references.
         $columns = match ($master) {

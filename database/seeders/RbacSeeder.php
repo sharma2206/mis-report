@@ -9,7 +9,7 @@ use Illuminate\Database\Seeder;
 
 class RbacSeeder extends Seeder
 {
-    public const MASTER_MODULES = ['master_branches', 'master_departments', 'master_sub_departments', 'master_roles', 'master_permissions'];
+    public const MASTER_MODULES = ['master_hospitals', 'master_branches', 'master_departments', 'master_sub_departments', 'master_roles', 'master_permissions'];
     public const MASTER_ACTIONS = ['view', 'create', 'edit', 'delete', 'export', 'import'];
 
     public const BRM_ACTIONS = ['view', 'export', 'print', 'email', 'manage_targets', 'approve_targets', 'manage_actions', 'verify'];

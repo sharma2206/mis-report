@@ -1,4 +1,4 @@
-﻿import axios from "axios";
+import axios from "axios";
 import { useDispatch, useSelector } from "react-redux";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
@@ -16,6 +16,7 @@ import { selectDarkMode, setDarkMode } from "../store/reportSlice";
 import { access } from "./masters/catalog";
 
 const administration = [
+    { label: "Hospital Master", description: "Manage hospitals and regional settings", path: "/admin/hospitals", permission: access("hospitals", "view"), icon: Building2 },
     { label: "Branch Master", description: "Manage locations and bed capacity", path: "/admin/branches", permission: access("branches", "view"), icon: Building2 },
     { label: "Users", description: "Manage user accounts", path: "/users", permission: "users.view", icon: Users },
     { label: "Roles", description: "Review roles and permissions", path: "/roles", permission: "roles.view", icon: Shield },

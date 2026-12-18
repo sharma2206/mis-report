@@ -7,7 +7,7 @@ import { TablePagination } from "../../components/ui/TablePagination";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
 import toast from "react-hot-toast";
-import { ArrowDownUp, Eye, Pencil, Plus, Power, Search, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowDownUp, ArrowUp, Building2, Eye, Pencil, Plus, Power, Search, Trash2 } from "lucide-react";
 import api from "../../services/api";
 import { AppLayout } from "../../components/layout/AppLayout";
 import { Button } from "../../components/ui/Button";
@@ -50,7 +50,7 @@ function Grants({ options, selected, setSelected, can }) {
 export function MasterForm({ kind, fields, record, options, onSave, onClose }) {
     const { can } = usePermissions();
     const defaults = Object.fromEntries(fields.map(([key,, type]) => [key,
-        key === "permission_ids" ? record?.permissions.map(p => p.id) || [] :
+        key === "permission_ids" ? record?.permissions?.map(p => p.id) || [] :
         record?.[key] ?? (type === "number" ? 0 : options[type]?.length === 1 ? options[type][0].id : "")]));
     const { register, watch, setValue, handleSubmit, setError, formState: { errors, isSubmitting } } =
         useForm({ defaultValues: { ...defaults, is_active: record ? String(Number(record.is_active)) : "1" } });
@@ -59,6 +59,7 @@ export function MasterForm({ kind, fields, record, options, onSave, onClose }) {
             if (type === "permissions") return [key, z.array(z.number())];
             if (type === "email") return [key, z.union([z.email(), z.literal("")])];
             if (type === "number") return [key, z.number().int().min(0).max(2147483647)];
+            if (key === "currency") return [key, z.union([z.string().trim().toUpperCase().regex(/^[A-Z]{3}$/, "Enter a three-letter currency code."), z.literal("")])];
             let rule = z.coerce.string().trim().max(255);
             if (["name","key","slug","code","module","action","department_id","hospital_id"].includes(key)) rule = rule.min(1, "This field is required.");
             return [key, rule];
@@ -86,7 +87,7 @@ export function MasterForm({ kind, fields, record, options, onSave, onClose }) {
                      type === "actions" ? <select {...props} aria-readonly={locked} onChange={locked ? () => {} : props.onChange} value={watch(key)}>
                          <option value="">Choose action</option>{[...new Set([...actions, record?.action].filter(Boolean))].map(v => <option key={v}>{v}</option>)}</select> :
                      ["departments","hospitals"].includes(type) ? <select {...props}><option value="">Choose {label.toLowerCase()}</option>{(options[type] || []).map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select> :
-                     <input {...props} type={type || "text"} readOnly={locked}/>}
+                     <input {...props} type={type || "text"} readOnly={locked} placeholder={key === "timezone" ? "e.g. Asia/Kolkata" : key === "currency" ? "e.g. INR" : undefined}/>}
                     {errors[key] && <p className="mt-1 text-xs text-red-600" role="alert">{errors[key].message}</p>}
                 </div>;
             })}
@@ -148,7 +149,7 @@ export function MasterPage({ kind, fields, tableFields, Form }) {
     const close = () => setModal(null);
     const done = message => {
         client.invalidateQueries({ queryKey: ["admin-masters"] });
-        if (kind === "branches") {
+        if (["branches", "hospitals"].includes(kind)) {
             for (const key of ["branches","branch-management"]) client.invalidateQueries({ queryKey: [key] });
         }
         if (["roles","permissions"].includes(kind)) {
@@ -163,6 +164,8 @@ export function MasterPage({ kind, fields, tableFields, Form }) {
         onSuccess: () => done("Changes saved"), onError: err => toast.error(errorText(err)),
     });
     const filter = (key, value) => setFilters(last => ({ ...last, page: 1, [key]: value || undefined }));
+    const hasFilters = ["search", "is_active", "created_from", "created_to", "hospital_id", "department_id", "module"].some(key => filters[key]);
+    const clearFilters = () => setFilters(({ per_page, sort, direction }) => ({ page: 1, per_page, sort, direction }));
     const code = fields[0][0];
     const sort = key => setFilters(last => ({ ...last, page: 1, sort: key, direction: last.sort === key && last.direction === "asc" ? "desc" : "asc" }));
     const columns = tableFields ?? [fields[0],fields[1], ...fields.filter(([k]) => ["city","module","department_id","description"].includes(k)).slice(0,1)];
@@ -178,21 +181,29 @@ export function MasterPage({ kind, fields, tableFields, Form }) {
     const download = format => triggerDownload(() => api.get(url + "/export", { baseURL: "/", params: { ...filters, format }, responseType: "blob" }),
         kind + "." + format, undefined, undefined, () => toast.error("Export failed"));
     const record = detail.data;
-    return <AppLayout><PageHeader title={title} actions={<>
+    return <AppLayout><PageHeader title={title} eyebrow="Master data" icon={Building2} actions={<>
         {allowed("export") && ["csv","xlsx"].map(f => <Button size="sm" key={f} onClick={() => download(f)}>Export {f.toUpperCase()}</Button>)}
         {allowed("import") && allowed("create") && <Button size="sm" onClick={() => setModal({ type: "import" })}>Import</Button>}
         {allowed("create") && <Button size="sm" variant="primary" icon={Plus} onClick={() => setModal({ type: "create" })}>Add new</Button>}
     </>}/>
     <section className="m-4 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] text-[var(--color-text)]">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-3">
+            <h2 className="text-sm font-semibold">{list.data ? `${list.data.total} ${hasFilters ? "matching" : "total"} records` : "Records"}</h2>
+            {list.isFetching && !list.isPending && <span role="status" className="text-xs text-[var(--color-text-secondary)]">Updating…</span>}
+        </div>
         <div className="flex flex-wrap items-center gap-2 p-4">
-            <label className="relative grow sm:max-w-sm"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400"/><input aria-label="Search records" type="search" className={input + " pl-9"} placeholder="Search name or code" onChange={e => filter("search", e.target.value)}/></label>
-            <select className={input + " !w-auto"} aria-label="Filter status" onChange={e => filter("is_active", e.target.value)}><option value="">All statuses</option><option value="1">Active</option><option value="0">Inactive</option></select>
-            <details className="text-sm"><summary className="cursor-pointer">Date filters</summary><div className="flex flex-wrap gap-2 py-2">{[["created_from","Created from"],["created_to","Created through"]].map(([key,label]) => <label key={key}>{label}<input className={input} type="date" onChange={e => filter(key, e.target.value)}/></label>)}</div></details>
-            {related && <select aria-label={"Filter " + related[1]} className={input + " !w-auto"} onChange={e => filter(related[0], e.target.value)}><option value="">All {related[2]}</option>{values[related[2]]?.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select>}
-            {kind === "permissions" && <select aria-label="Filter module" className={input + " !w-auto"} onChange={e => filter("module", e.target.value)}><option value="">All modules</option>{values.modules?.map(m => <option key={m}>{m}</option>)}</select>}
+            <label className="relative grow sm:max-w-sm"><Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400"/><input aria-label="Search records" type="search" className={input + " pl-9"} placeholder="Search name or code" value={filters.search ?? ""} onChange={e => filter("search", e.target.value)}/></label>
+            <select className={input + " !w-auto"} aria-label="Filter status" value={filters.is_active ?? ""} onChange={e => filter("is_active", e.target.value)}><option value="">All statuses</option><option value="1">Active</option><option value="0">Inactive</option></select>
+            {related && <select aria-label={"Filter " + related[1]} className={input + " !w-auto"} value={filters[related[0]] ?? ""} onChange={e => filter(related[0], e.target.value)}><option value="">All {related[2]}</option>{values[related[2]]?.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}</select>}
+            {kind === "permissions" && <select aria-label="Filter module" className={input + " !w-auto"} value={filters.module ?? ""} onChange={e => filter("module", e.target.value)}><option value="">All modules</option>{values.modules?.map(m => <option key={m}>{m}</option>)}</select>}
+            <details className="text-sm"><summary className="cursor-pointer rounded-md border border-[var(--color-border)] px-3 py-2">Date filters</summary><div className="flex flex-wrap gap-2 py-2">{[["created_from","Created from"],["created_to","Created through"]].map(([key,label]) => <label key={key}>{label}<input className={input} type="date" value={filters[key] ?? ""} onChange={e => filter(key, e.target.value)}/></label>)}</div></details>
+            {hasFilters && <Button size="sm" onClick={clearFilters}>Clear filters</Button>}
         </div>
         <div className="overflow-x-auto"><table className="w-full text-left text-sm"><thead className="border-y border-[var(--color-border)] text-xs"><tr>
-            {[...columns, ["is_active","Status"]].map(([key,label]) => <th key={key} className="px-4 py-3"><button className="inline-flex items-center gap-1" onClick={() => sort(key)}>{label}<ArrowDownUp size={12}/></button></th>)}<th className="px-4">Actions</th>
+            {[...columns, ["is_active","Status"]].map(([key,label]) => {
+                const SortIcon = filters.sort !== key ? ArrowDownUp : filters.direction === "asc" ? ArrowUp : ArrowDown;
+                return <th key={key} aria-sort={filters.sort === key ? filters.direction === "asc" ? "ascending" : "descending" : "none"} className="bg-[var(--color-surface-secondary)] px-4 py-3"><button className="inline-flex items-center gap-1" onClick={() => sort(key)}>{label}<SortIcon size={12}/></button></th>;
+            })}<th className="bg-[var(--color-surface-secondary)] px-4">Actions</th>
         </tr></thead><tbody>{list.data?.data.map(row => {
             const locked = kind === "roles" && ((row.is_system && row.slug === "system_administrator") || (!row.tenant_id && !can("system.admin")));
             const rowAction = (label, type, icon, variant = "secondary") => (
@@ -210,7 +221,11 @@ export function MasterPage({ kind, fields, tableFields, Form }) {
                     {!locked && !row.is_system && allowed("delete") && (kind !== "permissions" || row.created_by) && rowAction("Delete", "delete", Trash2, "danger")}
                 </div></td></tr>;
         })}</tbody></table></div>
-        {list.isPending || list.isError || !list.data?.data.length ? <p className="p-6 text-center text-sm">{list.isPending ? "Loading records…" : list.isError ? errorText(list.error) : "No matching records"}</p> : null}
+        {list.isPending || list.isError || !list.data?.data.length ? <div className="space-y-3 p-8 text-center text-sm">
+            <p role={list.isError ? "alert" : "status"}>{list.isPending ? "Loading records…" : list.isError ? errorText(list.error) : "No matching records"}</p>
+            {list.isError && <Button size="sm" onClick={() => list.refetch()}>Retry</Button>}
+            {!list.isPending && !list.isError && hasFilters && <Button size="sm" onClick={clearFilters}>Reset search</Button>}
+        </div> : null}
         <div className="p-4">
             <TablePagination
                 page={list.data?.current_page ?? filters.page}
@@ -229,8 +244,10 @@ export function MasterPage({ kind, fields, tableFields, Form }) {
         (modal.id && !record) || options.isPending || options.isError ? <p>{detail.error || options.error ? errorText(detail.error || options.error) : "Loading…"}</p> :
         ["create","edit"].includes(modal.type) ? <Form kind={kind} record={modal.id ? record : null} options={values} onClose={close}
             onSave={data => write.mutateAsync({ method: modal.id ? "put" : "post", path: modal.id ? "/" + modal.id : "", data })}/> :
-        modal.type === "view" ? <dl className="grid grid-cols-2 gap-3">{[...fields,["is_active","Status"]].map(([key,label,type]) => <div key={key}><dt className="text-xs text-slate-500">{label}</dt><dd className="break-words text-sm">{display(record,key,type)}</dd></div>)}</dl> :
-        <div><p className="mb-5">Confirm {modal.type === "delete" ? "deletion of" : "status change for"} <strong>{record.name}</strong> ({record[code]})?</p><div className="flex justify-end gap-2"><Button onClick={close}>Cancel</Button><Button variant="primary" loading={write.isPending}
+        modal.type === "view" ? <dl className="grid grid-cols-2 gap-4">{[...fields,...(kind === "hospitals" ? [["branches_count", "Branches"]] : []),["is_active","Status"]].map(([key,label,type]) => <div key={key}><dt className="text-xs text-[var(--color-text-secondary)]">{label}</dt><dd className="mt-1 break-words text-sm font-medium">{display(record,key,type)}</dd></div>)}</dl> :
+        <div><p className="mb-5">Confirm {modal.type === "delete" ? "deletion of" : "status change for"} <strong>{record.name}</strong> ({record[code]})?</p>
+            {modal.type === "delete" && kind === "hospitals" && record.branches_count > 0 && <p role="alert" className="mb-5 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">This hospital has {record.branches_count} assigned branches. Reassign or remove them before deleting the hospital.</p>}
+            <div className="flex justify-end gap-2"><Button onClick={close}>Cancel</Button><Button variant={modal.type === "delete" ? "danger" : "primary"} loading={write.isPending} disabled={modal.type === "delete" && kind === "hospitals" && record.branches_count > 0}
             onClick={() => write.mutate({ method: modal.type === "delete" ? "delete" : "patch", path: "/" + record.id + (modal.type === "status" ? "/status" : ""), data: {is_active: !record.is_active} })}>Confirm</Button></div></div>}
     </Dialog>}</AppLayout>;
 }

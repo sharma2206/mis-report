@@ -1,4 +1,5 @@
 export const masters = {
+    "hospitals": "Hospital",
     "branches": "Branch",
     "departments": "Department",
     "sub-departments": "Sub Department",

@@ -56,7 +56,7 @@ return new class extends Migration
         $group = DB::table('permission_groups')->where('slug', 'administration')->value('id')
             ?? DB::table('permission_groups')->insertGetId(['slug' => 'administration', 'name' => 'Administration']);
         $admin = DB::table('roles')->whereNull('tenant_id')->where('is_system', true)->where('slug', 'system_administrator')->value('id');
-        foreach (RbacSeeder::MASTER_MODULES as $module) {
+        foreach (['master_branches', 'master_departments', 'master_sub_departments', 'master_roles', 'master_permissions'] as $module) {
             foreach (RbacSeeder::MASTER_ACTIONS as $action) {
                 $id = DB::table('permissions')->insertGetId([
                     'module' => $module, 'action' => $action, 'slug' => "$module.$action",
@@ -75,7 +75,7 @@ return new class extends Migration
         DB::statement('DROP VIEW IF EXISTS model_has_roles, role_has_permissions');
         Schema::table('user_roles', fn (Blueprint $t) => $t->dropColumn('model_type'));
         Schema::dropIfExists('model_has_permissions');
-        DB::table('permissions')->whereNull('created_by')->whereIn('module', RbacSeeder::MASTER_MODULES)->whereIn('action', RbacSeeder::MASTER_ACTIONS)->delete();
+        DB::table('permissions')->whereNull('created_by')->whereIn('module', ['master_branches', 'master_departments', 'master_sub_departments', 'master_roles', 'master_permissions'])->whereIn('action', RbacSeeder::MASTER_ACTIONS)->delete();
         Schema::dropIfExists('sub_departments');
         foreach (['branches', 'departments', 'roles', 'permissions'] as $table) {
             Schema::table($table, function (Blueprint $t) use ($table) {

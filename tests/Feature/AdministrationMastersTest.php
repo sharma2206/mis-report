@@ -78,6 +78,30 @@ class AdministrationMastersTest extends TestCase
             ->assertJsonPath('data.0.email', 'west@example.test');
     }
 
+    public function test_hospital_master_crud_is_tenant_scoped_and_protects_branches(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $viewer = User::factory()->create();
+        $other = Tenant::create(['slug' => 'hospital-master-other', 'name' => 'Other']);
+        $foreign = Hospital::create(['tenant_id' => $other->id, 'slug' => 'west', 'name' => 'Other West']);
+        $url = '/api/admin/hospitals';
+        $data = ['slug' => 'west', 'name' => 'West Hospital', 'timezone' => 'Asia/Kolkata', 'currency' => 'INR', 'is_active' => true];
+
+        $this->actingAs($viewer)->getJson($url)->assertForbidden();
+        $hospital = $this->actingAs($admin)->postJson($url, $data)->assertCreated()->json('id');
+        $this->postJson($url, $data)->assertUnprocessable()->assertJsonValidationErrors('slug');
+        $this->getJson("$url/$foreign->id")->assertNotFound();
+        $this->getJson("$url?search=west")->assertOk()->assertJsonPath('total', 1)->assertJsonPath('data.0.branches_count', 0);
+        $this->putJson("$url/$hospital", array_replace($data, ['name' => 'West Medical Centre']))->assertOk()->assertJsonPath('name', 'West Medical Centre');
+        $this->patchJson("$url/$hospital/status", ['is_active' => false])->assertOk()->assertJsonPath('is_active', false);
+        $branch = $this->postJson('/api/admin/branches', ['key' => 'hospital-west', 'name' => 'West Branch', 'hospital_id' => $hospital, 'is_active' => true])->assertCreated()->json('id');
+        $this->getJson("$url/$hospital")->assertOk()->assertJsonPath('branches_count', 1);
+        $this->deleteJson("$url/$hospital")->assertConflict();
+        $this->deleteJson("/api/admin/branches/$branch")->assertNoContent();
+        $this->deleteJson("$url/$hospital")->assertNoContent();
+        $this->getJson("$url/$hospital")->assertNotFound();
+    }
+
     public function test_tenant_and_permission_boundaries(): void
     {
         $admin = User::factory()->admin()->create();

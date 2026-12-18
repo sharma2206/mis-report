@@ -8,6 +8,7 @@ import Login from "../pages/Login";
 
 import { applicationPages, landingPath } from "./navigation";
 import { useAuth } from "../hooks/useAuth";
+const HospitalMaster = lazy(() => import("../pages/masters/HospitalMaster"));
 const BranchMaster = lazy(() => import("../pages/masters/BranchMaster"));
 const DepartmentMaster = lazy(() => import("../pages/masters/DepartmentMaster"));
 const SubDepartmentMaster = lazy(() => import("../pages/masters/SubDepartmentMaster"));
@@ -41,6 +42,7 @@ const EncounterAnalytics = lazy(() => import("../pages/EncounterAnalytics"));
 const PaymentAnalytics = lazy(() => import("../pages/PaymentAnalytics"));
 
 const pageComponents = {
+    "/admin/hospitals": HospitalMaster,
     "/admin/branches": BranchMaster,
     "/admin/departments": DepartmentMaster,
     "/admin/sub-departments": SubDepartmentMaster,

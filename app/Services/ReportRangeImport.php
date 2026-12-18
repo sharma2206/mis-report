@@ -8,6 +8,7 @@ use App\Imports\ErAdmissionImport;
 use App\Imports\IpAdmissionImport;
 use App\Imports\LabOrderImport;
 use App\Imports\RadiologyOrderImport;
+use App\Imports\PatientRegistrationImport;
 use App\Imports\PackageConsumptionImport;
 use App\Imports\SurgeryImport;
 use App\Models\ImportLog;
@@ -26,6 +27,7 @@ use PhpOffice\PhpSpreadsheet\Reader\Csv\Delimiter;
 class ReportRangeImport
 {
     private const SOURCES = [
+        'registration' => ['patient_registrations', 'registration_date', PatientRegistrationImport::class],
         'lab' => ['lab_orders', 'order_date', LabOrderImport::class],
         'radiology' => ['radiology_orders', 'order_date', RadiologyOrderImport::class],
         'cashier' => ['cashier_collections', 'collection_date', CashierCollectionImport::class],
@@ -36,6 +38,7 @@ class ReportRangeImport
     ];
 
     private const MATCH_COLUMNS = [
+        'registration' => ['fingerprint'],
         'lab' => ['fingerprint'],
         'radiology' => ['fingerprint'],
         'cashier' => ['receipt_no', 'uhid', 'visit_id', 'paid_amount', 'payment_mode', 'transaction_type', 'transaction_category'],
@@ -188,6 +191,7 @@ class ReportRangeImport
                         'ip', 'er' => $this->admissionDate($fields['admission_date_time'] ?? ''),
                         'lab' => LabOrderImport::reportDate($fields),
                         'radiology' => RadiologyOrderImport::reportDate($fields),
+                        'registration' => PatientRegistrationImport::reportDate($fields),
                         'cashier' => CashierCollectionImport::reportDate($fields),
                         'surgery' => SurgeryImport::reportDate($fields),
                         'package' => PackageConsumptionImport::reportDate($fields),
@@ -292,6 +296,8 @@ class ReportRangeImport
     private function validateRangeHeaders(string $type, array $keys): void
     {
         $error = match ($type) {
+            'registration' => count(array_intersect(['registration_date_and_time', 'uhid', 'facility_name', 'registration_type'], $keys)) === 4
+                ? null : 'Use a Patient Registration CSV with registration timestamp, UHID, facility and registration type.',
             'lab' => in_array('service_name', $keys, true) && in_array('service_date', $keys, true) && in_array('accession_no', $keys, true)
                 ? null : 'Use a Laboratory Order Detail CSV with service name, accession number and service date.',
             'radiology' => in_array('service_item_name', $keys, true) && in_array('booking_date_time', $keys, true) && in_array('accession_no', $keys, true)

@@ -13,6 +13,7 @@ const TYPE_LABELS = {
     package:    'Package Consumption',
     lab:        'Laboratory Order Detail',
     radiology:  'Radiology Order Detail',
+    registration: 'Patient Registration',
 };
 
 const STATUS_ICON = {

@@ -213,6 +213,7 @@ export const ReportCard = ({
             surgery: misApi.surgeryRange,
             lab: misApi.labRange,
             radiology: misApi.radiologyRange,
+            registration: misApi.registrationRange,
             ip: misApi.admissionRange,
             er: misApi.admissionRange,
         }[typeKey];
@@ -289,7 +290,7 @@ export const ReportCard = ({
             setFilePreview({ name: file.name, size: file.size });
 
             try {
-                if (["bill_items", "lab", "radiology"].includes(typeKey)) {
+                if (["bill_items", "lab", "radiology", "registration"].includes(typeKey)) {
                     setLocalStatus("uploading");
                     setUploadProgress(0);
                     const result = await submitRange(file, null, operation.signal);

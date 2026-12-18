@@ -36,6 +36,7 @@ const Scheduler = lazy(() => import("../pages/Scheduler"));
 const Settings = lazy(() => import("../pages/Settings"));
 const BranchComparison = lazy(() => import("../pages/BranchComparison"));
 const PatientAnalytics = lazy(() => import("../pages/PatientAnalytics"));
+const PatientRegistration = lazy(() => import("../pages/PatientRegistration"));
 const EncounterAnalytics = lazy(() => import("../pages/EncounterAnalytics"));
 const PaymentAnalytics = lazy(() => import("../pages/PaymentAnalytics"));
 
@@ -67,6 +68,7 @@ const pageComponents = {
     "/settings": Settings,
     "/branch-comparison": BranchComparison,
     "/patient-analytics": PatientAnalytics,
+    "/patient-registration": PatientRegistration,
     "/encounter-analytics": EncounterAnalytics,
     "/payment-analytics": PaymentAnalytics,
 };

@@ -12,6 +12,7 @@ import {
     Package,
     FlaskConical,
     ScanLine,
+    UserPlus,
     CheckCircle2,
     AlertTriangle,
     History,
@@ -50,6 +51,11 @@ import { PageHeader } from "../components/ui/PageHeader";
 
 // ── Report type definitions ───────────────────────────────────────────────────
 const REPORT_TYPES = [
+    {
+        typeKey: "registration", label: "Patient Registration", fieldName: "registration_file",
+        required: false, icon: UserPlus, color: "blue",
+        description: "Patient demographics, acquisition and registration activity",
+    },
     {
         typeKey: "lab", label: "Laboratory Order Detail", fieldName: "lab_file",
         required: false, icon: FlaskConical, color: "green",
@@ -417,6 +423,7 @@ export default function ImportCenter() {
             "branch-compare",
             "admissions",
             "diagnosticAnalytics",
+            "registrationAnalytics",
             "source-capabilities",
         ].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
     };
@@ -425,8 +432,8 @@ export default function ImportCenter() {
     const handleBatchImport = async () => {
         const { items, period, periodMode, manualTo, perFilePeriods } = batch;
         if (!items.length || activeBatch.current) return;
-        if (items.some((item) => ["lab", "radiology"].includes(item.typeKey))) {
-            setBatchResult({ success: false, message: "Use the Laboratory or Radiology Individual Import card to preview and import these reports." });
+        if (items.some((item) => ["lab", "radiology", "registration"].includes(item.typeKey))) {
+            setBatchResult({ success: false, message: "Use the matching Individual Import card to preview and import these reports." });
             return;
         }
         if (

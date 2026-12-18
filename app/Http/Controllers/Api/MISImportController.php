@@ -9,6 +9,7 @@ use App\Http\Requests\MISUploadSingleRequest;
 use App\Http\Resources\ImportLogResource;
 use App\Models\AuditLog;
 use App\Models\ImportLog;
+use App\Models\PatientRegistration;
 use App\Services\BillItemCsvImport;
 use App\Services\CsvProcessingService;
 use App\Services\ImportRollbackService;
@@ -58,6 +59,11 @@ class MISImportController extends Controller
     public function radiologyRange(Request $request, string $branch, ReportRangeImport $import): JsonResponse
     {
         return $this->reportRange($request, $branch, $import, 'radiology');
+    }
+
+    public function registrationRange(Request $request, string $branch, ReportRangeImport $import): JsonResponse
+    {
+        return $this->reportRange($request, $branch, $import, 'registration');
     }
 
     private function reportRange(Request $request, string $branch, ReportRangeImport $import, string $report): JsonResponse
@@ -174,7 +180,7 @@ class MISImportController extends Controller
      */
     public function importStatus(string $branch): JsonResponse
     {
-        $types = ['bill_items', 'cashier', 'er', 'ip', 'surgery', 'package', 'lab', 'radiology'];
+        $types = ['bill_items', 'cashier', 'er', 'ip', 'surgery', 'package', 'lab', 'radiology', 'registration'];
         $logs = ImportLog::where('branch', $branch);
 
         $result = [];
@@ -183,6 +189,19 @@ class MISImportController extends Controller
                 ->where('report_type', $type)->orWhereJsonContains('files_uploaded', $type))
                 ->latest()->orderByDesc('id')->first();
             $result[$type] = $log ? $this->importStatusRow($log) : ['status' => 'pending'];
+        }
+
+        // Registration range imports cover many dates. Report the current branch's
+        // unique registrations and actual coverage alongside latest import metadata.
+        if ($result['registration']['status'] === 'success') {
+            $latest = PatientRegistration::query()->where('branch', $branch)
+                ->groupBy('uhid')->selectRaw('MAX(id)');
+            $coverage = PatientRegistration::query()->whereIn('id', $latest)
+                ->selectRaw('COUNT(*) AS total, MIN(registration_date) AS period_from, MAX(registration_date) AS period_to')
+                ->first();
+            $result['registration']['rows'] = (int) $coverage->total;
+            $result['registration']['period_from'] = $coverage->period_from;
+            $result['registration']['period_to'] = $coverage->period_to;
         }
 
         $froms = array_column($result, 'period_from');

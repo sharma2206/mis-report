@@ -142,6 +142,8 @@ Route::prefix('v1')->group(function () use ($date) {
             Route::get('/analytics/diagnostics/{type}', [\App\Http\Controllers\Api\DiagnosticAnalyticsController::class, 'index'])
                 ->whereIn('type', ['lab', 'radiology'])
                 ->middleware('permission:operational.view|departments.view');
+            Route::get('/analytics/registrations', [\App\Http\Controllers\Api\PatientRegistrationAnalyticsController::class, 'index'])
+                ->middleware('permission:dashboard.view|operational.view');
             Route::get('/analytics/encounters/{setting}/breakdowns', [AnalyticsController::class, 'encounterBreakdowns'])
                 ->whereIn('setting', ['op', 'ip', 'er'])
                 ->middleware('permission:dashboard.view');
@@ -212,6 +214,7 @@ Route::prefix('v1')->group(function () use ($date) {
                 Route::post('/{branch}/package-range', [MISImportController::class, 'packageRange']);
                 Route::post('/{branch}/lab-range', [MISImportController::class, 'labRange']);
                 Route::post('/{branch}/radiology-range', [MISImportController::class, 'radiologyRange']);
+                Route::post('/{branch}/registration-range', [MISImportController::class, 'registrationRange']);
             });
 
             Route::post('/{branch}/{date}/email', [MISController::class, 'emailReport'])

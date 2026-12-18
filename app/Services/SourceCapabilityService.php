@@ -7,6 +7,7 @@ use App\Models\CashierCollection;
 use App\Models\ErAdmission;
 use App\Models\IpAdmission;
 use App\Models\LabOrder;
+use App\Models\PatientRegistration;
 use App\Models\RadiologyOrder;
 use App\Models\PackageConsumption;
 use App\Models\SourceCapability;
@@ -15,6 +16,7 @@ use App\Models\Surgery;
 class SourceCapabilityService
 {
     private const CATALOG = [
+        'registration' => ['label' => 'Patient Registration', 'capabilities' => ['registrations', 'patient_demographics', 'lead_sources']],
         'billing' => ['label' => 'Billing', 'capabilities' => ['revenue', 'op_visits', 'services', 'discounts']],
         'collections' => ['label' => 'Collections', 'capabilities' => ['collections', 'payment_modes', 'receipts']],
         'ip' => ['label' => 'IP Admissions', 'capabilities' => ['admissions', 'discharges', 'occupancy', 'los']],
@@ -32,6 +34,7 @@ class SourceCapabilityService
     {
         $stored = SourceCapability::query()->get()->keyBy('source_key');
         $detected = [
+            'registration' => PatientRegistration::query()->exists(),
             'billing' => BillItem::query()->exists(),
             'collections' => CashierCollection::query()->exists(),
             'ip' => IpAdmission::query()->exists(),

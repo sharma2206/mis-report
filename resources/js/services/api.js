@@ -109,6 +109,8 @@ export const misApi = {
         client.post(`/mis/${branch}/lab-range`, fd, options),
     radiologyRange: (branch, fd, options) =>
         client.post(`/mis/${branch}/radiology-range`, fd, options),
+    registrationRange: (branch, fd, options) =>
+        client.post(`/mis/${branch}/registration-range`, fd, options),
     upload: (branch, fd) =>
         client.post(`/mis/${branch}/upload`, fd, {
             headers: { "Content-Type": "multipart/form-data" },
@@ -194,6 +196,10 @@ export const intelligenceApi = {
 
 export const diagnosticAnalyticsApi = {
     overview: (type, params) => client.get(`/analytics/diagnostics/${type}`, { params }),
+};
+
+export const registrationAnalyticsApi = {
+    overview: (params) => client.get('/analytics/registrations', { params }),
 };
 
 export const surgeryAnalyticsApi = {

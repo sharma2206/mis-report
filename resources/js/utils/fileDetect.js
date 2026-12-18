@@ -1,5 +1,5 @@
 import {
-    FileText, BarChart3, CreditCard, Hospital, Building2, Stethoscope, Package, FlaskConical, ScanLine,
+    FileText, BarChart3, CreditCard, Hospital, Building2, Stethoscope, Package, FlaskConical, ScanLine, UserPlus,
 } from 'lucide-react';
 
 export const FILE_FIELD_MAP = {
@@ -11,6 +11,7 @@ export const FILE_FIELD_MAP = {
     package:    'package_file',
     lab:        'lab_file',
     radiology:  'radiology_file',
+    registration: 'registration_file',
 };
 
 export const REQUIRED_FIELDS = {
@@ -19,6 +20,7 @@ export const REQUIRED_FIELDS = {
 };
 
 export const DETECT_RULES = [
+    { pattern: /patient_registration/i, typeKey: 'registration', label: 'Patient Registration', icon: UserPlus, color: 'blue' },
     { pattern: /lab_order|laboratory_order/i, typeKey: 'lab', label: 'Laboratory Order Detail', icon: FlaskConical, color: 'green' },
     { pattern: /radiology_order/i, typeKey: 'radiology', label: 'Radiology Order Detail', icon: ScanLine, color: 'violet' },
     { pattern: /bill_item|bill_wise/i,         typeKey: 'bill_items', label: 'Bill Items',          icon: BarChart3,   color: 'blue'   },

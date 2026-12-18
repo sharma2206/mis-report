@@ -25,6 +25,7 @@ const DATE_FILTER_ROUTES = new Set([
     "/departments",
     "/branch-comparison",
     "/patient-analytics",
+    "/patient-registration",
     "/encounter-analytics",
     "/payment-analytics",
 ]);

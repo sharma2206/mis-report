@@ -47,7 +47,7 @@ class ImportRollbackService
                     abort_if($superseded, 409, 'A newer import was recorded for this date.');
                     $deleted = $this->csv->deleteSourceForBranchDate($branch, $date, $log->report_type);
                 }
-                if (!in_array($source, ['lab', 'radiology'], true)) {
+                if (!in_array($source, ['lab', 'radiology', 'registration'], true)) {
                     MisReport::where('branch', $branch->value)->where('report_date', $date)->delete();
                 }
                 $log->update([

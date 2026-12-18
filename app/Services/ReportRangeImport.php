@@ -156,12 +156,17 @@ class ReportRangeImport
             $firstMismatch = null;
             $number = 1;
             $today = now()->toDateString();
+            $cashierFooter = false;
             while (($row = fgetcsv($stream, 0, $delimiter, $enclosure, $escape)) !== false) {
                 if (++$number - 1 > config('imports.max_rows')) {
                     $errors[] = 'CSV exceeds the configured row limit.';
                     break;
                 }
-                if ($row === [null]) {
+                if (!array_filter($row, fn ($value) => trim((string) $value) !== '')) {
+                    continue;
+                }
+                if ($type === 'cashier' && $this->isCashierSummaryRow($row, $keys, $cashierFooter)) {
+                    $cashierFooter = true;
                     continue;
                 }
                 if (count($row) < $width || array_filter(array_slice($row, $width), fn ($value) => trim((string) $value) !== '')) {
@@ -170,6 +175,7 @@ class ReportRangeImport
                     }
                     continue;
                 }
+                $cashierFooter = false;
                 $fields = array_combine($keys, array_slice($row, 0, $width));
                 $admission = $this->text($fields['admission_no'] ?? null);
                 if ($admissionRange && $admission !== '' && ! $this->matchesPrefix($admission, $branch, $prefix)) {
@@ -313,6 +319,37 @@ class ReportRangeImport
         if ($error !== null) {
             throw new \DomainException($error);
         }
+    }
+
+    private function isCashierSummaryRow(array $row, array $keys, bool $inFooter): bool
+    {
+        if (count($row) < 2 || array_filter(array_slice($row, 2), fn ($value) => trim((string) $value) !== '')) {
+            return false;
+        }
+
+        $label = $this->text($row[0]);
+        $amount = trim((string) $row[1]);
+        if (!preg_match('/^[+-]?\d+(?:,\d{2,3})*(?:\.\d+)?$/', $amount)) {
+            return false;
+        }
+
+        // The export starts its summary with Total Collection, then reports the
+        // payment modes and refund/net subtotals for each collection category.
+        if ($label === 'TOTAL COLLECTION') {
+            return true;
+        }
+        if (!$inFooter) {
+            return false;
+        }
+        if (preg_match('/^(?:(?:AR|COMPANY):\s*)?(?:TOTAL COLLECTION|REFUND|NET COLLECTION)$/', $label)) {
+            return true;
+        }
+
+        $paymentColumn = HeadingRowFormatter::format([$label])[0];
+        $start = array_search('security_deposit', $keys, true);
+        $paymentColumns = $start === false ? $keys : array_slice($keys, $start + 1);
+
+        return in_array($paymentColumn, $paymentColumns, true);
     }
 
     private function admissionDate(string $value): ?string

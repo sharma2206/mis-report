@@ -22,9 +22,10 @@ class AdmissionRangeImportTest extends TestCase
             'receipt_no' => 'KEEP',
             'paid_amount' => 50,
         ]);
-        $csv = "Refund No/Receipt No,Receipt/Refund Date Time,Settlement Date,Paid Amount\n"
-            ."TEST-1,\"03/01/2026, 09:00 am\",2026-01-02,100\n"
-            ."TEST-2,\"04/01/2026, 10:00 am\",2026-01-02,-25\n";
+        $csv = "Refund No/Receipt No,Receipt/Refund Date Time,Settlement Date,Paid Amount,Cash\n"
+            ."TEST-1,\"03/01/2026, 09:00 am\",2026-01-02,100,100\n"
+            ."TEST-2,\"04/01/2026, 10:00 am\",2026-01-02,-25,-25\n"
+            ."\nTotal Collection,100\n\nCash,100\n\nRefund,25\n\nCash,25\n\nNet Collection,75\n\nCash,75\n\nAR: Total Collection,0\n\nCompany: Net Collection,0\n";
         $submit = fn (array $extra = []) => $this->actingAs($admin)->post('/api/v1/mis/chromepet/cashier-range', [
             'file' => UploadedFile::fake()->createWithContent('cashier.csv', $csv),
             ...$extra,
@@ -33,7 +34,10 @@ class AdmissionRangeImportTest extends TestCase
         $preview = $submit()->assertOk()
             ->assertJsonPath('type', 'cashier')
             ->assertJsonPath('days.0.date', '2026-01-03')
-            ->assertJsonPath('days.1.date', '2026-01-04');
+            ->assertJsonPath('days.0.incoming', 1)
+            ->assertJsonPath('days.1.date', '2026-01-04')
+            ->assertJsonPath('days.1.incoming', 1)
+            ->assertJsonCount(2, 'days');
         $this->assertDatabaseCount('cashier_collections', 1);
 
         $submit(['confirm' => '1', 'approval' => $preview->json('approval')])->assertOk();
@@ -46,6 +50,21 @@ class AdmissionRangeImportTest extends TestCase
         $retry = $submit()->assertOk()->assertJsonPath('days.0.new', 0)->assertJsonPath('days.1.duplicates', 1);
         $submit(['confirm' => '1', 'approval' => $retry->json('approval')])->assertOk();
         $this->assertDatabaseCount('cashier_collections', 3);
+    }
+
+    public function test_cashier_range_rejects_truncated_transaction_rows_even_with_summary(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $header = "Refund No/Receipt No,Receipt/Refund Date Time,Paid Amount,Cash\n";
+        $transaction = "TEST-1,\"03/01/2026, 09:00 am\",100,100\n";
+        $footer = "\nTotal Collection,100\nCash,100\n";
+
+        foreach ([$transaction."BAD-1,20\n".$footer, $transaction.$footer."BAD-2,20\n"] as $rows) {
+            $this->post('/api/v1/mis/chromepet/cashier-range', [
+                'file' => UploadedFile::fake()->createWithContent('cashier.csv', $header.$rows),
+            ], ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('file');
+        }
+        $this->assertDatabaseCount('cashier_collections', 0);
     }
 
     public function test_bill_range_appends_new_lines_and_preserves_existing_rows(): void

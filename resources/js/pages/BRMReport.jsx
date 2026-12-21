@@ -146,13 +146,14 @@ export default function BRMReport() {
     );
 
     const handleDownload = async (report) => {
-        const branchShort = report === "ibr" ? "IBR" : branch.slice(0, 3).toUpperCase();
-        const f = from.replace(/-/g, "");
-        const t = to.replace(/-/g, "");
+        const branchShort = report === "ibr" ? "IBR" : isChromepet ? "CHR" : "ORG";
+        const endDate = new Date(to + "T00:00:00Z");
+        const month = endDate.toLocaleString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase();
+        const day = String(endDate.getUTCDate()).padStart(2, "0");
         setDlErr(null);
         await triggerDownload(
             () => misApi.exportBrm(branch, from, to, report === "ibr" ? report : undefined),
-            `BRM-${branchShort}-${f}-${t}.xlsx`,
+            `BRM-${branchShort}-${month}${day}.xlsx`,
             () => setExporting(report),
             () => setExporting(null),
             () => setDlErr(`Could not download the ${branchShort} BRM report.`),
@@ -167,7 +168,7 @@ export default function BRMReport() {
                 <>
                     <button type="button" className="workspace-control workspace-control-primary" onClick={() => handleDownload("branch")} disabled={!!exporting || !branch}>
                         <Download className="size-4" aria-hidden="true" />
-                        {exporting === "branch" ? "Downloading…" : isChromepet ? "Download CHR Excel" : "Download BRM Excel"}
+                        {exporting === "branch" ? "Downloading…" : isChromepet ? "Download CHR Excel" : "Download ORG Excel"}
                     </button>
                     {isChromepet && (
                         <button type="button" className="workspace-control workspace-control-primary" onClick={() => handleDownload("ibr")} disabled={!!exporting}>

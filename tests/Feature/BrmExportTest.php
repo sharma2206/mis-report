@@ -7,6 +7,9 @@ use App\Models\BillItem;
 use App\Models\ErAdmission;
 use App\Models\IpAdmission;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\IOFactory;
+use PhpOffice\PhpSpreadsheet\Style\Border;
 use Tests\TestCase;
 
 class BrmExportTest extends TestCase
@@ -87,5 +90,28 @@ class BrmExportTest extends TestCase
         $this->assertCount(1, $ibrSheets);
         [$ibr] = $ibrSheets;
         $this->assertEquals(['ER Doctor', 'Emergency', 1, 40, 40, 40], $ibr->array()[2]);
+    }
+
+    public function test_exported_tables_use_reference_workbook_style(): void
+    {
+        foreach ([['chromepet', false], ['chromepet', true], ['oragadam', null]] as [$branch, $ibr]) {
+            $path = tempnam(sys_get_temp_dir(), 'brm-test-');
+            try {
+                file_put_contents($path, Excel::raw(new BRMExport($branch, '2026-12-01', '2026-12-20', $ibr), \Maatwebsite\Excel\Excel::XLSX));
+                $book = IOFactory::createReader('Xlsx')->load($path);
+                $this->assertCount($ibr ? 1 : 3, $book->getAllSheets());
+                foreach ($book->getAllSheets() as $sheet) {
+                    $lastRow = $sheet->getHighestRow();
+                    $this->assertContains('A1:A2', $sheet->getMergeCells());
+                    $this->assertContains("A{$lastRow}:B{$lastRow}", $sheet->getMergeCells());
+                    $this->assertSame('D9E2F3', $sheet->getStyle('A1')->getFill()->getStartColor()->getRGB());
+                    $this->assertSame('D9E2F3', $sheet->getStyle("A{$lastRow}")->getFill()->getStartColor()->getRGB());
+                    $this->assertSame(Border::BORDER_THIN, $sheet->getStyle('A1')->getBorders()->getTop()->getBorderStyle());
+                }
+                $book->disconnectWorksheets();
+            } finally {
+                unlink($path);
+            }
+        }
     }
 }

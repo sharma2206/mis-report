@@ -154,11 +154,14 @@ class MISController extends Controller
         $to = $validated['to'] ?? $from;
         abort_if($to < $from, 422, 'End date must be on or after the start date.');
 
-        $fromDt = Carbon::createFromFormat('Y-m-d', $from);
         $toDt = Carbon::createFromFormat('Y-m-d', $to);
 
-        $branchShort = $ibr ? 'IBR' : strtoupper(substr($branch, 0, 3));
-        $filename = "BRM-{$branchShort}-{$fromDt->format('dMY')}-{$toDt->format('dMY')}";
+        $branchShort = $ibr ? 'IBR' : match ($branchEnum) {
+            Branch::CHROMEPET => 'CHR',
+            Branch::ORAGADAM => 'ORG',
+        };
+        $endDate = strtoupper($toDt->format('Md'));
+        $filename = "BRM-{$branchShort}-{$endDate}";
 
         AuditLog::record('export_brm', [
             'branch' => $branch,

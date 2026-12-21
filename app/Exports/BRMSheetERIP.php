@@ -8,8 +8,6 @@ use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 class BRMSheetERIP implements FromArray, WithTitle, WithEvents, ShouldAutoSize
 {
@@ -142,7 +140,6 @@ class BRMSheetERIP implements FromArray, WithTitle, WithEvents, ShouldAutoSize
                 $sheet   = $event->sheet->getDelegate();
                 $erLen   = count($this->erCols);
                 $ipLen   = count($this->ipCols);
-                $lastRow = $sheet->getHighestRow();
                 $cl      = fn($n) => Coordinate::stringFromColumnIndex($n);
 
                 // Column index positions (1-based)
@@ -164,44 +161,9 @@ class BRMSheetERIP implements FromArray, WithTitle, WithEvents, ShouldAutoSize
                     $sheet->mergeCells("{$cl($ipStartIdx)}1:{$cl($ipEndIdx)}1");
                 }
 
-                // Header row 1 style
-                $sheet->getStyle("A1:{$lastColLetter}1")->applyFromArray([
-                    'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 11],
-                    'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '2F5496']],
-                    'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
-                ]);
-
-                // Header row 2 style
-                $sheet->getStyle("A2:{$lastColLetter}2")->applyFromArray([
-                    'font'      => ['bold' => true],
-                    'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'BDD7EE']],
-                    'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'wrapText' => true],
-                ]);
-
-                // Grand Total row style
-                $sheet->getStyle("A{$lastRow}:{$lastColLetter}{$lastRow}")->applyFromArray([
-                    'font' => ['bold' => true],
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FCE4D6']],
-                ]);
-
-                // Bold the Total columns
-                $totalColumns = $this->includeIp ? [$erTotalIdx, $ipTotalIdx, $grandTotIdx] : [$erTotalIdx, $grandTotIdx];
-                foreach ($totalColumns as $idx) {
-                    $sheet->getStyle("{$cl($idx)}1:{$cl($idx)}{$lastRow}")->getFont()->setBold(true);
-                }
-
-                // Alternating row color for data rows
-                for ($r = 3; $r < $lastRow; $r++) {
-                    if ($r % 2 === 0) {
-                        $sheet->getStyle("A{$r}:{$lastColLetter}{$r}")->applyFromArray([
-                            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F2F2F2']],
-                        ]);
-                    }
-                }
-
-                // Row heights
-                $sheet->getRowDimension(1)->setRowHeight(22);
-                $sheet->getRowDimension(2)->setRowHeight(40);
+                $subtotalColumns = $this->includeIp ? [$erTotalIdx, $ipTotalIdx] : [$erTotalIdx];
+                $verticalHeaders = array_merge(range(1, $erStartIdx - 1), $subtotalColumns, [$grandTotIdx]);
+                BRMSheetStyle::apply($sheet, $lastColLetter, $verticalHeaders, $subtotalColumns);
 
                 // Freeze header rows + first 2 columns
                 $sheet->freezePane($cl($erStartIdx).'3');

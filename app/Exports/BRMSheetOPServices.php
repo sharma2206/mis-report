@@ -8,8 +8,6 @@ use Maatwebsite\Excel\Concerns\WithEvents;
 use Maatwebsite\Excel\Concerns\WithTitle;
 use Maatwebsite\Excel\Events\AfterSheet;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
-use PhpOffice\PhpSpreadsheet\Style\Alignment;
-use PhpOffice\PhpSpreadsheet\Style\Fill;
 
 class BRMSheetOPServices implements FromArray, WithTitle, WithEvents, ShouldAutoSize
 {
@@ -86,7 +84,6 @@ class BRMSheetOPServices implements FromArray, WithTitle, WithEvents, ShouldAuto
             AfterSheet::class => function (AfterSheet $event) {
                 $sheet         = $event->sheet->getDelegate();
                 $opLen         = count($this->opCols);
-                $lastRow       = $sheet->getHighestRow();
                 $cl            = fn($n) => Coordinate::stringFromColumnIndex($n);
                 $opStartIdx    = 3;
                 $opEndIdx      = 2 + max($opLen, 1);
@@ -99,42 +96,7 @@ class BRMSheetOPServices implements FromArray, WithTitle, WithEvents, ShouldAuto
                     $sheet->mergeCells("{$cl($opStartIdx)}1:{$cl($opEndIdx)}1");
                 }
 
-                // Header row 1
-                $sheet->getStyle("A1:{$lastColLetter}1")->applyFromArray([
-                    'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF'], 'size' => 11],
-                    'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => '375623']],
-                    'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'vertical' => Alignment::VERTICAL_CENTER],
-                ]);
-
-                // Header row 2
-                $sheet->getStyle("A2:{$lastColLetter}2")->applyFromArray([
-                    'font'      => ['bold' => true],
-                    'fill'      => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'C6EFCE']],
-                    'alignment' => ['horizontal' => Alignment::HORIZONTAL_CENTER, 'wrapText' => true],
-                ]);
-
-                // Grand Total row
-                $sheet->getStyle("A{$lastRow}:{$lastColLetter}{$lastRow}")->applyFromArray([
-                    'font' => ['bold' => true],
-                    'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'FCE4D6']],
-                ]);
-
-                // Bold Total columns
-                foreach ([$opTotalIdx, $grandTotIdx] as $idx) {
-                    $sheet->getStyle("{$cl($idx)}1:{$cl($idx)}{$lastRow}")->getFont()->setBold(true);
-                }
-
-                // Alternating rows
-                for ($r = 3; $r < $lastRow; $r++) {
-                    if ($r % 2 === 0) {
-                        $sheet->getStyle("A{$r}:{$lastColLetter}{$r}")->applyFromArray([
-                            'fill' => ['fillType' => Fill::FILL_SOLID, 'startColor' => ['rgb' => 'F2F2F2']],
-                        ]);
-                    }
-                }
-
-                $sheet->getRowDimension(1)->setRowHeight(22);
-                $sheet->getRowDimension(2)->setRowHeight(40);
+                BRMSheetStyle::apply($sheet, $lastColLetter, [1, 2, $opTotalIdx, $grandTotIdx], [$opTotalIdx]);
                 $sheet->freezePane('C3');
             },
         ];

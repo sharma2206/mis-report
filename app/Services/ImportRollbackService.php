@@ -29,14 +29,25 @@ class ImportRollbackService
         abort_unless((int) DB::selectOne('SELECT GET_LOCK(?, 5) AS acquired', [$lock], false)->acquired === 1, 409, 'Another import is processing this date.');
 
         try {
-            $deleted = DB::transaction(function () use ($id, $request, $branch, $date, $sources, $source) {
+            [$deleted, $restored] = DB::transaction(function () use ($id, $request, $branch, $date, $sources, $source) {
                 $log = ImportLog::lockForUpdate()->findOrFail($id);
                 abort_if($log->rolled_back_at, 422, 'This import has already been rolled back.');
                 abort_unless($log->status === 'success', 409, 'Only successful imports can be rolled back.');
 
-                $append = (json_decode($log->notes ?? '', true)['mode'] ?? null) === 'append';
-                abort_if($append && $log->rows_imported === 0, 422, 'This import did not add any rows.');
+                $notes = json_decode($log->notes ?? '', true) ?? [];
+                $append = ($notes['mode'] ?? null) === 'append';
+                $updates = $source === 'ip' ? ($notes['discharge_updates'] ?? []) : [];
+                abort_if($append && $log->rows_imported === 0 && ! $updates, 422, 'This import did not add or update any rows.');
                 if ($append) {
+                    foreach (array_reverse($updates) as $update) {
+                        $query = DB::table('ip_admissions')->where('id', $update['id'])
+                            ->where('tenant_id', $log->tenant_id)->where('branch', $branch->value)->whereNull('deleted_at');
+                        foreach ($update['after'] as $field => $value) {
+                            $query->where($field, $value);
+                        }
+                        abort_unless($query->update($update['before'] + ['updated_at' => now()]) === 1, 409,
+                            'A discharge record has changed since this import.');
+                    }
                     $deleted = $this->csv->deleteSourceForBranchDate($branch, $date, $log->report_type, $id);
                 } else {
                     $superseded = ImportLog::withTrashed()->where('branch', $branch->value)->where('report_date', $date)
@@ -61,9 +72,10 @@ class ImportRollbackService
                     'date' => $date,
                     'source' => $log->report_type,
                     'rows_deleted' => $deleted,
+                    'rows_restored' => count($updates),
                 ], $branch->value, $date, $request);
 
-                return $deleted;
+                return [$deleted, count($updates)];
             });
 
             CachedMisRepository::bustFor($branch->value, $date);
@@ -72,6 +84,7 @@ class ImportRollbackService
             DB::statement('SELECT RELEASE_LOCK(?)', [$lock]);
         }
 
-        return "Rolled back {$deleted} {$log->report_type} rows for {$branch->value} on {$date}.";
+        $message = "Rolled back {$deleted} {$log->report_type} rows for {$branch->value} on {$date}.";
+        return $restored > 0 ? $message." Restored {$restored} discharge updates." : $message;
     }
 }

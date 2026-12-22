@@ -20,6 +20,7 @@ const columns = [
         meta: { align: "right" },
     }),
     helper.accessor("new", { header: "New", meta: { align: "right" } }),
+    helper.accessor((row) => row.updated ?? 0, { id: "updated", header: "Updated", meta: { align: "right" } }),
     helper.accessor("duplicates", {
         header: "To Skip",
         meta: { align: "right" },

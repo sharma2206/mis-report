@@ -140,6 +140,7 @@ export const HistoryDrawer = ({ open, onClose, branch, filterType }) => {
                                         <div className="grid grid-cols-3 gap-2">
                                             {[
                                                 { label: 'Imported', value: fmtRows(log.rows_imported) },
+                                                ...(log.rows_updated > 0 ? [{ label: 'Updated', value: fmtRows(log.rows_updated) }] : []),
                                                 { label: 'Skipped',  value: fmtRows(log.rows_skipped)  },
                                                 { label: 'Errors',   value: fmtRows(log.rows_errored)  },
                                             ].map(({ label, value }) => (

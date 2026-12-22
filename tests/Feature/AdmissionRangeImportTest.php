@@ -12,6 +12,38 @@ class AdmissionRangeImportTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_ip_reimport_updates_discharge_without_duplicate_admissions(): void
+    {
+        $this->actingAs(User::factory()->admin()->create());
+        $header = "Admission No,Admission Date Time,IP Conversion Date Time,Status,Discharge Date And Time,Discharge Type,Actual L.O.S (In days)\n";
+        $upload = fn (string $row, array $extra = []) => $this->post('/api/v1/mis/chromepet/admission-range', [
+            'file' => UploadedFile::fake()->createWithContent('ip.csv', $header.$row),
+            ...$extra,
+        ], ['Accept' => 'application/json']);
+
+        $admitted = "PH/IP/001,2026-01-02,,Admitted,,,\n";
+        $discharged = "PH/IP/001,2026-01-02,,Discharged,2026-01-04,Planned,2.125\n";
+        $preview = $upload($admitted)->assertOk();
+        $upload($admitted, ['confirm' => '1', 'approval' => $preview->json('approval')])->assertOk();
+        $preview = $upload($discharged)->assertOk()->assertJsonPath('days.0.updated', 1)
+            ->assertJsonPath('days.0.new', 0)->assertJsonPath('days.0.duplicates', 0);
+        $this->assertDatabaseHas('ip_admissions', ['admission_no' => 'PH/IP/001', 'discharge_date' => null]);
+        $upload($discharged, ['confirm' => '1', 'approval' => $preview->json('approval')])->assertOk();
+        $this->assertDatabaseCount('ip_admissions', 1);
+        $this->assertDatabaseHas('ip_admissions', ['admission_no' => 'PH/IP/001', 'discharge_date' => '2026-01-04 00:00:00']);
+        $this->getJson('/api/v1/mis/chromepet/2026-01-04')->assertOk()
+            ->assertJsonPath('data.volume.ftd.admission', 0)
+            ->assertJsonPath('data.volume.ftd.discharge', 1)
+            ->assertJsonPath('data.volume.mtd.admission', 1)
+            ->assertJsonPath('data.volume.mtd.discharge', 1);
+        $upload($discharged)->assertOk()->assertJsonPath('days.0.duplicates', 1);
+        $upload($admitted)->assertOk()->assertJsonPath('days.0.duplicates', 1);
+
+        $log = ImportLog::where('report_type', 'ip')->latest('id')->firstOrFail();
+        $this->deleteJson("/api/v1/mis/import-logs/{$log->id}")->assertOk();
+        $this->assertDatabaseHas('ip_admissions', ['admission_no' => 'PH/IP/001', 'discharge_date' => null]);
+    }
+
     public function test_invalid_widths_are_summarized_without_record_values(): void
     {
         $csv = "Refund No/Receipt No,Receipt/Refund Date Time,Settlement Date,Paid Amount,Cash\n"

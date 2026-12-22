@@ -23,6 +23,7 @@ class ImportLogResource extends JsonResource
             'file_name'      => $notes['file_name'] ?? null,
             'mode'           => $notes['mode'] ?? null,
             'rows_imported'  => (int) $this->rows_imported,
+            'rows_updated'   => (int) ($notes['rows_updated'] ?? 0),
             'rows_skipped'   => (int) $this->rows_skipped,
             'rows_errored'   => (int) $this->rows_errored,
             'status'         => $this->status,

@@ -98,7 +98,7 @@ class CsvProcessingService
 
             return [
                 ...$metadata, 'success' => true, 'inserted' => $day['new'], 'skipped' => $day['skipped'] ?? $day['duplicates'],
-                'duplicates' => $day['duplicates'], 'rows_read' => $day['incoming'],
+                'duplicates' => $day['duplicates'], 'updated' => $day['updated'] ?? 0, 'rows_read' => $day['incoming'],
                 'errors' => 0, 'error_message' => null, 'duration_ms' => (int) ((microtime(true) - $started) * 1000),
             ];
         } catch (\Illuminate\Validation\ValidationException $e) {

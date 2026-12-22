@@ -109,11 +109,11 @@ class ReportRangeImport
             [$days, $snapshots] = $confirm ? DB::transaction($process) : $process();
             if ($confirm) {
                 foreach ($days as $day) {
-                    if ($day['new'] > 0) {
+                    if ($day['new'] + $day['updated'] > 0) {
                         CachedMisRepository::bustFor($branch, $day['date']);
                     }
                 }
-                if (array_sum(array_column($days, 'new')) > 0) {
+                if (array_sum(array_column($days, 'new')) + array_sum(array_column($days, 'updated')) > 0) {
                     CachedAnalyticsService::bustForBranch($branch);
                 }
             }
@@ -409,13 +409,14 @@ class ReportRangeImport
         $seen = [];
         $hash = hash_init('sha256');
         foreach (array_chunk($admissions, 500) as $chunk) {
+            $columns = $type === 'ip' ? ['id', 'admission_no', 'discharge_date', 'discharge_type', 'actual_los', 'status'] : ['id', 'admission_no'];
             $rows = DB::table(self::SOURCES[$type][0])->useWritePdo()
                 ->where('tenant_id', $tenant)->where('branch', $branch)->whereNull('deleted_at')
-                ->whereIn('admission_no', $chunk)->select('id', 'admission_no')->lazyById(1000);
+                ->whereIn('admission_no', $chunk)->select($columns)->lazyById(1000);
             foreach ($rows as $row) {
                 $key = $this->text($row->admission_no);
-                $seen[$key] = true;
-                hash_update($hash, serialize([$row->id, $key]));
+                $seen[$key] = $type === 'ip' ? (array) $row : true;
+                hash_update($hash, serialize((array) $row));
             }
         }
 
@@ -448,13 +449,35 @@ class ReportRangeImport
             'notes' => json_encode(['file_name' => basename($file->getClientOriginalName()), 'mode' => 'append'], JSON_INVALID_UTF8_SUBSTITUTE),
         ]) : null;
         $new = 0;
+        $updates = [];
         $batch = [];
         $timestamp = now();
         foreach ($offsets as $offset) {
             fseek($spool, $offset);
             $item = json_decode(fgets($spool), true, 512, JSON_THROW_ON_ERROR);
+            if ($type === 'ip' && $item['actual_los'] !== null) {
+                $item['actual_los'] = round($item['actual_los'], 2);
+            }
             if (in_array($type, ['ip', 'er'], true) && ($admission = $this->text($item['admission_no'])) !== '') {
                 if (isset($seen[$admission])) {
+                    if ($type === 'ip' && is_array($seen[$admission]) && $item['discharge_date'] !== null) {
+                        $stored = $seen[$admission];
+                        $before = $after = [];
+                        foreach (['discharge_date', 'discharge_type', 'actual_los', 'status'] as $field) {
+                            if ($item[$field] !== null && ($stored[$field] === null || $item[$field] != $stored[$field])) {
+                                $before[$field] = $stored[$field];
+                                $after[$field] = $item[$field];
+                            }
+                        }
+                        if ($after) {
+                            $updates[] = ['id' => $stored['id'], 'before' => $before, 'after' => $after];
+                            $seen[$admission] = array_replace($stored, $after);
+                            if ($log !== null) {
+                                DB::table($table)->where('id', $stored['id'])->where('tenant_id', $tenant)
+                                    ->where('branch', $branch)->update($after + ['updated_at' => $timestamp]);
+                            }
+                        }
+                    }
                     continue;
                 }
                 $seen[$admission] = true;
@@ -475,20 +498,23 @@ class ReportRangeImport
                 }
             }
         }
-        $duplicates = count($offsets) - $new;
+        $updated = count($updates);
+        $duplicates = count($offsets) - $new - $updated;
         if ($log !== null) {
             if ($batch) {
                 DB::table($table)->insert($batch);
             }
             $log->update([
                 'rows_imported' => $new, 'rows_skipped' => $duplicates + $ignored,
+                'notes' => json_encode(['file_name' => basename($file->getClientOriginalName()), 'mode' => 'append',
+                    'rows_updated' => $updated, 'discharge_updates' => $updates], JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE),
                 'duration_ms' => (int) ((microtime(true) - $started) * 1000),
             ]);
         }
 
         return [[
             'date' => $day, 'incoming' => count($offsets) + $ignored, 'existing' => $existing,
-            'new' => $new, 'duplicates' => $duplicates, 'skipped' => $duplicates + $ignored, 'replace' => 0, 'errors' => [],
+            'new' => $new, 'updated' => $updated, 'duplicates' => $duplicates, 'skipped' => $duplicates + $ignored, 'replace' => 0, 'errors' => [],
         ], $snapshot];
     }
 

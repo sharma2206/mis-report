@@ -38,12 +38,13 @@ const HistoryEntry = ({ log, onRollback, isRollingBack, canRollback }) => {
                 <div className="text-right flex-shrink-0 space-y-0.5">
                     <div className={`text-[11px] font-700 ${isRolledBack ? 'text-slate-400' : 'text-green-700'}`}>
                         {Number(log.rows_imported).toLocaleString()} rows
+                        {log.rows_updated > 0 && ` · ${Number(log.rows_updated).toLocaleString()} updated`}
                     </div>
                     {log.rows_errored > 0 && (
                         <div className="text-[9px] text-red-600">{log.rows_errored} errors</div>
                     )}
                 </div>
-                {canRollback && log.status === 'success' && (log.mode !== 'append' || log.rows_imported > 0) && (
+                {canRollback && log.status === 'success' && (log.mode !== 'append' || log.rows_imported > 0 || log.rows_updated > 0) && (
                     <button
                         onClick={() => setConfirming(true)}
                         disabled={isRollingBack}
@@ -62,7 +63,7 @@ const HistoryEntry = ({ log, onRollback, isRollingBack, canRollback }) => {
                         className="mt-2 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2.5 overflow-hidden">
                         <p className="text-[11px] font-600 text-amber-800 mb-2">
                             {log.mode === 'append'
-                                ? `This permanently removes the rows added by this import for ${log.branch} on ${log.report_date}.`
+                                ? `This removes rows added by this import and restores any discharge updates for ${log.branch} on ${log.report_date}.`
                                 : `This permanently removes the current ${files || 'source'} data for ${log.branch} on ${log.report_date}. To recover the data, import the approved source file again.`}
                         </p>
                         <div className="flex gap-2">

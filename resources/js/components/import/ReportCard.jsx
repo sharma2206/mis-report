@@ -235,6 +235,7 @@ export const ReportCard = ({
             if (operation.signal.aborted) return;
             setImportResult({
                 added: result.days.reduce((total, day) => total + day.new, 0),
+                updated: result.days.reduce((total, day) => total + (day.updated ?? 0), 0),
                 skipped: result.days.reduce((total, day) => total + day.duplicates, 0),
             });
             setPreview(null);
@@ -340,7 +341,7 @@ export const ReportCard = ({
 
                 const log = data.logs[typeKey];
                 setLocalRows(log.inserted);
-                setImportResult({ added: log.inserted, skipped: log.skipped });
+                setImportResult({ added: log.inserted, updated: log.updated ?? 0, skipped: log.skipped });
                 setLocalStatus(null);
                 setFilePreview(null);
                 onSuccess?.();
@@ -673,6 +674,8 @@ export const ReportCard = ({
                             )}{" "}
                             incoming ·{" "}
                             {preview.days.reduce((total, day) => total + day.new, 0)} new ·{" "}
+                            {preview.days.some((day) => day.updated > 0) &&
+                                `${preview.days.reduce((total, day) => total + (day.updated ?? 0), 0)} updated · `}
                             {preview.days.reduce((total, day) => total + day.duplicates, 0)} to skip
                         </p>
                         <div className="max-h-56 overflow-auto">
@@ -684,7 +687,7 @@ export const ReportCard = ({
                             onClick={confirmRange}
                             className="rounded bg-blue-700 px-3 py-2 text-white"
                         >
-                            Import new rows
+                            {preview.days.some((day) => day.updated > 0) ? "Confirm import" : "Import new rows"}
                         </button>
                         <button
                             type="button"
@@ -698,7 +701,7 @@ export const ReportCard = ({
                 )}
                 {importResult && (
                     <p role="status" className="text-xs text-emerald-700">
-                        {fmtRows(importResult.added)} added · {fmtRows(importResult.skipped)} skipped
+                        {fmtRows(importResult.added)} added · {importResult.updated > 0 && `${fmtRows(importResult.updated)} updated · `}{fmtRows(importResult.skipped)} skipped
                     </p>
                 )}
                 {displayStatus === "error" && errorMsg && (

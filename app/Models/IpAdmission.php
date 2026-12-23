@@ -99,6 +99,13 @@ class IpAdmission extends Model
             ->where('discharge_date', '<', Carbon::parse($to)->addDay()->toDateString());
     }
 
+    public function scopeOccupancyEligible(Builder $query): Builder
+    {
+        return $query->where(function (Builder $q) {
+            $q->whereNull('status')->orWhereNotIn('status', ['Cancelled', 'Canceled']);
+        });
+    }
+
     public function scopeForMonth(Builder $query, string $date): Builder
     {
         $d = Carbon::parse($date);

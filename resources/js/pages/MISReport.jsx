@@ -1,5 +1,5 @@
 import { PaginatedRows } from '../components/ui/TablePagination';
-import { useState, useCallback } from "react";
+import { useState } from "react";
 import { useSelector } from "react-redux";
 import { useQuery } from "@tanstack/react-query";
 import EChart from "../components/ui/EChart";
@@ -1114,17 +1114,16 @@ export default function MISReport() {
     const [pageDate, setDate] = useState('');
     const date = pageDate || globalDate;
 
-    const [enabled, setEnabled] = useState(false);
-
     const from = monthStart(date);
+    const enabled = !!(token && branch && date);
 
     // MIS data
     const misQ = useQuery({
         queryKey: ["mis-page", branch, date],
         queryFn: () => misApi.show(branch, date).then((r) => r.data),
-        enabled: enabled && !!branch,
+        enabled,
         retry: 1,
-        staleTime: 1000 * 60 * 10,
+        staleTime: 0,
     });
 
     // MTD trend
@@ -1135,13 +1134,14 @@ export default function MISReport() {
                 .dailyTrend({ branch, from, to: date })
                 .then((r) => r.data),
         enabled: enabled && misQ.isSuccess,
-        staleTime: 1000 * 60 * 10,
+        staleTime: 0,
     });
 
-    const handleGenerate = useCallback(() => {
-        setEnabled(true);
+    const handleGenerate = () => {
+        if (!enabled) return;
         misQ.refetch();
-    }, [misQ]);
+        trendQ.refetch();
+    };
 
     if (!token) return <Navigate to="/login" replace />;
 
@@ -1175,10 +1175,7 @@ export default function MISReport() {
                     onBranch={(b) => {
                         setBranch(b);
                     }}
-                    onDate={(d) => {
-                        setDate(d);
-                        if (enabled) setEnabled(false);
-                    }}
+                    onDate={(d) => { if (d) setDate(d); }}
                     onGenerate={handleGenerate}
                     isLoading={isLoading}
                 />
@@ -1194,9 +1191,8 @@ export default function MISReport() {
                                 MIS Report
                             </h2>
                             <p className="text-[13px] text-slate-400 mb-5 leading-relaxed">
-                                Select a branch and date, then click Generate
-                                Report to view the daily management information
-                                report.
+                                Select a branch and date to view the daily
+                                management information report.
                             </p>
                         </div>
                     </div>
@@ -1378,7 +1374,7 @@ export default function MISReport() {
                                 <QuickSummary mis={mis} />
 
                                 {/* Package adjustment card */}
-                                {!isLoading && mis?.pkg_adjustment && (
+                                {!isLoading && branch === "chromepet" && mis?.pkg_adjustment && (
                                     <div className="bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
                                         <div className="px-4 py-3 border-b border-slate-100">
                                             <span className="text-[12px] font-700 uppercase tracking-wider text-slate-600">
@@ -1386,30 +1382,29 @@ export default function MISReport() {
                                             </span>
                                         </div>
                                         <div className="p-4 space-y-2">
-                                            {[
-                                                {
-                                                    label: "FTD Adjustment",
-                                                    value: mis.pkg_adjustment
-                                                        .ftd,
-                                                },
-                                                {
-                                                    label: "MTD Adjustment",
-                                                    value: mis.pkg_adjustment
-                                                        .mtd,
-                                                },
-                                            ].map(({ label, value }) => (
-                                                <div
-                                                    key={label}
-                                                    className="flex items-center justify-between"
-                                                >
-                                                    <span className="text-[11px] text-slate-500">
-                                                        {label}
-                                                    </span>
-                                                    <span className="text-[12px] font-700 text-violet-700 tabular-nums">
-                                                        {fmtL(value)}
-                                                    </span>
-                                                </div>
-                                            ))}
+                                            <table className="w-full text-xs tabular-nums">
+                                                <thead className="text-slate-500">
+                                                    <tr>
+                                                        <th className="text-left">Revenue</th>
+                                                        <th className="text-right">FTD</th>
+                                                        <th className="text-right">MTD</th>
+                                                    </tr>
+                                                </thead>
+                                                <tbody>
+                                                    {[
+                                                        { label: "Pharmacy", sign: 1 },
+                                                        { label: "IP", sign: -1 },
+                                                    ].map(({ label, sign }) => (
+                                                        <tr key={label} className="border-t border-slate-100">
+                                                            <td className="py-2">{label}</td>
+                                                            {["ftd", "mtd"].map((period) => {
+                                                                const value = sign * Number(mis.pkg_adjustment[period] || 0);
+                                                                return <td key={period} className="text-right font-700">{value > 0 ? "+" : ""}{fmtRupee(value)}</td>;
+                                                            })}
+                                                        </tr>
+                                                    ))}
+                                                </tbody>
+                                            </table>
                                             <p className="text-[10px] text-slate-400 pt-1 leading-relaxed">
                                                 Chromepet only: Package revenue
                                                 moved from IP to Pharmacy to

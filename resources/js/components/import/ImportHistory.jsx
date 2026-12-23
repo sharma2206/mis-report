@@ -101,6 +101,8 @@ export const ImportHistoryPanel = ({ branch }) => {
         onSuccess:  () => {
             refetch();
             queryClient.invalidateQueries({ queryKey: ['mis', branch] });
+            queryClient.invalidateQueries({ queryKey: ['mis-page', branch] });
+            queryClient.invalidateQueries({ queryKey: ['mis-trend', branch] });
             queryClient.invalidateQueries({ queryKey: ['kpi', branch] });
             queryClient.invalidateQueries({ queryKey: ['diagnosticAnalytics'] });
             queryClient.invalidateQueries({ queryKey: ['registrationAnalytics'] });

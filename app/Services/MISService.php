@@ -99,8 +99,8 @@ class MISService
      * This ensures that uploading a multi-day CSV on a single date still produces
      * accurate MTD totals without relying on per-day snapshot accumulation.
      *
-     * Occupancy is derived from ip_admissions (patient-days / days) so bulk imports
-     * produce correct MTD census without requiring daily mis_reports snapshots.
+     * MTD occupancy is the sum of occupied bed-days, with occupancy percentage
+     * calculated against total available bed-days.
      */
     private function buildMtdVolume(Branch $branch, string $date, array $todayFtd, int $mtdOp): array
     {
@@ -131,8 +131,7 @@ class MISService
             ->count();
 
         // Occupancy (census) — calculated directly from ip_admissions.
-        // Sum the overlap of each patient's stay with the MTD window, divided by
-        // the number of days, gives the average daily bed census.
+        // Sum the overlap of each patient's stay with the MTD window.
         // This works correctly for bulk imports where no mis_reports snapshots exist.
         $bedCount    = $branch->bedCount();
         $days        = Carbon::parse($from)->diffInDays(Carbon::parse($date)) + 1;
@@ -143,6 +142,7 @@ class MISService
         $periodNext  = Carbon::parse($date)->addDay()->toDateString();
 
         $patientDays = IpAdmission::where('branch', $branch->value)
+            ->occupancyEligible()
             ->whereDate('admission_date', '<=', $date)
             ->where(function ($q) use ($from) {
                 $q->whereNull('discharge_date')
@@ -158,11 +158,10 @@ class MISService
             ', [$periodNext, $periodNext, $from])
             ->value('total_days') ?? 0;
 
-        $avgCensus  = $days > 0 ? round($patientDays / $days, 0) : 0;
         $avgOccPct  = ($bedCount > 0 && $days > 0) ? round(($patientDays / $days / $bedCount) * 100, 1) : 0;
 
         return [
-            'occupancy'     => $avgCensus,
+            'occupancy'     => (int) $patientDays,
             'occupancy_pct' => $avgOccPct,
             'admission'     => $admission,
             'discharge'     => $discharge,

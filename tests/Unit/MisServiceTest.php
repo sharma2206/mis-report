@@ -60,6 +60,12 @@ class MisServiceTest extends TestCase
         PackageConsumption::factory()->create([
             'branch' => 'chromepet', 'consumption_date' => $this->date, 'amount' => 5000,
         ]);
+        PackageConsumption::factory()->create([
+            'branch' => 'chromepet', 'consumption_date' => '2026-06-14', 'amount' => 2000,
+        ]);
+        PackageConsumption::factory()->create([
+            'branch' => 'chromepet', 'consumption_date' => '2026-06-16', 'amount' => 3000,
+        ]);
 
         $result = $this->service->generateMIS(Branch::CHROMEPET, $this->date);
 
@@ -69,6 +75,10 @@ class MisServiceTest extends TestCase
         $this->assertEquals(5000.00, $result['sales']['ftd']['ph']);
         // pkg_adjustment should be recorded separately
         $this->assertEquals(5000.00, $result['pkg_adjustment']['ftd']);
+        $this->assertEquals(7000.00, $result['pkg_adjustment']['mtd']);
+        $this->assertEquals(13000.00, $result['sales']['mtd']['ip']);
+        $this->assertEquals(7000.00, $result['sales']['mtd']['ph']);
+        $this->assertEquals(20000.00, $result['totals']['sales_mtd']);
     }
 
     public function test_oragadam_does_not_apply_package_adjustment(): void
@@ -111,9 +121,12 @@ class MisServiceTest extends TestCase
             IpAdmission::create(['branch' => 'oragadam', 'admission_date' => '2026-06-10', 'discharge_date' => $this->date]);
         }
 
-        $this->service->generateMIS(Branch::ORAGADAM, $this->date, [
+        IpAdmission::create(['branch' => 'oragadam', 'admission_date' => '2026-06-01', 'status' => 'Cancelled']);
+        $result = $this->service->generateMIS(Branch::ORAGADAM, $this->date, [
             'bill' => true, 'cashier' => true, 'ip' => true,
         ]);
+        $this->assertEquals(3, $result['volume']['ftd']['occupancy']);
+        $this->assertEquals(13, $result['volume']['mtd']['occupancy']);
 
         $this->assertDatabaseHas('mis_reports', [
             'branch' => 'oragadam',

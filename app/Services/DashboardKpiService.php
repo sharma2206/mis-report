@@ -141,6 +141,7 @@ class DashboardKpiService
 
         return IpAdmission::where('branch', $this->branchValue($branch))
             ->applyFilters($filters)
+            ->occupancyEligible()
             ->where('admission_date', '<=', $date)
             ->where(function (Builder $q) use ($date) {
                 $q->whereNull('discharge_date')->orWhere('discharge_date', '>=', \Carbon\CarbonImmutable::parse($date)->addDay()->toDateString());

@@ -120,11 +120,12 @@ class MisRepositoryTest extends TestCase
     {
         BillItem::factory()->forBranch('chromepet')->forDate($this->date)->create([
             'patient_type' => 'OP', 'service_type' => 'Consultation',
-            'amount' => -2000, 'net_amount' => -2000, 'status' => 'Refund',
+            'amount' => -2000, 'net_amount' => -1800, 'status' => 'Refund',
         ]);
 
         $result = $this->repo->getRefundData(Branch::CHROMEPET, $this->date);
         $this->assertEquals(2000.00, $result['ftd']['op']);
+        $this->assertEquals(2000.00, $result['mtd']['op']);
     }
 
     // ─── getPackageAdjustment ────────────────────────────────────────────────

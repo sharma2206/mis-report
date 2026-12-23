@@ -37,7 +37,7 @@ class CachedMisRepository implements MisRepositoryInterface
 
     public function getRefundData(Branch $branch, string $date): array
     {
-        return $this->remember("refund:{$branch->value}:{$date}", fn() => $this->inner->getRefundData($branch, $date));
+        return $this->remember("refund-gross:{$branch->value}:{$date}", fn() => $this->inner->getRefundData($branch, $date));
     }
 
     public function getMriData(Branch $branch, string $date): array

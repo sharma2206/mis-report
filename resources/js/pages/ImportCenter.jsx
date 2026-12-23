@@ -409,6 +409,8 @@ export default function ImportCenter() {
         // Invalidate dashboard queries
         [
             "mis",
+            "mis-page",
+            "mis-trend",
             "kpi",
             "dailyTrend",
             "payerMix",

@@ -149,9 +149,9 @@ class AnalyticsService
             $year,
             "SUM(net_amount) as revenue, COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients",
         );
-        $opVisits = $this->monthlyRows(BillItem::opVisitRepresentatives(
-            (clone $bills)->whereYear('bill_date', $year),
-        ), 'bill_date', $year);
+        $visits = $this->monthlyQuery($bills->dashboardOpVisits(), 'bill_date', $year);
+        $opVisits = $visits->getConnection()->query()->fromSub($visits, 'visits')
+            ->selectRaw('month, COUNT(*) as volume')->groupBy('month')->get()->keyBy('month');
         $ipAdmissions = $this->monthlyRows(clone $admissions, 'admission_date', $year);
         $ipDischarges = $this->monthlyRows($admissions, 'discharge_date', $year);
         $erVisits = $this->monthlyRows(
@@ -190,16 +190,19 @@ class AnalyticsService
 
     private function monthlyRows(Builder $query, string $dateColumn, int $year, string $aggregates = 'COUNT(*) as volume'): Collection
     {
+        return $this->monthlyQuery($query, $dateColumn, $year)
+            ->selectRaw($aggregates)->groupBy('month')->get()->keyBy('month');
+    }
+
+    private function monthlyQuery(Builder $query, string $dateColumn, int $year): Builder
+    {
         $month = $query->getConnection()->getDriverName() === 'sqlite'
             ? "CAST(strftime('%m', {$dateColumn}) AS INTEGER)"
             : "MONTH({$dateColumn})";
 
         return $query->where($dateColumn, '>=', "{$year}-01-01")
             ->where($dateColumn, '<', ($year + 1).'-01-01')
-            ->selectRaw("{$month} as month, {$aggregates}")
-            ->groupBy('month')
-            ->get()
-            ->keyBy('month');
+            ->selectRaw("{$month} as month");
     }
 
     // ─── Department revenue ───────────────────────────────────────────────────

@@ -99,15 +99,7 @@ export const ImportHistoryPanel = ({ branch }) => {
     const { mutate: rollback, variables: rollingId, isPending: isRollingBack } = useMutation({
         mutationFn: (id) => misApi.rollbackImport(id).then(r => r.data),
         onSuccess:  () => {
-            refetch();
-            queryClient.invalidateQueries({ queryKey: ['mis', branch] });
-            queryClient.invalidateQueries({ queryKey: ['mis-page', branch] });
-            queryClient.invalidateQueries({ queryKey: ['mis-trend', branch] });
-            queryClient.invalidateQueries({ queryKey: ['kpi', branch] });
-            queryClient.invalidateQueries({ queryKey: ['diagnosticAnalytics'] });
-            queryClient.invalidateQueries({ queryKey: ['registrationAnalytics'] });
-            queryClient.invalidateQueries({ queryKey: ['source-capabilities'] });
-            queryClient.invalidateQueries({ queryKey: ['import-logs', branch] });
+            queryClient.invalidateQueries();
         },
         onError: (err) => {
             toast.error(err.response?.data?.message || 'Rollback failed.');

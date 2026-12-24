@@ -54,7 +54,7 @@ class AnalyticsController extends Controller
         $netCollection = 0;
         $packageConsumption = 0;
         $pharmacySales = 0;
-        $bedOccupancyPct = 0;
+        $bedOccupancyPct = null;
         $bedOccupancy = 0;
         $bedCount = 0;
         $avgRevenuePerPatient = 0;
@@ -95,15 +95,17 @@ class AnalyticsController extends Controller
             $netCollection      += (float) $this->kpi->calculateCashCollection($bKey, $from, $to, $filters);
             $packageConsumption += (float) $this->kpi->calculatePackageRevenue($bKey, $from, $to, $filters);
             $pharmacySales      += (float) $this->kpi->calculatePharmacyRevenue($bKey, $from, $to, $filters);
-            $bedOccupancy       += (int) $this->kpi->calculateBedsOccupied($bKey, $to);
-            $bedCount           += (int) ($bedCounts[$bKey] ?? 0);
+            $occupied = $this->kpi->calculateBedsOccupied($bKey, $to, null, $filters);
+            $bedOccupancy = $occupied === null || $bedOccupancy === null ? null : $bedOccupancy + $occupied;
+            $bedCount += (int) ($bedCounts[$bKey] ?? 0);
 
             $surgeryRow = $surgeryStats->get($bKey);
             $surgeryCount       += (int) ($surgeryRow->total ?? 0);
             $majorSurgeries     += (int) ($surgeryRow->major ?? 0);
         }
 
-        if ($bedCount > 0) {
+        if ($bedOccupancy !== null && empty($filters['departments'])
+            && $bedCount > 0 && count(array_filter($bedCounts, fn ($beds) => $beds > 0)) === count($branchList)) {
             $bedOccupancyPct = round(($bedOccupancy / $bedCount) * 100, 2);
         }
         if ($totalPatients > 0) {

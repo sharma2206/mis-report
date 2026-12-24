@@ -6,8 +6,8 @@ use App\Enums\Branch;
 use App\Jobs\EmailReportJob;
 use App\Models\AuditLog;
 use App\Models\Tenant;
-use App\Models\User;
 use App\Services\MISService;
+use App\Services\ReportDeliveryAccess;
 use App\Support\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
@@ -71,7 +71,7 @@ class SendMisReport extends Command
             try {
                 $data = $this->misService->generateMIS($branchEnum, $date);
 
-                $recipients = $this->recipientsFor($branchEnum);
+                $recipients = ReportDeliveryAccess::recipients($branchEnum->value, 'mis_report.view');
                 if ($overrideEmails) {
                     $recipients = array_intersect($recipients, $overrideEmails);
                 }
@@ -100,18 +100,5 @@ class SendMisReport extends Command
 
         $this->info('Done.');
         return Command::SUCCESS;
-    }
-
-    private function recipientsFor(Branch $branch): array
-    {
-        return User::query()
-            ->forCurrentTenant()
-            ->where('is_active', true)
-            ->whereNull('locked_at')
-            ->whereIn('role', ['admin', 'manager'])
-            ->with('userBranches')->get()
-            ->filter(fn (User $user) => $user->hasPermission('mis_report.view') && $user->hasGlobalBranchAccess() && $user->canAccessBranch($branch->value))
-            ->pluck('email')
-            ->toArray();
     }
 }

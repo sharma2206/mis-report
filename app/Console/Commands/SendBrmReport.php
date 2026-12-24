@@ -6,7 +6,7 @@ use App\Enums\Branch;
 use App\Jobs\EmailBrmReportJob;
 use App\Models\AuditLog;
 use App\Models\Tenant;
-use App\Models\User;
+use App\Services\ReportDeliveryAccess;
 use App\Support\TenantContext;
 use Carbon\Carbon;
 use Illuminate\Console\Command;
@@ -69,7 +69,7 @@ class SendBrmReport extends Command
             }
             $this->info("  Branch: {$branchEnum->value}");
 
-            $recipients = $this->recipientsFor($branchEnum);
+            $recipients = ReportDeliveryAccess::recipients($branchEnum->value, 'brm_report.view');
             if ($overEmails) {
                 $recipients = array_intersect($recipients, $overEmails);
             }
@@ -129,18 +129,5 @@ class SendBrmReport extends Command
             $lastMonday->toDateString(),
             $lastSunday->toDateString(),
         ];
-    }
-
-    private function recipientsFor(Branch $branch): array
-    {
-        return User::query()
-            ->forCurrentTenant()
-            ->where('is_active', true)
-            ->whereNull('locked_at')
-            ->whereIn('role', ['admin', 'manager'])
-            ->with('userBranches')->get()
-            ->filter(fn (User $user) => $user->hasPermission('brm_report.view') && $user->hasGlobalBranchAccess() && $user->canAccessBranch($branch->value))
-            ->pluck('email')
-            ->toArray();
     }
 }

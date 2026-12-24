@@ -101,7 +101,7 @@ class MISController extends Controller
         $request->validate(['to' => 'required|email']);
         $data = $this->misService->generateMIS($request->branch(), $request->reportDate());
 
-        EmailReportJob::dispatch($data, $request->input('to'), $branch, $date, TenantContext::id());
+        EmailReportJob::dispatch($data, $request->input('to'), $branch, $date, TenantContext::id(), $request->user()->id);
         AuditLog::record('email_queued', ['to' => $request->input('to'), 'branch' => $branch, 'date' => $date], $branch, $date, $request);
 
         return response()->json(['success' => true, 'message' => 'Report email queued successfully.']);

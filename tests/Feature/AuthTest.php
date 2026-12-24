@@ -116,14 +116,14 @@ class AuthTest extends TestCase
 
         // The browser still has its cookie when the server-side session expires.
         $sessions = \Illuminate\Support\Facades\DB::table('sessions')->where('id', $sessionId);
-        $sessions->update(['last_activity' => now()->subMinutes(config('session.lifetime') + 1)->timestamp]);
         $snapshot = (array) $sessions->first();
+        $sessions->update(['last_activity' => now()->subMinutes(config('session.lifetime') + 1)->timestamp]);
         $freshRequest();
         $this->getJson('/api/v1/auth/me')->assertUnauthorized();
 
-        // Restore this test fixture to exercise explicit logout independently.
+        // Session garbage collection can delete the expired row during the request.
         $snapshot['last_activity'] = now()->timestamp;
-        $sessions->update($snapshot);
+        \Illuminate\Support\Facades\DB::table('sessions')->updateOrInsert(['id' => $sessionId], $snapshot);
         $freshRequest();
 
         $this->withHeaders($headers)

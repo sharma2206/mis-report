@@ -74,3 +74,21 @@ Created AUDIT_STATUS.md. Modified files for this pass follow. Existing edits in 
 - tests/Feature/AdmissionRangeImportTest.php
 - tests/Feature/KpiEngineTest.php
 
+## Follow-up audit | 24 December 2026
+
+The local review covered the dashboard, monthly analytics, import and rollback refresh, queued reports, Business Review exports, and dependency advisories. The release hold and staging checks from 18 December still apply.
+
+| Finding | Local correction |
+|---|---|
+| OP visits could be counted repeatedly across billing days | The dashboard and monthly comparison share the same distinct visit key per branch and period. Missing visit IDs use UHID. Rows with null UHID are excluded. Daily encounter reports retain their day-based counts. |
+| Occupancy used unfiltered admissions and could display a misleading percentage | The dashboard applies admission filters, returns unavailable counts for missing admission sources, and suppresses percentages for department scopes and incomplete capacity. |
+| Imports and rollbacks left reports stale in the browser | Both actions invalidate cached queries, including multi-branch and year-over-year reports. |
+| Queued reports could be delivered after access was revoked | Delivery checks the active branch and current permissions. Manual MIS jobs check the requesting account. Scheduled MIS and BRM jobs recheck recipient eligibility. |
+| Business Review exports were readable in the cache | New jobs and export files use encryption. Downloads use private, no-store headers. Prior tickets retain their original 15-minute expiry and format. |
+| Registry advisories affected two dependencies | Updated Axios to 1.23.0 and League CommonMark to 2.11.2. Full npm and Composer scans returned zero known advisories. |
+| Session cleanup could make the logout test fail intermittently | The test restores the authenticated session snapshot even when the expired database row was removed. |
+
+The OP query now uses a distinct subquery in place of the earlier union. Check its execution plan and memory use with representative data. The frontend suite passed with three workers after timeouts during a concurrent build. The local Node 25 runtime is outside Vitest's declared range. CI uses Node 22. The chart bundle warning remains open.
+
+Final local verification passed 157 Laravel tests with 1,003 assertions, 47 frontend tests, the Vite production build, Composer platform requirements and git diff --check.
+

@@ -4,6 +4,7 @@ namespace App\Jobs;
 
 use App\Mail\ReportMail;
 use App\Models\AuditLog;
+use App\Services\ReportDeliveryAccess;
 use App\Support\TenantContext;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Bus\Queueable;
@@ -26,6 +27,7 @@ class EmailReportJob implements ShouldQueue, \Illuminate\Contracts\Queue\ShouldB
         private readonly string $branch,
         private readonly string $date,
         private readonly ?int $tenantId = null,
+        private readonly ?int $requesterId = null,
     ) {}
 
     public function handle(): void
@@ -33,6 +35,19 @@ class EmailReportJob implements ShouldQueue, \Illuminate\Contracts\Queue\ShouldB
         if (!isset($this->tenantId) || !\App\Models\Tenant::whereKey($this->tenantId)->where('is_active', true)->exists()) {
             throw new \RuntimeException('Report requires an active tenant.');
         }
+        $previous = TenantContext::id();
+        TenantContext::set($this->tenantId);
+        try {
+            $permission = $this->requesterId === null ? 'mis_report.view' : 'mis_report.email';
+            ReportDeliveryAccess::authorize($this->branch, $this->to, $permission, $this->requesterId);
+            $this->send();
+        } finally {
+            $previous === null ? TenantContext::forget() : TenantContext::set($previous);
+        }
+    }
+
+    private function send(): void
+    {
         $pdf = Pdf::loadView('exports.mis_pdf', ['data' => $this->reportData])->setPaper('a4', 'landscape');
         $tmpPath = tempnam(sys_get_temp_dir(), 'mis_');
         if ($tmpPath === false) {

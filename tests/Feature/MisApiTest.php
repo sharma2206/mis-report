@@ -3,12 +3,18 @@
 namespace Tests\Feature;
 
 use App\Enums\Branch;
+use App\Jobs\EmailBrmReportJob;
+use App\Jobs\EmailReportJob;
 use App\Models\BillItem;
 use App\Models\CashierCollection;
 use App\Models\MisReport;
 use App\Models\User;
 use App\Services\MISService;
+use App\Support\TenantContext;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
+use RuntimeException;
 use Tests\TestCase;
 
 /**
@@ -243,13 +249,42 @@ class MisApiTest extends TestCase
     {
         $this->skipIfSqlite();
 
-        \Illuminate\Support\Facades\Queue::fake();
+        Queue::fake();
 
         $this->authed()->postJson("/api/v1/mis/chromepet/{$this->date}/email", ['to' => 'manager@test.com'])
             ->assertOk()
             ->assertJsonPath('success', true);
 
-        \Illuminate\Support\Facades\Queue::assertPushed(\App\Jobs\EmailReportJob::class);
+        Queue::assertPushed(EmailReportJob::class);
+    }
+
+    public function test_queued_reports_recheck_access_and_restore_worker_context(): void
+    {
+        $this->skipIfSqlite();
+        Queue::fake();
+        Mail::fake();
+        $this->authed()->postJson("/api/v1/mis/chromepet/{$this->date}/email", ['to' => 'manager@test.com'])
+            ->assertOk();
+        $manual = Queue::pushed(EmailReportJob::class)->first();
+        $tenant = $this->admin->tenant_id;
+        $email = $this->admin->email;
+        $this->admin->update(['is_active' => false]);
+        $jobs = [
+            $manual,
+            new EmailReportJob([], $email, 'chromepet', $this->date, $tenant),
+            new EmailBrmReportJob('chromepet', $this->date, $this->date, 'weekly', $email, $tenant),
+        ];
+
+        foreach ($jobs as $job) {
+            try {
+                $job->handle();
+                $this->fail('The disabled account should have blocked delivery.');
+            } catch (RuntimeException $exception) {
+                $this->assertSame('Report delivery authorization has expired.', $exception->getMessage());
+            }
+            $this->assertNull(TenantContext::id());
+        }
+        Mail::assertNothingSent();
     }
 
     // ─── Print preview (web route, session auth) ──────────────────────────────

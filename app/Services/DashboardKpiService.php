@@ -77,15 +77,9 @@ class DashboardKpiService
     {
         if (!$this->sourceAvailable($branch, $from, $to, 'bill')) return null;
 
-        $sales = $this->billBase($branch, $from, $to, $filters)
-            ->where('patient_type', 'OP')->saleStatus()->whereNotNull('uhid');
+        $visits = $this->billBase($branch, $from, $to, $filters)->dashboardOpVisits();
 
-        // UNION deduplicates visit keys across both sources, including fallback UHIDs.
-        $visits = (clone $sales)->where('visit_id', '<>', '')->select('visit_id');
-        $fallback = $sales->where(fn (Builder $q) => $q->whereNull('visit_id')->orWhere('visit_id', ''))
-            ->select('uhid');
-
-        return $sales->getConnection()->query()->fromSub($visits->union($fallback), 'visits')->count();
+        return $visits->getConnection()->query()->fromSub($visits, 'visits')->count();
     }
 
     /**

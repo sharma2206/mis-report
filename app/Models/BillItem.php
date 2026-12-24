@@ -183,6 +183,13 @@ class BillItem extends Model
         return $query->netRevenue()->where('service_type', '<>', 'Pharmacy');
     }
 
+    public function scopeDashboardOpVisits(Builder $query): Builder
+    {
+        return $query->saleStatus()->where('patient_type', 'OP')->whereNotNull('uhid')
+            ->select('branch')->selectRaw("COALESCE(NULLIF(visit_id, ''), uhid) as visit_key")
+            ->distinct();
+    }
+
     public function scopeOpVisitRepresentatives(Builder $query, Builder $bills): Builder
     {
         $visitRows = (clone $bills)->saleStatus()->where('patient_type', 'OP')

@@ -7,6 +7,7 @@ use App\Models\User;
 use App\Services\BusinessReview\ReviewMetrics;
 use App\Services\BusinessReview\VerifiedLocalExtract;
 use Illuminate\Foundation\Testing\DatabaseTransactions;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Tests\TestCase;
 
@@ -72,8 +73,12 @@ class BusinessReviewTest extends TestCase
         $this->getJson(self::BASE.'targets'.self::PERIOD)->assertJsonPath('data.metrics.achievement', 120);
         foreach (['xlsx', 'pdf'] as $format) {
             $ticket = $this->postJson(self::BASE.'exports/overview'.self::PERIOD, ['format' => $format])->assertStatus(202)->json('ticket');
+            $this->assertStringStartsWith('v2:', Cache::get('brm-file-'.$ticket));
             $response = $this->get(self::BASE."exports/$ticket".self::PERIOD)->assertOk();
+            $this->assertStringContainsString('no-store', $response->headers->get('Cache-Control'));
             $this->assertStringStartsWith($format === 'xlsx' ? 'PK' : '%PDF', $response->getContent());
+            Cache::put('brm-file-'.$ticket, 'v2:invalid', 60);
+            $this->get(self::BASE."exports/$ticket".self::PERIOD)->assertStatus(503);
         }
     }
 

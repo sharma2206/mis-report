@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\BillItem;
 use App\Models\CashierCollection;
 use App\Models\ErAdmission;
+use App\Models\HospitalBranch;
 use App\Models\IpAdmission;
 use App\Models\Surgery;
 use App\Models\User;
@@ -23,6 +24,7 @@ class AnalyticsApiTest extends TestCase
         foreach ([
             ['chromepet', '2025-01-03', 'Cardiology', 'Sale', 100],
             ['chromepet', '2026-01-04', 'Cardiology', 'Sale', 200],
+            ['chromepet', '2026-01-05', 'Cardiology', 'Active', 0],
             ['chromepet', '2026-01-05', 'Cardiology', 'Refund', -200],
             ['chromepet', '2026-01-06', 'Imaging', 'Sale', 400],
             ['oragadam', '2026-01-04', 'Cardiology', 'Sale', 500],
@@ -31,11 +33,21 @@ class AnalyticsApiTest extends TestCase
                 'tenant_id' => $admin->tenant_id,
                 'treating_department' => $department,
                 'patient_type' => 'OP',
+                'uhid' => 'Monthly-test-patient',
                 'visit_id' => 'Monthly-test-visit',
                 'status' => $status,
                 'net_amount' => $amount,
             ]);
         }
+
+        BillItem::factory()->sale()->forBranch('chromepet')->forDate('2026-01-07')->create([
+            'tenant_id' => $admin->tenant_id,
+            'treating_department' => 'Cardiology',
+            'patient_type' => 'OP',
+            'uhid' => null,
+            'visit_id' => 'Missing-patient',
+            'net_amount' => 0,
+        ]);
 
         foreach (['2025' => 150, '2026' => 300] as $year => $collectionAmount) {
             $attributes = ['tenant_id' => $admin->tenant_id, 'branch' => 'chromepet'];
@@ -82,6 +94,9 @@ class AnalyticsApiTest extends TestCase
             ->assertJsonPath('data.0.collections', 150)
             ->assertJsonPath('data.0.surgeries', 1)
             ->assertJsonPath('data.0.has_data', true);
+        $this->getJson('/api/v1/analytics/charts/monthly-trend?branch=chromepet,oragadam&departments[]=Cardiology&year=2026')
+            ->assertOk()
+            ->assertJsonPath('data.0.op_visits', 2);
     }
 
     public function test_encounter_analytics_compares_recorded_volumes_and_signed_revenue(): void
@@ -206,6 +221,35 @@ class AnalyticsApiTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.totals.OP.volume', 0)
             ->assertJsonPath('data.daily', []);
+    }
+
+    public function test_dashboard_occupancy_respects_department_scope_and_missing_capacity(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $admin->userDepartments()->create(['department' => 'Cardiology']);
+        $url = '/api/v1/analytics/kpi/chromepet/2026-11-03';
+        $this->actingAs($admin)->getJson($url)->assertOk()
+            ->assertJsonPath('data.bed_occupancy', null)
+            ->assertJsonPath('data.bed_occupancy_pct', null);
+
+        $branch = HospitalBranch::where('tenant_id', $admin->tenant_id)->where('key', 'chromepet')->firstOrFail();
+        $branch->update(['bed_count' => 10]);
+        foreach (['Cardiology', 'Neurology'] as $department) {
+            IpAdmission::create([
+                'tenant_id' => $admin->tenant_id,
+                'branch' => 'chromepet',
+                'admission_date' => '2026-11-01',
+                'treating_department' => $department,
+            ]);
+        }
+        $this->getJson($url)->assertOk()
+            ->assertJsonPath('data.bed_occupancy', 2)
+            ->assertJsonPath('data.bed_occupancy_pct', 20);
+        $this->getJson($url.'?departments[]=Cardiology')->assertOk()
+            ->assertJsonPath('data.bed_occupancy', 1)
+            ->assertJsonPath('data.bed_occupancy_pct', null);
+        $branch->update(['bed_count' => 0]);
+        $this->getJson($url)->assertOk()->assertJsonPath('data.bed_occupancy_pct', null);
     }
 
     public function test_net_revenue_reconciles_for_dashboard_trend_services_and_mis(): void

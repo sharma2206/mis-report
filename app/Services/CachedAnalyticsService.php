@@ -50,7 +50,7 @@ class CachedAnalyticsService extends AnalyticsService
         $bKey = $this->resolveBranchKey($branch);
         $fKey = $this->resolveFilterKey($filters);
 
-        return $this->rememberArray("monthly-v3:{$bKey}:{$year}{$fKey}", $branch, fn () => $this->inner->monthlyTrend($branch, $year, $filters));
+        return $this->rememberArray("monthly-v4:{$bKey}:{$year}{$fKey}", $branch, fn () => $this->inner->monthlyTrend($branch, $year, $filters));
     }
 
     public function deptRevenue($branch, string $from, string $to, array $filters = []): Collection

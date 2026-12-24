@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\BusinessReviewRequest;
 use App\Jobs\ExportBusinessReview;
+use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Str;
 
 class BusinessReviewExportController extends Controller
@@ -32,7 +34,18 @@ class BusinessReviewExportController extends Controller
         }
         $format = $owner['format'];
 
-        return response(base64_decode($encoded), 200, ['Content-Disposition' => 'attachment; filename="business-review.'.$format.'"',
+        // Tickets created by the previous worker version can still be live for 15 minutes.
+        try {
+            $bytes = str_starts_with($encoded, 'v2:')
+                ? Crypt::decryptString(substr($encoded, 3))
+                : base64_decode($encoded, true);
+        } catch (DecryptException) {
+            abort(503, 'Export failed. Please retry.');
+        }
+        abort_if($bytes === false, 503, 'Export failed. Please retry.');
+
+        return response($bytes, 200, ['Content-Disposition' => 'attachment; filename="business-review.'.$format.'"',
+            'Cache-Control' => 'private, no-store',
             'Content-Type' => $format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet']);
     }
 }

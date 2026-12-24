@@ -7,6 +7,7 @@ use App\Exports\BRMExport;
 use App\Support\TenantContext;
 use App\Mail\BrmReportMail;
 use App\Models\AuditLog;
+use App\Services\ReportDeliveryAccess;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -40,6 +41,7 @@ class EmailBrmReportJob implements ShouldQueue, \Illuminate\Contracts\Queue\Shou
         TenantContext::set($this->tenantId);
 
         try {
+            ReportDeliveryAccess::authorize($this->branch, $this->toEmail, 'brm_report.view');
             $this->send();
         } finally {
             $previous === null ? TenantContext::forget() : TenantContext::set($previous);

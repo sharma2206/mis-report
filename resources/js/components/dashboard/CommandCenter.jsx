@@ -22,7 +22,9 @@ export const CommandCenter = ({ kpi, trend, loading, isTrendLoading, onDrilldown
         { key: 'bills', label: 'Net revenue', value: fmtL(kpi?.total_revenue ?? null), icon: TrendingUp },
         { key: 'collections', label: 'Collections', value: fmtL(kpi?.net_collection ?? null), icon: Wallet },
         { label: 'Bed occupancy', value: fmtPct(kpi?.bed_occupancy_pct ?? null), icon: BedDouble,
-            detail: kpi?.bed_occupancy != null ? `${count(kpi.bed_occupancy)} of ${count(kpi.bed_count)} beds on report day` : 'Report day' },
+            detail: kpi?.bed_occupancy == null ? 'Report day' : kpi.bed_occupancy_pct == null
+                ? `${count(kpi.bed_occupancy)} beds occupied on report day`
+                : `${count(kpi.bed_occupancy)} of ${count(kpi.bed_count)} beds on report day` },
         { label: 'OP visits', value: count(kpi?.op_count), icon: Users },
         { key: 'admissions', label: 'IP admissions', value: count(kpi?.ip_count), icon: BedDouble },
         { label: 'ER visits', value: count(kpi?.er_count), icon: HeartPulse },

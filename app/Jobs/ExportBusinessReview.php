@@ -7,14 +7,16 @@ use App\Services\BusinessReview\BusinessReviewOverviewService;
 use App\Services\BusinessReview\ReportingReconciliationService;
 use App\Services\BusinessReview\TargetAchievementService;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Contracts\Queue\ShouldBeEncrypted;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use PhpOffice\PhpSpreadsheet\Cell\DataType;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
-class ExportBusinessReview implements ShouldQueue
+class ExportBusinessReview implements ShouldQueue, ShouldBeEncrypted
 {
     use Queueable;
 
@@ -74,7 +76,7 @@ class ExportBusinessReview implements ShouldQueue
                 $book->disconnectWorksheets();
             }
         }
-        Cache::put('brm-file-'.$this->ticket, base64_encode($bytes), now()->addMinutes(15));
+        Cache::put('brm-file-'.$this->ticket, 'v2:'.Crypt::encryptString($bytes), now()->addMinutes(15));
     }
 
     public function failed(?\Throwable $exception): void

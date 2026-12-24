@@ -386,7 +386,7 @@ export default function ImportCenter() {
     useEffect(() => () => activeBatch.current?.abort(), []);
 
     // ── Fetch per-type status ─────────────────────────────────────────────────
-    const { data: statusData, refetch: refetchStatus } = useQuery({
+    const { data: statusData } = useQuery({
         queryKey: ["import-status", branch],
         queryFn: ({ signal }) => misApi.importStatus(branch, signal).then((r) => r.data),
         enabled: !!branch && !!token,
@@ -402,33 +402,9 @@ export default function ImportCenter() {
     if (!token) return <Navigate to="/login" replace />;
 
     // ── Individual card success callback ──────────────────────────────────────
-    const refreshImportResults = () => {
-        refetchStatus();
-        queryClient.invalidateQueries({ queryKey: ["import-logs", branch] });
-        queryClient.invalidateQueries({ queryKey: ["importLogs", branch] });
-        // Invalidate dashboard queries
-        [
-            "mis",
-            "mis-page",
-            "mis-trend",
-            "kpi",
-            "dailyTrend",
-            "payerMix",
-            "patientMix",
-            "ipDemo",
-            "surgeryDetail",
-            "opMetrics",
-            "collection",
-            "serviceRevenue",
-            "doctorPerformance",
-            "deptRevenue",
-            "branch-compare",
-            "admissions",
-            "diagnosticAnalytics",
-            "registrationAnalytics",
-            "source-capabilities",
-        ].forEach((k) => queryClient.invalidateQueries({ queryKey: [k] }));
-    };
+    // Reports can span multiple branches and years. Refresh mounted queries now
+    // and mark cached reports stale for their next visit.
+    const refreshImportResults = () => queryClient.invalidateQueries();
 
     // ── Batch import handler (original logic) ─────────────────────────────────
     const handleBatchImport = async () => {

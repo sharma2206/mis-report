@@ -37,6 +37,7 @@ import { PageHeader } from "../components/ui/PageHeader";
 import { CommandCenter } from "../components/dashboard/CommandCenter";
 import { DashboardDrilldown } from "../components/dashboard/DashboardDrilldown";
 import { SourceHealth } from "../components/dashboard/SourceHealth";
+import { YearOverYearComparison } from "../components/dashboard/YearOverYearComparison";
 import { usePermissions } from "../hooks/usePermissions";
 import { TableSkeleton, ChartSkeleton } from "../components/ui/Skeleton";
 import DataTable from "../components/ui/DataTable";
@@ -59,6 +60,7 @@ const TABS = [
     { key: "overview", label: "Overview", icon: LayoutDashboard },
     { key: "revenue", label: "Revenue", icon: TrendingUp },
     { key: "volume", label: "Patient flow", icon: BarChart3 },
+    { key: "year-over-year", label: "Year-over-year", icon: BarChart3 },
     { key: "analytics", label: "Payers", icon: PieIcon },
     { key: "ip", label: "IP", icon: BedDouble },
     { key: "surgery", label: "Surgery", icon: Scissors },
@@ -782,7 +784,7 @@ const PayerTab = ({ payer, isLoading }) => (
     </Section>
 );
 
-const primaryTabs = ['overview', 'revenue', 'volume', 'collection'];
+const primaryTabs = ['overview', 'revenue', 'volume', 'collection', 'year-over-year'];
 
 const TabStrip = ({ tab, onChange }) => (
     <nav aria-label="Dashboard sections" className="flex flex-wrap items-center gap-2 px-4 pb-1 sm:px-6">
@@ -832,6 +834,7 @@ export default function Dashboard() {
         op,
         collection,
         doctorPerf,
+        yearOverYear,
         isLoading,
         isTrendLoading,
         isPayerLoading,
@@ -857,6 +860,8 @@ export default function Dashboard() {
 
     const tabContent = () => {
         switch (tab) {
+            case "year-over-year":
+                return <YearOverYearComparison data={yearOverYear} isLoading={isLoading} />;
             case "overview":
                 return (
                     <div className="space-y-4">

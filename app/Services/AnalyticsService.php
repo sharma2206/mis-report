@@ -141,19 +141,31 @@ class AnalyticsService
 
     public function monthlyTrend(string|array $branch, int $year, array $filters = []): array
     {
-        $rows = BillItem::select(
-            DB::raw('MONTH(bill_date) as month'),
-            DB::raw('SUM(net_amount) as revenue'),
-            DB::raw("COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients")
-        )
-            ->forBranch($branch)
-            ->applyFilters($filters)
-            ->whereYear('bill_date', $year)
-            ->netRevenue()
-            ->groupBy('month')
-            ->orderBy('month')
-            ->get()
-            ->keyBy('month');
+        $bills = BillItem::forBranch($branch)->applyFilters($filters);
+        $admissions = IpAdmission::forBranch($branch)->applyFilters($filters);
+        $rows = $this->monthlyRows(
+            (clone $bills)->netRevenue(),
+            'bill_date',
+            $year,
+            "SUM(net_amount) as revenue, COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients",
+        );
+        $opVisits = $this->monthlyRows(BillItem::opVisitRepresentatives(
+            (clone $bills)->whereYear('bill_date', $year),
+        ), 'bill_date', $year);
+        $ipAdmissions = $this->monthlyRows(clone $admissions, 'admission_date', $year);
+        $ipDischarges = $this->monthlyRows($admissions, 'discharge_date', $year);
+        $erVisits = $this->monthlyRows(
+            ErAdmission::forBranch($branch)->applyFilters($filters), 'admission_date', $year,
+        );
+        $surgeries = $this->monthlyRows(
+            Surgery::forBranch($branch)->applyFilters($filters), 'surgery_date', $year,
+        );
+        $collections = $this->monthlyRows(
+            CashierCollection::forBranch($branch)->applyFilters($filters),
+            'collection_date',
+            $year,
+            'SUM(paid_amount) as amount, COUNT(*) as volume',
+        );
 
         $months = [];
         for ($m = 1; $m <= 12; $m++) {
@@ -162,10 +174,32 @@ class AnalyticsService
                 'label' => Carbon::createFromDate($year, $m, 1)->format('M'),
                 'revenue' => (float) ($rows[$m]->revenue ?? 0),
                 'patients' => (int) ($rows[$m]->patients ?? 0),
+                'has_data' => $rows->has($m),
+                'op_visits' => $opVisits[$m]->volume ?? null,
+                'ip_admissions' => $ipAdmissions[$m]->volume ?? null,
+                'ip_discharges' => $ipDischarges[$m]->volume ?? null,
+                'er_visits' => $erVisits[$m]->volume ?? null,
+                'surgeries' => $surgeries[$m]->volume ?? null,
+                'collections' => isset($collections[$m]) ? (float) $collections[$m]->amount : null,
+                'collection_transactions' => $collections[$m]->volume ?? null,
             ];
         }
 
         return $months;
+    }
+
+    private function monthlyRows(Builder $query, string $dateColumn, int $year, string $aggregates = 'COUNT(*) as volume'): Collection
+    {
+        $month = $query->getConnection()->getDriverName() === 'sqlite'
+            ? "CAST(strftime('%m', {$dateColumn}) AS INTEGER)"
+            : "MONTH({$dateColumn})";
+
+        return $query->where($dateColumn, '>=', "{$year}-01-01")
+            ->where($dateColumn, '<', ($year + 1).'-01-01')
+            ->selectRaw("{$month} as month, {$aggregates}")
+            ->groupBy('month')
+            ->get()
+            ->keyBy('month');
     }
 
     // ─── Department revenue ───────────────────────────────────────────────────

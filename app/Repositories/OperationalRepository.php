@@ -16,9 +16,7 @@ use Illuminate\Support\Facades\DB;
 
 class OperationalRepository
 {
-    public function __construct(private ?array $departments = null)
-    {
-    }
+    public function __construct(private ?array $departments = null) {}
 
     public function forDepartments(?array $departments): self
     {
@@ -71,7 +69,7 @@ class OperationalRepository
     private function getOccupancyTrend(string $branch, string $from, string $to): array
     {
         $admissions = $this->query(IpAdmission::class, $branch)->where('admission_date', '<=', $to)
-            ->where(fn (Builder $query) => $query->whereNull('discharge_date')
+            ->where(fn(Builder $query) => $query->whereNull('discharge_date')
                 ->orWhereColumn('discharge_date', '>=', 'admission_date'));
         $first = (clone $admissions)->min('admission_date');
         if ($first === null) {
@@ -226,8 +224,8 @@ class OperationalRepository
 
     public function getBedOccupancy(string $branch, string $date): array
     {
-        $from = Carbon::parse($date)->startOfMonth()->toDateString();
-        $twoWeekAgo = Carbon::parse($date)->subDays(13)->toDateString();
+        $from           = Carbon::parse($date)->startOfMonth()->toDateString();
+        $twoWeekAgo     = Carbon::parse($date)->subDays(13)->toDateString();
 
         // Reuse a base query for IpAdmission to avoid repeating branch conditions
         $ipBase = $this->query(IpAdmission::class, $branch);
@@ -264,13 +262,13 @@ class OperationalRepository
             ->groupBy('discharge_type')->orderByDesc('cnt')->get();
 
         return [
-            'ward_breakdown' => $wardBreakdown,
-            'room_breakdown' => $roomBreakdown,
-            'billing_cat' => $billingCatBreakdown,
-            'expected_discharges' => $expectedDischarges,
-            'adm_trend' => $admTrend,
-            'occ_trend' => $occTrend,
-            'dis_type_dist' => $disTypeDist,
+            'ward_breakdown'    => $wardBreakdown,
+            'room_breakdown'    => $roomBreakdown,
+            'billing_cat'       => $billingCatBreakdown,
+            'expected_discharges'   => $expectedDischarges,
+            'adm_trend'             => $admTrend,
+            'occ_trend'             => $occTrend,
+            'dis_type_dist'         => $disTypeDist,
         ];
     }
 
@@ -406,7 +404,7 @@ class OperationalRepository
             ->groupBy('payer_name', 'payer_type')->orderByDesc('cnt')->limit(15)->get();
 
         $dailyCensus = array_map(
-            static fn (array $row) => ['day' => $row['day'], 'census' => $row['occupancy']],
+            static fn(array $row) => ['day' => $row['day'], 'census' => $row['occupancy']],
             $this->getOccupancyTrend($branch, Carbon::parse($date)->subDays(13)->toDateString(), $date),
         );
 
@@ -669,7 +667,7 @@ class OperationalRepository
                     'code' => 'HIGH_OCCUPANCY',
                     'icon' => 'bed',
                     'title' => 'Critical Bed Occupancy',
-                    'message' => 'Occupancy at '.round($pct)."% — {$census} of {$bedCount} beds occupied",
+                    'message' => 'Occupancy at ' . round($pct) . "% — {$census} of {$bedCount} beds occupied",
                 ];
             } elseif ($pct >= 80) {
                 $alerts[] = [
@@ -677,7 +675,7 @@ class OperationalRepository
                     'code' => 'ELEVATED_OCCUPANCY',
                     'icon' => 'bed',
                     'title' => 'Elevated Bed Occupancy',
-                    'message' => 'Occupancy at '.round($pct)."% — {$census} of {$bedCount} beds occupied",
+                    'message' => 'Occupancy at ' . round($pct) . "% — {$census} of {$bedCount} beds occupied",
                 ];
             }
         }
@@ -727,7 +725,7 @@ class OperationalRepository
                     'code' => 'HIGH_CANCEL_RATE',
                     'icon' => 'x-circle',
                     'title' => 'High OT Cancellation Rate',
-                    'message' => round($cancelPct)."% surgeries cancelled today ({$cancelled}/{$todaySurg})",
+                    'message' => round($cancelPct) . "% surgeries cancelled today ({$cancelled}/{$todaySurg})",
                 ];
             }
         }
@@ -742,7 +740,7 @@ class OperationalRepository
                 'code' => 'HIGH_LOS',
                 'icon' => 'clock',
                 'title' => 'High Average LOS',
-                'message' => 'Average Length of Stay is '.round($avgLos, 1).' days this month',
+                'message' => 'Average Length of Stay is ' . round($avgLos, 1) . ' days this month',
             ];
         }
 

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\BillItem;
+use App\Models\CashierCollection;
 use App\Models\ErAdmission;
 use App\Models\IpAdmission;
 use App\Models\Surgery;
@@ -14,6 +15,74 @@ use Tests\TestCase;
 class AnalyticsApiTest extends TestCase
 {
     use RefreshDatabase;
+
+    public function test_monthly_trend_compares_billing_and_operational_metrics_with_filters(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $admin->userDepartments()->create(['department' => 'Cardiology']);
+        foreach ([
+            ['chromepet', '2025-01-03', 'Cardiology', 'Sale', 100],
+            ['chromepet', '2026-01-04', 'Cardiology', 'Sale', 200],
+            ['chromepet', '2026-01-05', 'Cardiology', 'Refund', -200],
+            ['chromepet', '2026-01-06', 'Imaging', 'Sale', 400],
+            ['oragadam', '2026-01-04', 'Cardiology', 'Sale', 500],
+        ] as [$branch, $date, $department, $status, $amount]) {
+            BillItem::factory()->forBranch($branch)->forDate($date)->create([
+                'tenant_id' => $admin->tenant_id,
+                'treating_department' => $department,
+                'patient_type' => 'OP',
+                'visit_id' => 'Monthly-test-visit',
+                'status' => $status,
+                'net_amount' => $amount,
+            ]);
+        }
+
+        foreach (['2025' => 150, '2026' => 300] as $year => $collectionAmount) {
+            $attributes = ['tenant_id' => $admin->tenant_id, 'branch' => 'chromepet'];
+            IpAdmission::create($attributes + [
+                'admission_date' => "{$year}-01-31",
+                'discharge_date' => "{$year}-02-01 01:00:00",
+                'treating_department' => 'Cardiology',
+            ]);
+            ErAdmission::create($attributes + [
+                'admission_date' => "{$year}-01-08",
+                'treating_department' => 'Cardiology',
+            ]);
+            Surgery::create($attributes + [
+                'surgery_date' => "{$year}-01-10",
+                'surgery_department' => 'Cardiology',
+            ]);
+            CashierCollection::factory()->create($attributes + [
+                'collection_date' => "{$year}-01-11",
+                'user_department' => 'Cardiology',
+                'paid_amount' => $collectionAmount,
+            ]);
+        }
+
+        $url = '/api/v1/analytics/charts/monthly-trend?branch=chromepet&departments[]=Cardiology';
+        $this->actingAs($admin)->getJson($url.'&year=2026')
+            ->assertOk()
+            ->assertJsonCount(12, 'data')
+            ->assertJsonPath('data.0.revenue', 0)
+            ->assertJsonPath('data.0.patients', 1)
+            ->assertJsonPath('data.0.has_data', true)
+            ->assertJsonPath('data.0.op_visits', 1)
+            ->assertJsonPath('data.0.ip_admissions', 1)
+            ->assertJsonPath('data.0.er_visits', 1)
+            ->assertJsonPath('data.0.surgeries', 1)
+            ->assertJsonPath('data.0.collections', 300)
+            ->assertJsonPath('data.0.collection_transactions', 1)
+            ->assertJsonPath('data.0.ip_discharges', null)
+            ->assertJsonPath('data.1.ip_discharges', 1)
+            ->assertJsonPath('data.1.collections', null)
+            ->assertJsonPath('data.1.has_data', false);
+        $this->getJson($url.'&year=2025')
+            ->assertOk()
+            ->assertJsonPath('data.0.revenue', 100)
+            ->assertJsonPath('data.0.collections', 150)
+            ->assertJsonPath('data.0.surgeries', 1)
+            ->assertJsonPath('data.0.has_data', true);
+    }
 
     public function test_encounter_analytics_compares_recorded_volumes_and_signed_revenue(): void
     {

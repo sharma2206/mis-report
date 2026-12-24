@@ -15,8 +15,23 @@ use Illuminate\Support\Facades\DB;
 
 class UserRepository
 {
-    public const SORT_COLUMNS = ['id', 'name', 'email', 'employee_id', 'mobile', 'role', 'department', 'branch',
-        'designation', 'employment_status', 'status', 'is_active', 'last_login_at', 'created_at', 'updated_at'];
+    public const SORT_COLUMNS = [
+        'id',
+        'name',
+        'email',
+        'employee_id',
+        'mobile',
+        'role',
+        'department',
+        'branch',
+        'designation',
+        'employment_status',
+        'status',
+        'is_active',
+        'last_login_at',
+        'created_at',
+        'updated_at'
+    ];
 
     public function paginate(array $filters = [], int $perPage = 20): LengthAwarePaginator
     {
@@ -38,12 +53,12 @@ class UserRepository
             ->when($filters['branch'] ?? null, function ($q, $b) {
                 $q->where(function ($q2) use ($b) {
                     $q2->where('branch', $b)
-                        ->orWhereHas('userBranches', fn ($q3) => $q3->where('branch', $b));
+                        ->orWhereHas('userBranches', fn($q3) => $q3->where('branch', $b));
                 });
             })
-            ->when($filters['role'] ?? null, fn ($q, $r) => $q->where('role', $r))
-            ->when($filters['department'] ?? null, fn ($q, $d) => $q->where('department', $d))
-            ->when($filters['employment_status'] ?? null, fn ($q, $es) => $q->where('employment_status', $es))
+            ->when($filters['role'] ?? null, fn($q, $r) => $q->where('role', $r))
+            ->when($filters['department'] ?? null, fn($q, $d) => $q->where('department', $d))
+            ->when($filters['employment_status'] ?? null, fn($q, $es) => $q->where('employment_status', $es))
             ->when(isset($filters['status']), function ($q) use ($filters) {
                 match ($filters['status']) {
                     'active' => $q->where('is_active', true)->whereNull('locked_at'),
@@ -53,7 +68,7 @@ class UserRepository
                 };
             })
             ->orderBy($sort === 'status' ? 'is_active' : $sort, $direction)
-            ->when($sort === 'status', fn ($query) => $query->orderBy('locked_at', $direction))
+            ->when($sort === 'status', fn($query) => $query->orderBy('locked_at', $direction))
             ->orderBy('id')
             ->paginate(max(1, min($perPage, 100)));
     }
@@ -63,7 +78,7 @@ class UserRepository
         return User::query()
             ->forCurrentTenant()
             ->select('id', 'name', 'email', 'role', 'branch', 'is_active', 'employee_id', 'designation', 'department')
-            ->when($filters['search'] ?? null, fn ($q, $s) => $q->where('name', 'like', "%{$s}%"))
+            ->when($filters['search'] ?? null, fn($q, $s) => $q->where('name', 'like', "%{$s}%"))
             ->orderBy('name')
             ->get();
     }
@@ -78,7 +93,7 @@ class UserRepository
                 'userDepartments',
                 'roles:id,name,slug,color,description',
                 'reportingManager:id,name,email',
-                'loginLogs' => fn ($q) => $q->latest('created_at')->limit(20),
+                'loginLogs' => fn($q) => $q->latest('created_at')->limit(20),
             ])->findOrFail($id);
     }
 
@@ -134,7 +149,7 @@ class UserRepository
     {
         $user = User::query()->forCurrentTenant()->findOrFail($userId);
         \App\Models\Role::validateAssignmentIds($roleIds);
-        $pivot = collect($roleIds)->mapWithKeys(fn ($id) => [
+        $pivot = collect($roleIds)->mapWithKeys(fn($id) => [
             $id => ['assigned_by' => $byUserId, 'assigned_at' => now()],
         ])->toArray();
         $user->roles()->sync($pivot);
@@ -143,14 +158,14 @@ class UserRepository
 
     public function getStats(): array
     {
-        $base = fn () => User::query()->forCurrentTenant();
+        $base = fn() => User::query()->forCurrentTenant();
         $total = $base()->count();
         $active = $base()->where('is_active', true)->whereNull('locked_at')->count();
         $inactive = $base()->where('is_active', false)->count();
         $locked = $base()->whereNotNull('locked_at')->count();
         $admins = $base()->where('role', 'admin')->count();
         $doctors = $base()->where(function ($q) {
-            $q->whereHas('roles', fn ($role) => $role->where('slug', 'doctor'))
+            $q->whereHas('roles', fn($role) => $role->where('slug', 'doctor'))
                 ->orWhere('designation', 'like', 'Dr.%');
         })->count();
         $newThisMonth = $base()->whereMonth('created_at', now()->month)

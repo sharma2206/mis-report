@@ -14,6 +14,7 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
     const singleBranch = selectedBranches.length === 1 && !!selectedBranches[0] && selectedBranches[0] !== 'all';
     const showMis = singleBranch && activeTab === 'volume';
     const params    = { branch, from: rangeFrom, to: date, ...filters };
+    const comparisonYear = Number(date?.slice(0, 4));
 
     const results = useQueries({
         queries: [
@@ -93,10 +94,24 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
                 enabled:  base && activeTab === 'doctors',
                 staleTime: STALE,
             },
+            {
+                queryKey: ['yearOverYear', branch, comparisonYear, filters],
+                queryFn: async () => {
+                    const [current, previous] = await Promise.all(
+                        [comparisonYear, comparisonYear - 1].map((year) =>
+                            analyticsApi.monthlyTrend({ branch, ...filters, year })
+                                .then(({ data }) => data.data)
+                        )
+                    );
+                    return { current, previous, year: comparisonYear };
+                },
+                enabled: base && activeTab === 'year-over-year',
+                staleTime: STALE,
+            },
         ],
     });
 
-    const [mis, kpi, trend, payer, mix, serviceRev, admissions, ipDemo, surgery, op, collection, doctorPerf] = results;
+    const [mis, kpi, trend, payer, mix, serviceRev, admissions, ipDemo, surgery, op, collection, doctorPerf, yearOverYear] = results;
 
     const d = (r) => (r.data?.success ? r.data.data : null);
     const activeResult = {
@@ -110,6 +125,7 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
         collection,
         service: serviceRev,
         doctors: doctorPerf,
+        'year-over-year': yearOverYear,
     }[activeTab];
 
     return {
@@ -125,6 +141,7 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
         op:         d(op),
         collection: d(collection),
         doctorPerf: d(doctorPerf),
+        yearOverYear: yearOverYear.data,
 
         // Per-query loading — lets each tab show its own skeleton independently
         isLoading:     activeResult?.isLoading ?? false,

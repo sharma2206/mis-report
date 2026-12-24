@@ -44,7 +44,7 @@ class AnalyticsRequest extends FormRequest
             'date' => 'nullable|date_format:Y-m-d|before_or_equal:today',
             'from' => 'nullable|date_format:Y-m-d|before_or_equal:today',
             'to' => 'nullable|date_format:Y-m-d|after_or_equal:from|before_or_equal:today',
-            'year' => "nullable|integer|between:2000,{$maxYear}",
+            'year' => "nullable|integer|between:1999,{$maxYear}",
             'limit' => 'nullable|integer|min:1|max:200',
             'page' => 'nullable|integer|min:1',
             'date_type' => 'nullable|in:billing,collection,admission,discharge,surgery,as_of',

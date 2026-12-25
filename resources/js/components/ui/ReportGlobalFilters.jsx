@@ -2,7 +2,7 @@ import { useDispatch, useSelector } from 'react-redux';
 import { useBranches } from '../../hooks/useBranches';
 import { selectBranch, setBranch } from '../../store/reportSlice';
 import { DateRangeFilter } from './DateRangeFilter';
-import { MultiSelectDropdown } from './MultiSelectDropdown';
+import { BranchPicker } from './BranchPicker';
 
 export function ReportBranchFilter() {
     const dispatch = useDispatch();
@@ -11,14 +11,10 @@ export function ReportBranchFilter() {
     const options = branches.map(({ label, key }) => ({ label, value: key }));
 
     return (
-        <MultiSelectDropdown
-            label="Branches"
+        <BranchPicker
             options={options}
-            selected={branch.filter((key) => options.some(({ value }) => value === key))}
-            onChange={(values) => dispatch(setBranch(values.length ? values : options.map(({ value }) => value)))}
-            defaultLabel="All branches"
-            className="min-w-40"
-            fitMenu
+            selected={branch}
+            onChange={(values) => dispatch(setBranch(values))}
         />
     );
 }

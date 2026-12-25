@@ -18,6 +18,7 @@ import {
     selectBranch, setDraftFilters, applyDraftFilters, selectDraftFilters
 } from '../../store/reportSlice';
 import { MultiSelectDropdown } from './MultiSelectDropdown';
+import { BranchPicker } from './BranchPicker';
 import { useBranches } from '../../hooks/useBranches';
 import { analyticsApi } from '../../services/api';
 import { useQuery } from '@tanstack/react-query';
@@ -117,14 +118,10 @@ export const GlobalFilterBar = () => {
     return (
         <section aria-label="Dashboard filters" className="workspace-panel @container relative z-20 mx-3 mb-4 sm:mx-5">
             <div className="grid items-end gap-3 p-3 @lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)_auto] @3xl:p-4">
-                <MultiSelectDropdown
-                    label="Branch"
+                <BranchPicker
                     options={branchOptions}
                     selected={current.branch}
                     onChange={v => setDraft('branch', v)}
-                    defaultLabel="All Branches"
-                    searchable
-                    fitMenu
                 />
 
                 {/* Date Filter */}

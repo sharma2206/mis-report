@@ -6,11 +6,32 @@ import { expect, it } from 'vitest';
 import { usePageRange } from '../hooks/usePageRange';
 import { useUrlFilters } from '../hooks/useUrlFilters';
 import { PageDateBar } from '../components/ui/PageDateBar';
+import { BranchPicker } from '../components/ui/BranchPicker';
+import { useState } from 'react';
 import report, { setGlobalRange } from '../store/reportSlice';
 import { today } from '../utils/dateHelpers';
 
 const initial = { from: '2026-01-01', to: '2026-01-31' };
 const next = { from: '2026-02-01', to: '2026-02-28' };
+
+it('selects one branch, keeps a minimum of one and restores all branches', () => {
+    const options = ['East', 'West'].map(label => ({ label, value: label }));
+    function Filter() {
+        const [selected, setSelected] = useState(['all']);
+        return <BranchPicker options={options} selected={selected} onChange={setSelected} />;
+    }
+    render(<Filter />);
+    fireEvent.click(screen.getByRole('button', { name: 'Branches, All branches' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Only West' }));
+    const trigger = screen.getByRole('button', { name: 'Branches, West' });
+    expect(trigger).toHaveFocus();
+    fireEvent.click(trigger);
+    expect(screen.getByRole('checkbox', { name: 'West' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'All branches' }));
+    expect(screen.getByRole('checkbox', { name: 'East' })).toBeChecked();
+    fireEvent.keyDown(trigger, { key: 'Escape' });
+    expect(trigger).toHaveAttribute('aria-expanded', 'false');
+});
 
 it('lets a report use its own dates and explicitly share them with other reports', () => {
     const store = configureStore({ reducer: { report } });

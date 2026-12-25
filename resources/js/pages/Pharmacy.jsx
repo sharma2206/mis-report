@@ -1,4 +1,5 @@
 import { PageHeader } from '../components/ui/PageHeader';
+import { PageComparison } from '../components/dashboard/PageComparison';
 import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
@@ -100,6 +101,7 @@ export default function Pharmacy() {
                     onRefresh={enabled ? refetch : undefined}
                     isRefreshing={isFetching}
                 />
+                <PageComparison module="pharmacy" branch={branch} to={to} filters={pharmacyFilters} disabled={!pharmacySelected} />
 
                 {/* KPI cards */}
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">

@@ -49,6 +49,8 @@ class RegistrationDiagnosticAnalyticsTest extends TestCase
             ->assertJsonPath('data.conversion.metrics.op.patients', 1)
             ->assertJsonPath('data.conversion.revenue', 275)
             ->assertJsonPath('data.conversion.repeat_op_patients', 1);
+        $this->getJson('/api/v1/analytics/comparison/registration?branch=chromepet&year=2026')
+            ->assertOk()->assertJsonPath('data.0.registrations', 1);
 
         $this->getJson($url.'&'.http_build_query(['genders' => ["Female' OR 1=1 --"]]))
             ->assertOk()->assertJsonPath('data.kpis.total', 0);
@@ -90,5 +92,7 @@ class RegistrationDiagnosticAnalyticsTest extends TestCase
         $this->getJson($url.'&'.http_build_query(['genders' => ["Female' OR 1=1 --"]]))
             ->assertOk()->assertJsonPath('data.kpis.total', 0);
         $this->getJson('/api/v1/analytics/diagnostics/'.urlencode("lab' OR 1=1 --"))->assertNotFound();
+        $this->getJson('/api/v1/analytics/comparison/lab?branch=chromepet&year=2026')
+            ->assertOk()->assertJsonPath('data.0.orders', 1)->assertJsonPath('data.0.completed', 1);
     }
 }

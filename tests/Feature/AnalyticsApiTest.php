@@ -17,6 +17,26 @@ class AnalyticsApiTest extends TestCase
 {
     use RefreshDatabase;
 
+    public function test_page_comparisons_use_module_specific_metrics_and_branch_scope(): void
+    {
+        $admin = User::factory()->admin()->create();
+        $this->actingAs($admin);
+        foreach (['chromepet', 'oragadam'] as $branch) {
+            Surgery::create([
+                'tenant_id' => $admin->tenant_id, 'branch' => $branch, 'surgery_date' => '2025-02-01',
+                'status' => 'Completed', 'surgery_category' => 'Major',
+            ]);
+        }
+        $url = '/api/v1/analytics/comparison/';
+        $this->getJson($url.'surgery?branch=chromepet&year=2025')->assertOk()
+            ->assertJsonPath('data.1.surgeries', 1)->assertJsonPath('data.1.completed', 1)
+            ->assertJsonMissingPath('data.1.revenue')->assertJsonMissingPath('data.0.surgeries');
+        foreach (['doctors', 'departments', 'pharmacy', 'lab', 'radiology', 'registration', 'patients', 'encounters', 'payments'] as $module) {
+            $this->getJson($url.$module.'?branch=chromepet&year=2025')->assertOk()->assertJsonCount(12, 'data');
+        }
+        $this->getJson($url.'surgery?branch=chromepet&year=1800')->assertUnprocessable();
+    }
+
     public function test_monthly_trend_compares_billing_and_operational_metrics_with_filters(): void
     {
         $admin = User::factory()->admin()->create();

@@ -131,6 +131,21 @@ Route::prefix('v1')->group(function () use ($date) {
                 ->middleware('permission:dashboard.view|financial.view|mis_report.view');
             Route::get('/analytics/charts/monthly-trend', [AnalyticsController::class, 'monthlyTrend'])
                 ->middleware('permission:dashboard.view');
+            foreach ([
+                'surgery' => 'surgery.view',
+                'doctors' => 'doctors.view',
+                'departments' => 'departments.view',
+                'pharmacy' => 'pharmacy.view',
+                'lab' => 'operational.view|departments.view',
+                'radiology' => 'operational.view|departments.view',
+                'registration' => 'dashboard.view|operational.view',
+                'patients' => 'dashboard.view',
+                'encounters' => 'dashboard.view',
+                'payments' => 'dashboard.view|financial.view',
+            ] as $module => $permission) {
+                Route::get("/analytics/comparison/{$module}", [AnalyticsController::class, 'pageComparison'])
+                    ->defaults('module', $module)->middleware("permission:{$permission}");
+            }
             Route::get('/analytics/charts/dept-revenue', [AnalyticsController::class, 'deptRevenue'])
                 ->middleware('permission:dashboard.view|departments.view|brm_report.view');
             Route::get('/analytics/charts/payer-mix', [AnalyticsController::class, 'payerMix'])

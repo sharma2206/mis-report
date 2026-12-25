@@ -1,5 +1,6 @@
 import { KpiCard } from '../components/ui/KpiCard';
 import { PageHeader } from '../components/ui/PageHeader';
+import { PageComparison } from '../components/dashboard/PageComparison';
 /**
  * PatientAnalytics — Demographics, repeat vs new, retention, age/gender breakdown.
  */
@@ -76,6 +77,7 @@ export default function PatientAnalytics() {
                     onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={() => { rIp(); rOp(); rAdm(); }}
                 />
+                <PageComparison module="patients" branch={branch} to={to} />
 
                 {/* KPI Row */}
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

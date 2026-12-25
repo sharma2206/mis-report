@@ -7,14 +7,14 @@ const STALE = 1000 * 60 * 15;
 /**
  * Fetch only the data used by the selected dashboard section.
  */
-export const useDashboard = (branch, date, from = null, activeTab = 'overview', filters = {}) => {
+export const useDashboard = (branch, date, from = null, activeTab = 'overview', filters = {},
+    comparisonYear = Number(date?.slice(0, 4)), previousYear = comparisonYear - 1) => {
     const rangeFrom = from || monthStart(date) || null;
     const base      = !!(branch && date);
     const selectedBranches = Array.isArray(branch) ? branch : (branch || '').split(',');
     const singleBranch = selectedBranches.length === 1 && !!selectedBranches[0] && selectedBranches[0] !== 'all';
     const showMis = singleBranch && activeTab === 'volume';
     const params    = { branch, from: rangeFrom, to: date, ...filters };
-    const comparisonYear = Number(date?.slice(0, 4));
 
     const results = useQueries({
         queries: [
@@ -95,15 +95,15 @@ export const useDashboard = (branch, date, from = null, activeTab = 'overview', 
                 staleTime: STALE,
             },
             {
-                queryKey: ['yearOverYear', branch, comparisonYear, filters],
+                queryKey: ['yearOverYear', branch, comparisonYear, previousYear, filters],
                 queryFn: async () => {
                     const [current, previous] = await Promise.all(
-                        [comparisonYear, comparisonYear - 1].map((year) =>
+                        [comparisonYear, previousYear].map((year) =>
                             analyticsApi.monthlyTrend({ branch, ...filters, year })
                                 .then(({ data }) => data.data)
                         )
                     );
-                    return { current, previous, year: comparisonYear };
+                    return { current, previous };
                 },
                 enabled: base && activeTab === 'year-over-year',
                 staleTime: STALE,

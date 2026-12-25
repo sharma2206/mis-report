@@ -149,9 +149,7 @@ class AnalyticsService
             $year,
             "SUM(net_amount) as revenue, COUNT(DISTINCT CASE WHEN status IN ('Sale', 'Active') THEN uhid END) as patients",
         );
-        $visits = $this->monthlyQuery($bills->dashboardOpVisits(), 'bill_date', $year);
-        $opVisits = $visits->getConnection()->query()->fromSub($visits, 'visits')
-            ->selectRaw('month, COUNT(*) as volume')->groupBy('month')->get()->keyBy('month');
+        $opVisits = $this->monthlyOpVisits($bills, $year);
         $ipAdmissions = $this->monthlyRows(clone $admissions, 'admission_date', $year);
         $ipDischarges = $this->monthlyRows($admissions, 'discharge_date', $year);
         $erVisits = $this->monthlyRows(
@@ -175,7 +173,7 @@ class AnalyticsService
                 'revenue' => (float) ($rows[$m]->revenue ?? 0),
                 'patients' => (int) ($rows[$m]->patients ?? 0),
                 'has_data' => $rows->has($m),
-                'op_visits' => $opVisits[$m]->volume ?? null,
+                'op_visits' => $opVisits[$m]->op_visits ?? null,
                 'ip_admissions' => $ipAdmissions[$m]->volume ?? null,
                 'ip_discharges' => $ipDischarges[$m]->volume ?? null,
                 'er_visits' => $erVisits[$m]->volume ?? null,
@@ -186,6 +184,68 @@ class AnalyticsService
         }
 
         return $months;
+    }
+
+    public function pageTrend(string $module, array $branches, int $year, array $filters): array
+    {
+        $bills = BillItem::forBranch($branches)->applyFilters($filters);
+        $admissions = IpAdmission::forBranch($branches)->applyFilters($filters);
+        $series = match ($module) {
+            'surgery' => [$this->monthlyRows(Surgery::forBranch($branches)->applyFilters($filters),
+                'surgery_date', $year, "COUNT(*) as surgeries,
+                SUM(CASE WHEN status LIKE '%Completed%' THEN 1 ELSE 0 END) as completed,
+                SUM(CASE WHEN status LIKE '%Cancel%' THEN 1 ELSE 0 END) as cancelled,
+                SUM(CASE WHEN surgery_category LIKE '%Major%' THEN 1 ELSE 0 END) as major")],
+            'lab', 'radiology' => [$this->monthlyRows(
+                app(DiagnosticAnalyticsService::class)->orders($module, $branches, $filters),
+                'order_date', $year, "COUNT(*) as orders, SUM(CASE WHEN LOWER(status) = 'completed' THEN 1 ELSE 0 END) as completed")],
+            'registration' => [$this->monthlyRows(
+                app(PatientRegistrationAnalyticsService::class)->registrations($branches, $filters),
+                'registration_date', $year, 'COUNT(*) as registrations')],
+            'payments' => [$this->monthlyRows(CashierCollection::forBranch($branches)->applyFilters($filters),
+                'collection_date', $year, 'SUM(paid_amount) as collections, COUNT(*) as collection_transactions')],
+            'doctors' => [$this->monthlyRows($bills->netRevenue()->whereNotNull('treating_doctor')->where('treating_doctor', '<>', ''),
+                'bill_date', $year, 'SUM(net_amount) as revenue, COUNT(DISTINCT treating_doctor) as doctors')],
+            'pharmacy' => [$this->monthlyRows($bills->netRevenue()->where('service_type', 'Pharmacy'),
+                'bill_date', $year, 'SUM(net_amount) as revenue, COUNT(*) as transactions')],
+            'departments' => [
+                $this->monthlyRows($bills->netRevenue(), 'bill_date', $year, 'SUM(net_amount) as revenue'),
+                $this->monthlyRows($admissions, 'admission_date', $year, 'COUNT(*) as ip_admissions'),
+            ],
+            'patients', 'encounters' => [
+                $module === 'encounters'
+                    ? $this->monthlyRows(BillItem::opVisitRepresentatives($bills->whereYear('bill_date', $year)),
+                        'bill_date', $year, 'COUNT(*) as op_visits')
+                    : $this->monthlyOpVisits($bills, $year),
+                $this->monthlyRows(clone $admissions, 'admission_date', $year, 'COUNT(*) as ip_admissions'),
+                $this->monthlyRows($admissions, 'discharge_date', $year, 'COUNT(*) as ip_discharges'),
+                $this->monthlyRows(ErAdmission::forBranch($branches)->applyFilters($filters),
+                    'admission_date', $year, 'COUNT(*) as er_visits'),
+            ],
+            default => abort(404),
+        };
+
+        $months = [];
+        foreach (range(1, 12) as $month) {
+            $row = ['month' => $month, 'label' => Carbon::createFromDate($year, $month, 1)->format('M')];
+            foreach ($series as $values) {
+                if (isset($values[$month])) {
+                    foreach ($values[$month]->toArray() as $key => $value) {
+                        $row[$key] = in_array($key, ['revenue', 'collections'], true) ? (float) $value : (int) $value;
+                    }
+                }
+            }
+            $months[] = $row;
+        }
+
+        return $months;
+    }
+
+    private function monthlyOpVisits(Builder $bills, int $year): Collection
+    {
+        $visits = $this->monthlyQuery($bills->dashboardOpVisits(), 'bill_date', $year);
+        return $visits->getConnection()->query()->fromSub($visits, 'visits')
+            ->selectRaw('month, COUNT(*) as op_visits')->groupBy('month')->get()->keyBy('month');
     }
 
     private function monthlyRows(Builder $query, string $dateColumn, int $year, string $aggregates = 'COUNT(*) as volume'): Collection

@@ -160,6 +160,8 @@ export const analyticsApi = {
         client.get("/analytics/charts/daily-trend", { params }),
     monthlyTrend: (params) =>
         client.get("/analytics/charts/monthly-trend", { params }),
+    pageComparison: (module, params) =>
+        client.get(`/analytics/comparison/${module}`, { params }),
     deptRevenue: (params) =>
         client.get("/analytics/charts/dept-revenue", { params }),
     payerMix: (params) => client.get("/analytics/charts/payer-mix", { params }),

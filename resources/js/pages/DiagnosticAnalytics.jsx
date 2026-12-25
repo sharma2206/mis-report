@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { Activity, CheckCircle2, Clock, Users, XCircle, FlaskConical, ScanLine, BarChart3 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { PageHeader } from '../components/ui/PageHeader';
+import { PageComparison } from '../components/dashboard/PageComparison';
 import { PageDateBar } from '../components/ui/PageDateBar';
 import { KpiCard } from '../components/ui/KpiCard';
 import { Section } from '../components/ui/Section';
@@ -83,6 +84,7 @@ export default function DiagnosticAnalytics({ type }) {
             <PageDateBar from={from} to={to} onRange={range.setPageRange}
                 onResetRange={range.hasPageRange ? range.resetPageRange : undefined}
                 onRefresh={() => query.refetch()} isRefreshing={query.isFetching} />
+            <PageComparison module={type} branch={branch} to={to} />
             {query.isError ? <EmptyState title="Unable to load analytics" description={query.error?.response?.data?.message || 'Refresh to try again.'} />
                 : query.isLoading ? <div role="status" className="workspace-panel p-6">Loading analytics…</div>
                     : !kpis?.total ? <Section title="Order activity">

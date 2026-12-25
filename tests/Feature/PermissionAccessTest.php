@@ -77,6 +77,7 @@ class PermissionAccessTest extends TestCase
         $this->actingAs($manager)
             ->getJson('/api/v1/analytics/charts/branch-comparison?branch=chromepet')
             ->assertForbidden();
+        $this->getJson('/api/v1/analytics/comparison/surgery?branch=chromepet&year=2025')->assertForbidden();
     }
 
     public function test_audit_log_is_scoped_to_the_user_branch(): void

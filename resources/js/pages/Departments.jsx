@@ -1,4 +1,5 @@
 import { PageHeader } from '../components/ui/PageHeader';
+import { PageComparison } from '../components/dashboard/PageComparison';
 import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
@@ -133,6 +134,7 @@ export default function Departments() {
                     onRefresh={() => { deptQ.refetch(); admQ.refetch(); }}
                     isRefreshing={deptQ.isFetching || admQ.isFetching}
                 />
+                <PageComparison module="departments" branch={branch} to={to} filters={filters} />
 
                 {/* KPI cards */}
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">

@@ -42,13 +42,7 @@ class PatientRegistrationAnalyticsService
     {
         abort_unless(TenantContext::id(), 403);
         abort_if($from > $to, 422, 'The end date must be on or after the start date.');
-        $query = PatientRegistration::query()->whereIn('branch', $branches)
-            ->whereBetween('registration_date', [$from, $to])->latestReportVersion();
-        foreach (['departments' => 'department', 'genders' => 'gender', 'payers' => 'payer_name', 'referral_source' => 'lead_source'] as $key => $column) {
-            if (!empty($filters[$key])) {
-                $query->whereIn($column, $filters[$key]);
-            }
-        }
+        $query = $this->registrations($branches, $filters)->whereBetween('registration_date', [$from, $to]);
 
         $kpis = array_fill_keys([
             'total',
@@ -176,6 +170,20 @@ class PatientRegistrationAnalyticsService
             'groups' => $groups,
             'conversion' => $this->conversion($query, $branches, $from, $to, $filters['departments'] ?? [], $kpis['total'], $includeRevenue),
         ];
+    }
+
+    public function registrations(array $branches, array $filters): Builder
+    {
+        abort_unless(TenantContext::id(), 403);
+        $query = PatientRegistration::query()->whereIn('branch', $branches)
+            ->latestReportVersion();
+        foreach (['departments' => 'department', 'genders' => 'gender', 'payers' => 'payer_name', 'referral_source' => 'lead_source'] as $key => $column) {
+            if (!empty($filters[$key])) {
+                $query->whereIn($column, $filters[$key]);
+            }
+        }
+
+        return $query;
     }
 
     private function incrementGroup(array &$group, ?string $value): void

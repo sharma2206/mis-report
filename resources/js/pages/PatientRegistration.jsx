@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom';
 import { Activity, BarChart3, Clock, MapPin, Megaphone, UserPlus, Users, Wallet, CheckCircle2 } from 'lucide-react';
 import { AppLayout } from '../components/layout/AppLayout';
 import { PageHeader } from '../components/ui/PageHeader';
+import { PageComparison } from '../components/dashboard/PageComparison';
 import { PageDateBar } from '../components/ui/PageDateBar';
 import { KpiCard } from '../components/ui/KpiCard';
 import { Section } from '../components/ui/Section';
@@ -161,6 +162,7 @@ export default function PatientRegistration() {
             <PageDateBar from={from} to={to} onRange={range.setPageRange}
                 onResetRange={range.hasPageRange ? range.resetPageRange : undefined}
                 onRefresh={() => query.refetch()} isRefreshing={query.isFetching} />
+            <PageComparison module="registration" branch={branch} to={to} />
             <div role="tablist" aria-label="Registration analytics" className="flex flex-wrap gap-2 workspace-panel p-2">
                 {TABS.map(([key, label, Icon]) => <button key={key} role="tab" type="button" aria-selected={tab === key}
                     className={'workspace-control ' + (tab === key ? 'bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-200' : '')}

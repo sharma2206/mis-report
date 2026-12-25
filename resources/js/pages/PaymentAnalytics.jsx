@@ -6,6 +6,7 @@ import EChart, { axisLabel, gridDefault, tooltipRupee } from '../components/ui/E
 import { EmptyState } from '../components/ui/EmptyState';
 import { KpiCard } from '../components/ui/KpiCard';
 import { PageHeader } from '../components/ui/PageHeader';
+import { PageComparison } from '../components/dashboard/PageComparison';
 import { Section } from '../components/ui/Section';
 import { ChartSkeleton, Skeleton } from '../components/ui/Skeleton';
 import { PaginatedRows } from '../components/ui/TablePagination';
@@ -179,6 +180,7 @@ export default function PaymentAnalytics() {
             <PageHeader title="Payment Analytics" icon={CreditCard} description="Track collections by date, payment mode and patient type." />
         }>
             <main className="space-y-4 p-4 sm:p-6" aria-busy={isFetching}>
+                <PageComparison module="payments" branch={branch} to={to} />
                 {isError && (
                     <div className="workspace-panel flex flex-wrap items-center justify-between gap-3 p-4">
                         <p role="alert" className="text-sm text-[var(--color-danger)]">Payment analytics could not be loaded.</p>

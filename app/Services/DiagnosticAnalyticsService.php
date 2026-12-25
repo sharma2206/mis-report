@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\LabOrder;
 use App\Models\RadiologyOrder;
 use App\Support\TenantContext;
+use Illuminate\Database\Eloquent\Builder;
 
 class DiagnosticAnalyticsService
 {
@@ -12,28 +13,7 @@ class DiagnosticAnalyticsService
     {
         abort_unless(TenantContext::id(), 403);
         abort_if($from > $to, 422, 'The end date must be on or after the start date.');
-        $model = match ($type) {
-            'lab' => LabOrder::class,
-            'radiology' => RadiologyOrder::class,
-            default => abort(404),
-        };
-        $query = $model::query()->whereIn('branch', $branches)
-            ->whereBetween('order_date', [$from, $to])->latestReportVersion();
-
-        foreach (
-            [
-                'departments' => 'department',
-                'patient_types' => 'patient_type',
-                'genders' => 'gender',
-                'doctors' => 'doctor',
-                'payers' => 'payer_name',
-                'service_categories' => 'sub_department'
-            ] as $filter => $column
-        ) {
-            if (!empty($filters[$filter])) {
-                $query->whereIn($column, $filters[$filter]);
-            }
-        }
+        $query = $this->orders($type, $branches, $filters)->whereBetween('order_date', [$from, $to]);
 
         $groupColumns = [
             'status',
@@ -167,6 +147,35 @@ class DiagnosticAnalyticsService
             'trend' => array_values($trend),
             'timings' => $timings
         ];
+    }
+
+    public function orders(string $type, array $branches, array $filters): Builder
+    {
+        abort_unless(TenantContext::id(), 403);
+        $model = match ($type) {
+            'lab' => LabOrder::class,
+            'radiology' => RadiologyOrder::class,
+            default => abort(404),
+        };
+        $query = $model::query()->whereIn('branch', $branches)
+            ->latestReportVersion();
+
+        foreach (
+            [
+                'departments' => 'department',
+                'patient_types' => 'patient_type',
+                'genders' => 'gender',
+                'doctors' => 'doctor',
+                'payers' => 'payer_name',
+                'service_categories' => 'sub_department'
+            ] as $filter => $column
+        ) {
+            if (!empty($filters[$filter])) {
+                $query->whereIn($column, $filters[$filter]);
+            }
+        }
+
+        return $query;
     }
 
     private function average(int $total, int $count): ?float

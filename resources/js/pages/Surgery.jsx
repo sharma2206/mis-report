@@ -22,6 +22,7 @@ import EChart from "../components/ui/EChart";
 import DataTable from "../components/ui/DataTable";
 import { AppLayout } from "../components/layout/AppLayout";
 import { PageHeader } from "../components/ui/PageHeader";
+import { PageComparison } from '../components/dashboard/PageComparison';
 import { Section } from "../components/ui/Section";
 import { EmptyState } from "../components/ui/EmptyState";
 import { TableSkeleton } from "../components/ui/Skeleton";
@@ -518,6 +519,7 @@ export default function SurgeryDashboard() {
                         (query) => query.isFetching,
                     )}
                 />
+                <PageComparison module="surgery" branch={branch} to={to} />
                 <nav
                     aria-label="Surgery sections"
                     className="workspace-panel flex gap-2 overflow-auto p-2 no-print"

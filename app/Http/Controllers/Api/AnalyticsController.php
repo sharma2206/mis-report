@@ -167,6 +167,17 @@ class AnalyticsController extends Controller
         return response()->json(['success' => true, 'data' => $this->analytics->dailyTrend($branch, $from, $to, $request->filters())]);
     }
 
+    public function pageComparison(AnalyticsRequest $request): JsonResponse
+    {
+        $branches = $request->branches();
+        $allowed = $request->attributes->get('allowed_branches', []);
+        $branches = $branches === 'all' ? $allowed : array_values(array_intersect($allowed, $branches));
+
+        return response()->json(['success' => true, 'data' => $this->analytics->pageTrend(
+            $request->route('module'), $branches, (int) $request->validated('year', now()->year), $request->filters(),
+        )]);
+    }
+
     public function monthlyTrend(AnalyticsRequest $request): JsonResponse
     {
         $branch = $request->branches();

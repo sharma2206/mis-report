@@ -1,4 +1,5 @@
 import { PageHeader } from '../components/ui/PageHeader';
+import { PageComparison } from '../components/dashboard/PageComparison';
 import { useState, useMemo } from 'react';
 import { useSelector } from 'react-redux';
 import { Navigate } from 'react-router-dom';
@@ -119,6 +120,7 @@ export default function Doctors() {
                     onRefresh={refetch}
                     isRefreshing={isFetching}
                 />
+                <PageComparison module="doctors" branch={branch} to={to} filters={filters} />
 
                 {/* Summary KPIs */}
                 {!isLoading && (

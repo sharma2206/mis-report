@@ -10,6 +10,7 @@ import EChart, { axisLabel, tooltipCount } from '../components/ui/EChart';
 import { EmptyState } from '../components/ui/EmptyState';
 import { KpiCard } from '../components/ui/KpiCard';
 import { PageDateBar } from '../components/ui/PageDateBar';
+import { PageComparison } from '../components/dashboard/PageComparison';
 import { PageHeader } from '../components/ui/PageHeader';
 import { Section } from '../components/ui/Section';
 import { ChartSkeleton } from '../components/ui/Skeleton';
@@ -172,6 +173,7 @@ export default function EncounterAnalytics() {
                     onResetRange={hasPageRange ? resetPageRange : undefined}
                     onRefresh={enabled ? () => Promise.all([refetch(), breakdowns.refetch()]) : undefined}
                     isRefreshing={isFetching || breakdowns.isFetching} />
+                <PageComparison module="encounters" branch={branch} to={to} />
 
                 <nav aria-label="Analytics sections" className="workspace-panel sticky top-0 z-10">
                     <div className="flex gap-2 overflow-x-auto p-2">

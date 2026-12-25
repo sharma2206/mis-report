@@ -812,6 +812,9 @@ export default function Dashboard() {
     const token = useSelector(selectToken);
     const branch = useSelector(selBranch);
     const date = useSelector(selectGlobalTo);
+    const [comparison, setComparison] = useState(null);
+    const year = comparison?.year ?? Number(date?.slice(0, 4));
+    const previousYear = comparison?.previousYear ?? year - 1;
     const tab = useSelector(selectActiveTab);
     const dispatch = useDispatch();
     const effectiveFrom = useSelector(selectGlobalFrom);
@@ -850,7 +853,7 @@ export default function Dashboard() {
         singleBranch,
         refetch,
         dataUpdatedAt,
-    } = useDashboard(branch, date, effectiveFrom, tab, advancedFilters);
+    } = useDashboard(branch, date, effectiveFrom, tab, advancedFilters, year, previousYear);
 
     if (!token) return <Navigate to="/login" replace />;
 
@@ -861,7 +864,8 @@ export default function Dashboard() {
     const tabContent = () => {
         switch (tab) {
             case "year-over-year":
-                return <YearOverYearComparison data={yearOverYear} isLoading={isLoading} />;
+                return <YearOverYearComparison data={yearOverYear} isLoading={isLoading}
+                    year={year} previousYear={previousYear} onYearsChange={setComparison} />;
             case "overview":
                 return (
                     <div className="space-y-4">
